@@ -250,7 +250,7 @@ const PerRecordReports = ({ onError, onDownloaded }) => {
           renderInput={(params) => (
             <TextField
               {...params}
-              placeholder="Search by record number or title"
+              placeholder="Search records…"
               label="Record"
               InputProps={{
                 ...params.InputProps,

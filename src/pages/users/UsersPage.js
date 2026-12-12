@@ -435,7 +435,7 @@ const UsersPage = () => {
 
       <Box sx={{ display: 'flex', gap: 1.5, mb: 2 }}>
         <TextField
-          placeholder="Search by name, email, department..."
+          placeholder="Search users…"
           size="small"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(0); }}

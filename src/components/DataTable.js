@@ -17,7 +17,8 @@ const DataTable = ({
   onRowClick,
   emptyMessage = 'No records found.',
 }) => {
-  const skeletonRows = Array.from({ length: rowsPerPage });
+  // Cap skeleton rows at 5 — 10+ placeholder rows feel like a frozen page.
+  const skeletonRows = Array.from({ length: Math.min(rowsPerPage, 5) });
 
   // Round-3 R1: table fits the viewport, no horizontal scroll.
   // Cells auto-truncate via the columns' renderCell logic.

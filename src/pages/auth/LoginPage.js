@@ -7,7 +7,7 @@ import {
   Visibility, VisibilityOff,
   VpnKeyOff as NoLicenseIcon,
 } from '@mui/icons-material';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
 
@@ -82,19 +82,21 @@ const LoginPage = () => {
             </Typography>
           </Box>
 
-          {error && (
-            // Surface the license-required error with extra context — this is the
-            // single most common reason a fresh tester will fail to log in.
-            /license/i.test(error) ? (
-              <Alert severity="warning" icon={<NoLicenseIcon />} sx={{ mb: 2 }}>
-                <AlertTitle>License required</AlertTitle>
-                {error} Ask your administrator to assign one of the available
-                licenses to your account.
-              </Alert>
-            ) : (
-              <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>
-            )
-          )}
+          {/* Reserved min-height prevents the form from jumping when the alert
+              mounts after a failed login. */}
+          <Box sx={{ minHeight: 56, mb: error ? 2 : 0 }}>
+            {error && (
+              /license/i.test(error) ? (
+                <Alert severity="warning" icon={<NoLicenseIcon />}>
+                  <AlertTitle>License required</AlertTitle>
+                  {error} Ask your administrator to assign one of the available
+                  licenses to your account.
+                </Alert>
+              ) : (
+                <Alert severity="error">{error}</Alert>
+              )
+            )}
+          </Box>
 
           <Box component="form" onSubmit={handleSubmit} noValidate autoComplete="off">
             <TextField
@@ -142,7 +144,23 @@ const LoginPage = () => {
             </Button>
           </Box>
 
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2.5 }}>
+          <Box sx={{ textAlign: 'center', mt: 1.5 }}>
+            <Typography
+              variant="caption"
+              component={RouterLink}
+              to={ROUTES.FORGOT_PASSWORD}
+              sx={{
+                color: 'primary.main',
+                textDecoration: 'none',
+                fontWeight: 500,
+                '&:hover': { textDecoration: 'underline' },
+              }}
+            >
+              Forgot password?
+            </Typography>
+          </Box>
+
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2 }}>
             Baseras QMS &copy; {new Date().getFullYear()}
           </Typography>
         </CardContent>

@@ -38,7 +38,7 @@ const navItems = [
   { label: 'DMS',         icon: <DmsIcon />,       path: ROUTES.DMS,        permissions: ['MOD_DMS'] },
   { label: 'LMS',         icon: <LmsIcon />,       path: ROUTES.LMS,        permissions: ['MOD_LMS'] },
   { label: 'Reports',     icon: <ReportsIcon />,   path: ROUTES.REPORTS,    permissions: ['MOD_REPORTS'] },
-  { label: 'Audit Trail', icon: <AuditIcon />,     path: ROUTES.AUDIT,      permissions: ['MOD_AUDIT'] },
+  { label: 'Audit',       icon: <AuditIcon />,     path: ROUTES.AUDIT,      permissions: ['MOD_AUDIT'] },
   // Admin visibility is any-of the admin perms so a narrowly-scoped admin
   // (e.g. only USER_VIEW) still sees the entry — individual tabs gate
   // themselves on their own permission.

@@ -5,6 +5,7 @@ export const ROUTES = {
   WELCOME: '/',
   LOGIN: '/login',
   CHANGE_PASSWORD: '/change-password',
+  FORGOT_PASSWORD: '/forgot-password',
   DASHBOARD: '/dashboard',
   USERS: '/users',
   ORG: '/org',

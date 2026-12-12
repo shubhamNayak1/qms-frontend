@@ -484,7 +484,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
             onChange={(_, val) => setPickedDoc(val)}
             renderInput={(params) => (
               <TextField {...params} label="DMS Document"
-                         placeholder="Search by number or title…"
+                         placeholder="Search docs…"
                          helperText={pickedDoc
                            ? `Linked to DMS document #${pickedDoc.id}.`
                            : 'Pick from DMS or use the free-text fallback below.'}

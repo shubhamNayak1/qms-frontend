@@ -610,7 +610,7 @@ const QmsPage = () => {
       {/* Filters + Create button */}
       <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField
-          placeholder="Search by title or record number…"
+          placeholder="Search records…"
           size="small"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(0); }}

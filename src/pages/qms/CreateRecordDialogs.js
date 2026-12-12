@@ -1045,7 +1045,7 @@ export const CreateChangeControlDialog = ({ open, onClose, onCreated }) => {
                 onInputChange={(_, val) => setDmsQuery(val)}
                 onChange={(_, val) => setForm(prev => ({ ...prev, _attachmentDoc: val }))}
                 renderInput={(params) => (
-                  <TextField {...params} label="DMS Document" placeholder="Search by number or title…"
+                  <TextField {...params} label="DMS Document" placeholder="Search docs…"
                              helperText={form._localFile
                                 ? 'A local file is selected — remove it to pick a DMS document.'
                                 : 'Pick from DMS — title and version resolve automatically.'} />

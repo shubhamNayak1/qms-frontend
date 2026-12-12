@@ -9,6 +9,7 @@ import { ROUTES } from '../utils/constants';
 const WelcomePage = lazy(() => import('../pages/auth/WelcomePage'));
 const LoginPage = lazy(() => import('../pages/auth/LoginPage'));
 const ChangePasswordPage = lazy(() => import('../pages/auth/ChangePasswordPage'));
+const ForgotPasswordPage = lazy(() => import('../pages/auth/ForgotPasswordPage'));
 const DashboardPage = lazy(() => import('../pages/dashboard/DashboardPage'));
 // 2026-10-09 — Admin module Phase 1. Users / Org / Licenses no longer
 // render at their own top-level routes; AdminPage owns them as tabs and
@@ -29,6 +30,7 @@ const AppRoutes = () => (
       {/* 2026-10-08 — root splash at /. Click-anywhere → /login. */}
       <Route path={ROUTES.WELCOME} element={<WelcomePage />} />
       <Route path={ROUTES.LOGIN} element={<LoginPage />} />
+      <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
       <Route path={ROUTES.CHANGE_PASSWORD} element={
         <ProtectedRoute><ChangePasswordPage /></ProtectedRoute>
       } />
@@ -67,6 +69,8 @@ const AppRoutes = () => (
         <Route path={`${ROUTES.LMS}/*`} element={<ModuleRoute moduleKey="LMS"><LmsPage /></ModuleRoute>} />
         <Route path={ROUTES.REPORTS} element={<ModuleRoute moduleKey="REPORT"><ReportsPage /> </ModuleRoute>} />
         <Route path={ROUTES.AUDIT}  element={<ModuleRoute moduleKey="AUDIT"> <AuditPage />   </ModuleRoute>} />
+        {/* Legacy /audit-trail bookmarks redirect to the canonical /audit route. */}
+        <Route path="/audit-trail" element={<Navigate to={ROUTES.AUDIT} replace />} />
       </Route>
       <Route path="*" element={<Navigate to={ROUTES.DASHBOARD} replace />} />
     </Routes>

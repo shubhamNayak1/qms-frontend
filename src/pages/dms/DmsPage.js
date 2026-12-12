@@ -361,7 +361,7 @@ const DmsPage = () => {
       {/* ── Filter bar ── */}
       <Box sx={{ display: 'flex', gap: 1.5, mb: 2.5, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField
-          placeholder="Search title, number…"
+          placeholder="Search docs…"
           size="small"
           value={search}
           onChange={(e) => setSearch(e.target.value)}

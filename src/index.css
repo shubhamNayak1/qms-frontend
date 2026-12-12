@@ -17,5 +17,15 @@ body {
 ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #a1a1a1; }
 
+/* Accessibility: a visible focus ring for keyboard users on every interactive
+   element. MUI strips its default ring from many controls, so a keyboard user
+   couldn't tell where they were. :focus-visible targets keyboard focus only
+   (not mouse clicks), so the ring doesn't pop up on normal pointer use. */
+:focus-visible {
+  outline: 2px solid #1565C0;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* Round-2 E2 print stylesheet retired in Round-5 H1 (print button removed)
    and the detail view is now a centred Dialog rather than a side Drawer. */
