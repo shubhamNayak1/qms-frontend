@@ -72,17 +72,19 @@ const useDepartments = () => {
 };
 
 // ── Reusable field helpers ────────────────────────────────────────────────────
-const F = ({ label, name, form, setForm, type = 'text', options, multiline, required, xs = 6, shrinkLabel }) => {
+const F = ({ label, name, form, setForm, type = 'text', options, multiline, required, xs = 6, shrinkLabel, helperText }) => {
   const val = form[name] ?? '';
   const common = {
     label, fullWidth: true, size: 'small', required,
     value: val,
     onChange: (e) => setForm((p) => ({ ...p, [name]: e.target.value })),
   };
+  const isDateish = type === 'date' || type === 'datetime-local';
+  const defaultHint = type === 'date' ? 'DD/MM/YYYY' : undefined;
   return (
     <Grid item xs={xs}>
       {options ? (
-        <TextField {...common} select>
+        <TextField {...common} select helperText={helperText}>
           {options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
         </TextField>
       ) : (
@@ -91,9 +93,9 @@ const F = ({ label, name, form, setForm, type = 'text', options, multiline, requ
           type={type}
           multiline={multiline}
           rows={multiline ? 3 : undefined}
-          InputLabelProps={type === 'date' || shrinkLabel ? { shrink: true } : undefined}
+          InputLabelProps={isDateish || shrinkLabel ? { shrink: true } : undefined}
           /* Round-4 G2 (=R11): every date input carries DD/MM/YYYY hint. */
-          helperText={type === 'date' ? 'DD/MM/YYYY' : undefined}
+          helperText={helperText ?? defaultHint}
         />
       )}
     </Grid>
@@ -335,6 +337,9 @@ export const CreateCapaDialog = ({ open, onClose, onCreated }) => {
     parentRecordId: null,
     parentRecordNumber: '',
     capaType: 'Corrective',
+    referenceDocumentNo: '',
+    productName: '',
+    batchNumber: '',
     priority: 'MEDIUM',
     source: 'Internal',
     departmentId: user?.departmentId ?? null,
@@ -435,6 +440,11 @@ const CapaDialogBody = ({ p, form, setForm, isExisting, user }) => {
     <F {...p} label="Source" name="source"
        options={['Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
                  'Deviation', 'Change Control', 'Market Complaint']} />
+    <F {...p} label="Reference Document No." name="referenceDocumentNo"
+       helperText="SOP / protocol / spec this CAPA traces back to." />
+    <F {...p} label="Product Name" name="productName" />
+    <F {...p} label="Batch Number" name="batchNumber"
+       helperText="Specific batch impacted (optional)." />
     <DeptField form={form} setForm={setForm} required locked={isExisting} />
     <Grid item xs={12}>
       <RichTextField label="Reason / Preliminary Investigation"
@@ -524,6 +534,9 @@ export const CreateDeviationDialog = ({ open, onClose, onCreated }) => {
     title: '',
     parentIncidentId: null,
     deviationType: 'Unplanned',
+    shift: '',
+    modeOfIntimation: '',
+    observationDate: '',
     priority: 'MEDIUM',
     departmentId: user?.departmentId ?? null,
     department:   user?.departmentName || user?.department || '',
@@ -541,6 +554,20 @@ export const CreateDeviationDialog = ({ open, onClose, onCreated }) => {
         if (!form.parentIncidentId) {
           throw new FormValidationError(
               'Parent Incident is required — every Deviation must descend from an Incident.');
+        }
+        // Mirror the backend 24h-past rule so the user gets instant feedback
+        // instead of waiting for the server to reject the submit.
+        if (form.observationDate) {
+          const obs = new Date(form.observationDate);
+          const now = new Date();
+          if (obs > now) {
+            throw new FormValidationError('Observation date cannot be in the future.');
+          }
+          if (now - obs > 24 * 60 * 60 * 1000) {
+            throw new FormValidationError(
+                'Observation date is more than 24 hours old. Deviations older than 24 hours '
+              + 'must be filed as a separate root-cause investigation, not back-dated.');
+          }
         }
         const { data } = await createDeviationApi(form);
         const newId = (data?.data || data)?.id;
@@ -572,6 +599,12 @@ export const CreateDeviationDialog = ({ open, onClose, onCreated }) => {
           <F {...p} label="Title" name="title" required xs={12} />
           <F {...p} label="Deviation Type" name="deviationType"
              options={['Planned', 'Unplanned', 'Temporary']} />
+          <F {...p} label="Shift" name="shift"
+             options={['General', 'First', 'Second', 'Night']} />
+          <F {...p} label="Mode of Intimation" name="modeOfIntimation"
+             options={['Verbal', 'Email', 'Telephonic']} />
+          <F {...p} label="Observation Date / Time" name="observationDate" type="datetime-local"
+             helperText="Must be within the last 24 hours." />
           <DeptField form={form} setForm={setForm} required locked />
           <F {...p} label="Product / Batch" name="productBatch" />
           <F {...p} label="Process Area" name="processArea" />
@@ -758,6 +791,9 @@ export const CreateChangeControlDialog = ({ open, onClose, onCreated }) => {
     productMaterial: '',
     productMaterialCode: '',
     changeType: '',
+    changeCategory: 'Permanent',
+    temporaryPeriodDays: '',
+    temporaryBatchesAffected: '',
     departmentId: user?.departmentId ?? null,
     department:   user?.departmentName || user?.department || '',
     // Priority is required by the backend's QmsBaseRequest validator —
@@ -782,6 +818,12 @@ export const CreateChangeControlDialog = ({ open, onClose, onCreated }) => {
     if (!form.productMaterial?.trim())     return 'Product / Material Name is required.';
     if (!form.productMaterialCode?.trim()) return 'Product / Material Code is required.';
     if (!form.changeType?.trim())          return 'Change Type is required.';
+    if (form.changeCategory === 'Temporary') {
+      const days = Number(form.temporaryPeriodDays);
+      const batches = Number(form.temporaryBatchesAffected);
+      if (!days || days < 1)    return 'For a Temporary change, Period (days) must be at least 1.';
+      if (!batches || batches < 1) return 'For a Temporary change, Batches Affected must be at least 1.';
+    }
     const rows = form.lineItems || [];
     if (rows.length === 0) return 'At least one line item is required.';
     for (let i = 0; i < rows.length; i++) {
@@ -932,6 +974,19 @@ export const CreateChangeControlDialog = ({ open, onClose, onCreated }) => {
             {/* 6. Change Type */}
             <F {...p} label="Change Type" name="changeType" required xs={6}
                options={['', 'Process', 'Equipment', 'Document', 'System', 'Supplier', 'Facility']} />
+
+            {/* 6a. Change Category + conditional Temporary sub-fields */}
+            <F {...p} label="Change Category" name="changeCategory" xs={6}
+               options={['Permanent', 'Temporary']}
+               helperText="Temporary unlocks Period and Batches below." />
+            {form.changeCategory === 'Temporary' && (
+              <>
+                <F {...p} label="Period (days)" name="temporaryPeriodDays" type="number" xs={6}
+                   required helperText="Duration the temporary change is in effect." />
+                <F {...p} label="Batches Affected" name="temporaryBatchesAffected" type="number" xs={6}
+                   required helperText="Number of batches this temporary change applies to." />
+              </>
+            )}
 
             {/* 7. Line items: Existing | Proposed | Remark/Justification */}
             <SectionLabel>Line Items</SectionLabel>
