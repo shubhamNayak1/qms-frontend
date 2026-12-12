@@ -78,7 +78,7 @@ const LoginPage = () => {
             />
             <Typography variant="h5" fontWeight={700}>Welcome Back</Typography>
             <Typography variant="body2" color="text.secondary" mt={0.5}>
-              Sign in to Baseras QMS
+              Sign in to {process.env.REACT_APP_APP_NAME || 'Baseras QMS'}
             </Typography>
           </Box>
 
@@ -161,7 +161,7 @@ const LoginPage = () => {
           </Box>
 
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2 }}>
-            Baseras QMS &copy; {new Date().getFullYear()}
+            {process.env.REACT_APP_APP_NAME || 'Baseras QMS'} &copy; {new Date().getFullYear()}
           </Typography>
         </CardContent>
       </Card>

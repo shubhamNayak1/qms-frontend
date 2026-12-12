@@ -11,6 +11,7 @@ import {
   Shield as PermIcon,
   CardMembership as LicenceIcon,
   LocationCity as SiteIcon,
+  Info as VersionIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -51,6 +52,7 @@ const SiteProfilePage = lazy(() => import('../org/SiteProfilePage'));
 const AdminPolicyTab  = lazy(() => import('./AdminPolicyTab'));
 const AdminRoleTab    = lazy(() => import('./AdminRoleTab'));
 const AdminPermissionTab = lazy(() => import('./AdminPermissionTab'));
+const AdminVersionTab    = lazy(() => import('./AdminVersionTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -62,6 +64,10 @@ const TABS = [
   { key: 'permission', label: 'Permission', icon: <PermIcon fontSize="small" />,    perms: ['PERM_VIEW','PERM_MANAGE'],                                 Component: AdminPermissionTab },
   { key: 'licence',    label: 'Licence',    icon: <LicenceIcon fontSize="small" />, perms: ['LICENSE_VIEW','LICENSE_MANAGE','LICENSE_ASSIGN'],          Component: LicensesPage },
   { key: 'site',       label: 'Site',       icon: <SiteIcon fontSize="small" />,    perms: ['SITE_VIEW','SITE_MANAGE'],                                 Component: SiteProfilePage },
+  // No perms needed — build / version info is safe to show to any
+  // user that can reach the Admin page; downstream guards still hide
+  // the tab for users without an admin role.
+  { key: 'version',    label: 'Version',    icon: <VersionIcon fontSize="small" />, perms: [],                                                           Component: AdminVersionTab },
 ];
 
 const AdminPage = () => {
@@ -99,11 +105,8 @@ const AdminPage = () => {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
+      <Box sx={{ px: 3, pt: 2.5, pb: 1 }}>
         <Typography variant="h5" fontWeight={700}>Admin</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Departments · policies · roles · users · permissions · licence · site
-        </Typography>
       </Box>
 
       <Paper square elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>

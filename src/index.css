@@ -1,4 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Bundled locally via @fontsource/inter so the app loads with no call
+   out to fonts.googleapis.com. Matters for on-prem installs behind a
+   corporate firewall and for data-residency audits that forbid
+   unexpected egress. Weights match what theme.js references. */
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
 
 *, *::before, *::after {
   box-sizing: border-box;

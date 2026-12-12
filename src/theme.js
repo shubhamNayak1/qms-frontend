@@ -58,6 +58,19 @@ const theme = createTheme({
         },
       },
     },
+    MuiTableRow: {
+      // Zebra stripes on data rows so a line's left-right scan stays glued.
+      // Skips header rows (nth-of-type doesn't apply to thead children in the
+      // same tbody counter) and skips selected / hover rows which MUI styles
+      // separately so our stripe never fights those states.
+      styleOverrides: {
+        root: {
+          '&.MuiTableRow-root:nth-of-type(even):not(.MuiTableRow-head):not(.Mui-selected):not(:hover)': {
+            backgroundColor: '#FAFBFC',
+          },
+        },
+      },
+    },
     MuiChip: {
       styleOverrides: {
         root: { fontWeight: 500 },

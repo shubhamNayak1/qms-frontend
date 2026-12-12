@@ -83,7 +83,7 @@ const Header = ({ onMobileMenuToggle }) => {
           </IconButton>
 
           <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600, fontSize: 16 }}>
-            Baseras QMS
+            {process.env.REACT_APP_APP_NAME || 'Baseras QMS'}
           </Typography>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

@@ -81,7 +81,7 @@ const Sidebar = ({ mobileOpen, onMobileClose }) => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Avatar sx={{ bgcolor: 'primary.main', width: 36, height: 36, fontSize: 16, fontWeight: 700 }}>Q</Avatar>
           <Box>
-            <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>Baseras QMS</Typography>
+            <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>{process.env.REACT_APP_APP_NAME || 'Baseras QMS'}</Typography>
             <Typography variant="caption" color="text.secondary" lineHeight={1}>v1.0.0</Typography>
           </Box>
         </Box>
