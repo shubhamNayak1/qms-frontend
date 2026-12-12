@@ -23,6 +23,7 @@ import DataTable from '../../components/DataTable';
 import ErrorAlert from '../../components/ErrorAlert';
 import { formatDate } from '../../utils/helpers';
 import { ROUTES } from '../../utils/constants';
+import { useAuth } from '../../store/AuthContext';
 import {
   getCapasApi, getDeviationsApi, getIncidentsApi,
   getComplaintsApi, getChangeControlsApi, getQmsDashboardApi,
@@ -97,7 +98,7 @@ const normIncident = (r) => ({
 });
 const normComplaint = (r) => ({
   id: r.id,
-  refNumber: refNum(r, 'MC'),
+  refNumber: refNum(r, 'MAC'),
   title: r.title,
   customerName: r.customerName || '—',
   productName: r.productName || '—',
@@ -175,7 +176,7 @@ const makeColumns = (openDetail) => ({
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
   ],
   marketComplaint: [
-    { field: 'refNumber',        headerName: 'MC #',          minWidth: 110 },
+    { field: 'refNumber',        headerName: 'MAC #',         minWidth: 110 },
     { field: 'title',            headerName: 'Complaint',      minWidth: 170,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
     { field: 'customerName',     headerName: 'Customer',       minWidth: 110 },
@@ -482,6 +483,12 @@ const STATUS_FILTER_OPTS = [
 const QmsPage = () => {
   const location = useLocation();
   const navigate  = useNavigate();
+  const { user, isSuperAdmin } = useAuth();
+  // Super admin records aren't bound to a department, so they can always
+  // Create; everyone else needs an assigned department before the Create
+  // dialog will even accept a submit — show the button disabled with a
+  // tooltip instead of bouncing them inside the dialog.
+  const canCreate = isSuperAdmin || !!user?.departmentId;
 
   // Tab index is derived from the URL
   const tab = useMemo(() => pathToTabIndex(location.pathname), [location.pathname]);
@@ -644,9 +651,21 @@ const QmsPage = () => {
           label="Include Disabled"
         />
         <Box sx={{ ml: 'auto' }}>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            Create {MODULE_META[currentKey].label}
-          </Button>
+          <Tooltip
+            title={canCreate ? '' : 'Your profile has no department assigned. Ask an admin to set one before creating records.'}
+            disableHoverListener={canCreate}
+          >
+            <span>
+              <Button
+                variant="contained"
+                startIcon={<AddIcon />}
+                onClick={openCreate}
+                disabled={!canCreate}
+              >
+                Create {MODULE_META[currentKey].label}
+              </Button>
+            </span>
+          </Tooltip>
         </Box>
       </Box>
 

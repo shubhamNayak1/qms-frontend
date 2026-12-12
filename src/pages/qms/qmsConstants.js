@@ -76,7 +76,7 @@ export const MODULE_META = {
     label:        'Market Complaint',
     endpoint:     'complaints',
     commonSlug:   'market-complaint',
-    recordPrefix: 'MC',
+    recordPrefix: 'MAC',
     numberField:  'recordNumber',
     addLabel:     'Log Complaint',
   },

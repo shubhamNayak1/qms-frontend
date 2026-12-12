@@ -31,6 +31,7 @@ import {
 import CreateReportWizard   from './CreateReportWizard';
 import ReportHistoryDialog  from './ReportHistoryDialog';
 import ReportInsightsDialog from './ReportInsightsDialog';
+import { formatDate } from '../../utils/helpers';
 // Round-N (2026-07-04) tester CC-Point-2 · Reports section — per-record PDF.
 import {
   getChangeControlsApi,
@@ -58,15 +59,16 @@ const STATUS_META = {
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────
+// Relative-time for the last hour, otherwise falls back to the shared
+// site-wide DD/MM/YYYY formatter so dates look the same everywhere.
 const fmtDate = (iso) => {
   if (!iso) return '—';
   const d = new Date(iso);
-  const now = Date.now();
-  const diff = now - d.getTime();
-  if (diff < 60_000)   return 'just now';
+  const diff = Date.now() - d.getTime();
+  if (diff < 60_000)    return 'just now';
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatDate(iso);
 };
 
 const fmtSize = (bytes) => {

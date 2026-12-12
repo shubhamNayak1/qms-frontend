@@ -73,7 +73,26 @@ export const AuthProvider = ({ children }) => {
 
       return { success: true, mustChangePassword: userData.mustChangePassword };
     } catch (err) {
-      const msg = err.response?.data?.message || err.response?.data?.error || 'Login failed. Check credentials.';
+      // Prefer the server's own message when we have one — but guarantee a
+      // sensible fallback for the three failure modes a tester is most
+      // likely to hit. 401 = wrong creds (don't say "server error"),
+      // 423 = account locked, 503 = cold-start on Render (first hit after
+      // idle can take 30–60 s).
+      const status = err.response?.status;
+      const serverMsg = err.response?.data?.message || err.response?.data?.error;
+      let msg;
+      if (status === 401) {
+        msg = serverMsg || 'Incorrect username or password.';
+      } else if (status === 423) {
+        msg = serverMsg
+          || 'Your account is locked after too many failed attempts. Contact your administrator to unlock it.';
+      } else if (status === 503 || status === 502 || status === 504) {
+        msg = 'The server is waking up — please retry in a few seconds.';
+      } else if (!err.response) {
+        msg = 'Cannot reach the server. Check your network connection.';
+      } else {
+        msg = serverMsg || 'Login failed. Please try again.';
+      }
       setError(msg);
       return { success: false, message: msg };
     } finally {

@@ -16,21 +16,11 @@ import {
   FiberManualRecord as StatusDotIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../store/AuthContext';
+// Use the shared formatter so Profile shows the same date / time format
+// (DD/MM/YYYY + HH:MM IST) as every other date in the app.
+import { formatDateTime as formatDate } from '../utils/helpers';
 
 const DRAWER_WIDTH = 340;
-
-// Format ISO date to a readable string
-const formatDate = (iso) => {
-  if (!iso) return '—';
-  try {
-    return new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-};
 
 const InfoRow = ({ icon, label, value }) => (
   <ListItem disableGutters sx={{ py: 0.8, alignItems: 'flex-start' }}>
