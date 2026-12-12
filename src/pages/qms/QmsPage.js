@@ -143,7 +143,7 @@ const makeColumns = (openDetail) => ({
     { field: 'source',      headerName: 'Source',       minWidth: 90 },
     { field: 'department',  headerName: 'Dept',         minWidth: 90 },
     { field: 'priority',    headerName: 'Priority',     minWidth: 90, renderCell: (r) => <PriorityChip priority={r.priority} /> },
-    { field: 'status',      headerName: 'Status',       minWidth: 130, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'status',      headerName: 'Status',       minWidth: 160, renderCell: (r) => <StatusChip status={r.status} /> },
     { field: 'dueDate',     headerName: 'Due',          minWidth: 90, renderCell: (r) => formatDate(r.dueDate) },
     { field: 'actions',     headerName: '',             minWidth: 48,  align: 'right',
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
@@ -156,7 +156,7 @@ const makeColumns = (openDetail) => ({
     { field: 'department',    headerName: 'Dept',         minWidth: 90 },
     { field: 'productBatch',  headerName: 'Batch',        minWidth: 90 },
     { field: 'priority',      headerName: 'Priority',     minWidth: 90, renderCell: (r) => <PriorityChip priority={r.priority} /> },
-    { field: 'status',        headerName: 'Status',       minWidth: 130, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'status',      headerName: 'Status',       minWidth: 160, renderCell: (r) => <StatusChip status={r.status} /> },
     { field: 'createdAt',     headerName: 'Reported',     minWidth: 90, renderCell: (r) => formatDate(r.createdAt) },
     { field: 'actions',       headerName: '',             minWidth: 48,  align: 'right',
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
@@ -169,7 +169,7 @@ const makeColumns = (openDetail) => ({
     { field: 'incidentSubType',headerName: 'Sub-Type',      minWidth: 90 },
     { field: 'severity',       headerName: 'Severity',      minWidth: 80,  renderCell: (r) => <Chip label={r.severity || '—'} size="small" color={PRIORITY_COLORS[r.severity?.toUpperCase()] || 'default'} variant="outlined" /> },
     { field: 'priority',       headerName: 'Priority',      minWidth: 90, renderCell: (r) => <PriorityChip priority={r.priority} /> },
-    { field: 'status',         headerName: 'Status',        minWidth: 130, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'status',      headerName: 'Status',       minWidth: 160, renderCell: (r) => <StatusChip status={r.status} /> },
     { field: 'occurrenceDate', headerName: 'Date',          minWidth: 90, renderCell: (r) => formatDate(r.occurrenceDate) },
     { field: 'actions',        headerName: '',              minWidth: 48,  align: 'right',
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
@@ -182,7 +182,7 @@ const makeColumns = (openDetail) => ({
     { field: 'productName',      headerName: 'Product',        minWidth: 100 },
     { field: 'complaintCategory',headerName: 'Category',       minWidth: 90 },
     { field: 'priority',         headerName: 'Priority',       minWidth: 90, renderCell: (r) => <PriorityChip priority={r.priority} /> },
-    { field: 'status',           headerName: 'Status',         minWidth: 130, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'status',      headerName: 'Status',       minWidth: 160, renderCell: (r) => <StatusChip status={r.status} /> },
     { field: 'receivedDate',     headerName: 'Received',       minWidth: 90, renderCell: (r) => formatDate(r.receivedDate) },
     { field: 'actions',          headerName: '',               minWidth: 48,  align: 'right',
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
@@ -202,7 +202,7 @@ const makeColumns = (openDetail) => ({
                      : r.riskLevel === 'Minor'    ? 'info' : 'default'}
                 variant="outlined" />
         : <Typography variant="caption" color="text.disabled">—</Typography> },
-    { field: 'status',           headerName: 'Status',          minWidth: 130, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'status',      headerName: 'Status',       minWidth: 160, renderCell: (r) => <StatusChip status={r.status} /> },
     { field: 'actions',          headerName: '',                minWidth: 48,  align: 'right',
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
   ],
@@ -661,6 +661,7 @@ const QmsPage = () => {
         rowsPerPage={rowsPerPage}
         onPageChange={(_, p) => setPage(p)}
         onRowsPerPageChange={(e) => { setRowsPerPage(+e.target.value); setPage(0); }}
+        onRowClick={(row) => openDetail(row.id)}
       />
 
       {/* ── Record Detail Drawer ── */}

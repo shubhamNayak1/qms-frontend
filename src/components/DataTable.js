@@ -14,6 +14,7 @@ const DataTable = ({
   rowsPerPage = 10,
   onPageChange,
   onRowsPerPageChange,
+  onRowClick,
   emptyMessage = 'No records found.',
 }) => {
   const skeletonRows = Array.from({ length: rowsPerPage });
@@ -56,9 +57,18 @@ const DataTable = ({
                   </TableRow>
                 )
               : rows.map((row, idx) => (
-                  <TableRow key={row.id ?? idx} hover>
+                  <TableRow
+                    key={row.id ?? idx}
+                    hover
+                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    sx={onRowClick ? { cursor: 'pointer' } : undefined}
+                  >
                     {columns.map((col) => (
-                      <TableCell key={col.field} align={col.align || 'left'}>
+                      <TableCell
+                        key={col.field}
+                        align={col.align || 'left'}
+                        onClick={col.field === 'actions' ? (e) => e.stopPropagation() : undefined}
+                      >
                         {col.renderCell ? col.renderCell(row) : row[col.field]}
                       </TableCell>
                     ))}

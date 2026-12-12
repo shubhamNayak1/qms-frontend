@@ -143,7 +143,7 @@ const LoginPage = () => {
           </Box>
 
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2.5 }}>
-            Enterprise QMS &copy; {new Date().getFullYear()}
+            Baseras QMS &copy; {new Date().getFullYear()}
           </Typography>
         </CardContent>
       </Card>

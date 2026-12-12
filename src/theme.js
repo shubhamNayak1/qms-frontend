@@ -27,7 +27,7 @@ const theme = createTheme({
     subtitle1: { fontWeight: 500 },
   },
   shape: {
-    borderRadius: 10,
+    borderRadius: 8,
   },
   components: {
     MuiButton: {
@@ -35,7 +35,7 @@ const theme = createTheme({
         root: {
           textTransform: 'none',
           fontWeight: 600,
-          borderRadius: 8,
+          borderRadius: 6,
         },
       },
     },
@@ -43,7 +43,7 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)',
-          borderRadius: 12,
+          borderRadius: 8,
         },
       },
     },

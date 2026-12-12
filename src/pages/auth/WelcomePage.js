@@ -15,13 +15,22 @@ import { useAuth } from '../../store/AuthContext';
  * We short-circuit to the dashboard if the user already has an active session,
  * so returning users don't bounce through the splash on every reload.
  */
+const SPLASH_SEEN_KEY = 'baseras.splash.seen';
+
 const WelcomePage = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
 
   // Already signed in → skip the splash on refresh.
+  // Splash seen in this browser before → go straight to login.
   useEffect(() => {
-    if (isAuthenticated) navigate(ROUTES.DASHBOARD, { replace: true });
+    if (isAuthenticated) {
+      navigate(ROUTES.DASHBOARD, { replace: true });
+    } else if (localStorage.getItem(SPLASH_SEEN_KEY) === '1') {
+      navigate(ROUTES.LOGIN, { replace: true });
+    } else {
+      localStorage.setItem(SPLASH_SEEN_KEY, '1');
+    }
   }, [isAuthenticated, navigate]);
 
   const goToLogin = () => navigate(ROUTES.LOGIN);
