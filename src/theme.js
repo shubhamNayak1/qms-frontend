@@ -12,32 +12,65 @@ import { createTheme } from '@mui/material/styles';
  */
 export const tokens = {
   color: {
+    // Brand
     brand:         '#1565C0',
     brandLight:    '#1976D2',
     brandDark:     '#0D47A1',
     accent:        '#00897B',
+    // Surfaces
     bgApp:         '#F5F6FA',
     bgSurface:     '#FFFFFF',
+    bgSubtle:      '#F8FAFC',
+    // Text
     textPrimary:   '#1A1A2E',
-    textSecondary: '#6B7280',
+    textSecondary: '#4B5563', // 75% opacity target — darker than MUI default
+    textDisabled:  '#9CA3AF',
+    // Table
     tableHeadBg:   '#F8FAFC',
     tableZebraBg:  '#FAFBFC',
+    // Focus
     focusRing:     '#1565C0',
+    // Dividers / borders
+    divider:       '#E5E7EB',
+    border:        '#D1D5DB',
+  },
+  // Semantic palette — used by StatusChip, Alert, feedback surfaces.
+  // Never pick a semantic color inline; always go through this map so
+  // "approved" means one thing everywhere.
+  status: {
+    draft:    { bg: '#F3F4F6', fg: '#374151', label: 'Draft' },
+    progress: { bg: '#DBEAFE', fg: '#1E40AF', label: 'In Progress' },
+    pending:  { bg: '#FEF3C7', fg: '#92400E', label: 'Pending' },
+    approved: { bg: '#D1FAE5', fg: '#065F46', label: 'Approved' },
+    rejected: { bg: '#FEE2E2', fg: '#991B1B', label: 'Rejected' },
+    overdue:  { bg: '#FFFFFF', fg: '#991B1B', label: 'Overdue', border: '#F87171' },
   },
   radius: {
     control: 6,  // buttons
     surface: 8,  // cards / dialogs
+    chip:    4,  // status chips — pharma-serious, not pill-shaped
   },
   space: {
+    // 4-px grid: 4 / 8 / 12 / 16 / 24 / 32 / 48
+    xxs: 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32, xxl: 48,
     cardPadding: 16, // CardContent all-round
     cellPadding: 8,  // DataTable cells
+    rowHeight:   36, // Dense table row
   },
   font: {
     family:     '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+    familyMono: '"JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace',
     weightReg:  400,
     weightMed:  500,
     weightSemi: 600,
     weightBold: 700,
+    // Size scale — matches MUI defaults but named so we can refer to them
+    size: { xs: 11, sm: 12, body: 13, md: 14, lg: 16, xl: 20, xxl: 24 },
+  },
+  motion: {
+    fast: '120ms', // hover
+    base: '200ms', // transitions
+    slow: '320ms', // drawers / dialogs
   },
 };
 
@@ -56,14 +89,20 @@ const theme = createTheme({
     text: {
       primary:   tokens.color.textPrimary,
       secondary: tokens.color.textSecondary,
+      disabled:  tokens.color.textDisabled,
     },
+    divider: tokens.color.divider,
   },
   typography: {
     fontFamily: tokens.font.family,
-    h4:        { fontWeight: tokens.font.weightBold },
-    h5:        { fontWeight: tokens.font.weightSemi },
-    h6:        { fontWeight: tokens.font.weightSemi },
+    fontSize:   tokens.font.size.md,
+    h4:        { fontWeight: tokens.font.weightBold, fontSize: 24 },
+    h5:        { fontWeight: tokens.font.weightSemi, fontSize: 20 },
+    h6:        { fontWeight: tokens.font.weightSemi, fontSize: 16 },
     subtitle1: { fontWeight: tokens.font.weightMed  },
+    body1:     { fontSize: tokens.font.size.md },
+    body2:     { fontSize: tokens.font.size.body },
+    caption:   { fontSize: tokens.font.size.sm },
   },
   shape: {
     borderRadius: tokens.radius.surface,
