@@ -656,18 +656,24 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
-        <Tooltip title="POST .../reject?comment=…">
-          <span>
-            <Button
-              variant="outlined" color="error"
-              startIcon={<RejectIcon />}
-              onClick={() => submit('reject')}
-              disabled={saving || rejecting || !stripHtmlForRequired(comment)}
-            >
-              {rejecting ? 'Rejecting…' : 'Reject'}
-            </Button>
-          </span>
-        </Tooltip>
+        {/* Step A (DRAFT / Initiation) is the initiator's own submission —
+            rejecting your own in-progress deviation is nonsensical and
+            TRACKQS doesn't offer it either. Use Cancel instead to kill
+            a DRAFT record. */}
+        {status !== 'DRAFT' && (
+          <Tooltip title="POST .../reject?comment=…">
+            <span>
+              <Button
+                variant="outlined" color="error"
+                startIcon={<RejectIcon />}
+                onClick={() => submit('reject')}
+                disabled={saving || rejecting || !stripHtmlForRequired(comment)}
+              >
+                {rejecting ? 'Rejecting…' : 'Reject'}
+              </Button>
+            </span>
+          </Tooltip>
+        )}
       </StickyActionBar>
     </Box>
   );

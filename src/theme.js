@@ -1,41 +1,80 @@
 import { createTheme } from '@mui/material/styles';
 
+/*
+ * Design tokens — the single source of truth for brand colour, spacing,
+ * radius and typography across the app. Change a token here and every
+ * MUI component inherits it; no component-level colour overrides.
+ * Exported so non-MUI code (charts, raw <div>s) can import a token
+ * instead of hard-coding a hex value.
+ *
+ * Inter is loaded locally via @fontsource/inter (see src/index.css), so
+ * the app loads with no call to fonts.googleapis.com.
+ */
+export const tokens = {
+  color: {
+    brand:         '#1565C0',
+    brandLight:    '#1976D2',
+    brandDark:     '#0D47A1',
+    accent:        '#00897B',
+    bgApp:         '#F5F6FA',
+    bgSurface:     '#FFFFFF',
+    textPrimary:   '#1A1A2E',
+    textSecondary: '#6B7280',
+    tableHeadBg:   '#F8FAFC',
+    tableZebraBg:  '#FAFBFC',
+    focusRing:     '#1565C0',
+  },
+  radius: {
+    control: 6,  // buttons
+    surface: 8,  // cards / dialogs
+  },
+  space: {
+    cardPadding: 16, // CardContent all-round
+    cellPadding: 8,  // DataTable cells
+  },
+  font: {
+    family:     '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+    weightReg:  400,
+    weightMed:  500,
+    weightSemi: 600,
+    weightBold: 700,
+  },
+};
+
 const theme = createTheme({
   palette: {
     primary: {
-      main: '#1565C0',
-      light: '#1976D2',
-      dark: '#0D47A1',
+      main:  tokens.color.brand,
+      light: tokens.color.brandLight,
+      dark:  tokens.color.brandDark,
     },
-    secondary: {
-      main: '#00897B',
-    },
+    secondary: { main: tokens.color.accent },
     background: {
-      default: '#F5F6FA',
-      paper: '#FFFFFF',
+      default: tokens.color.bgApp,
+      paper:   tokens.color.bgSurface,
     },
     text: {
-      primary: '#1A1A2E',
-      secondary: '#6B7280',
+      primary:   tokens.color.textPrimary,
+      secondary: tokens.color.textSecondary,
     },
   },
   typography: {
-    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
-    h4: { fontWeight: 700 },
-    h5: { fontWeight: 600 },
-    h6: { fontWeight: 600 },
-    subtitle1: { fontWeight: 500 },
+    fontFamily: tokens.font.family,
+    h4:        { fontWeight: tokens.font.weightBold },
+    h5:        { fontWeight: tokens.font.weightSemi },
+    h6:        { fontWeight: tokens.font.weightSemi },
+    subtitle1: { fontWeight: tokens.font.weightMed  },
   },
   shape: {
-    borderRadius: 8,
+    borderRadius: tokens.radius.surface,
   },
   components: {
     MuiButton: {
       styleOverrides: {
         root: {
           textTransform: 'none',
-          fontWeight: 600,
-          borderRadius: 6,
+          fontWeight: tokens.font.weightSemi,
+          borderRadius: tokens.radius.control,
         },
       },
     },
@@ -43,7 +82,19 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)',
-          borderRadius: 8,
+          borderRadius: tokens.radius.surface,
+        },
+      },
+    },
+    MuiCardContent: {
+      // MUI's default CardContent padding is 16px with a 24px bottom pad on
+      // the last child; the resulting 24px feel across the app wasted screen
+      // real estate on dashboards. 16px all round tightens dashboard tiles
+      // and side-panel cards while still staying above the 8px grid tick.
+      styleOverrides: {
+        root: {
+          padding: tokens.space.cardPadding,
+          '&:last-child': { paddingBottom: tokens.space.cardPadding },
         },
       },
     },
@@ -51,8 +102,8 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           '& .MuiTableCell-root': {
-            fontWeight: 600,
-            backgroundColor: '#F8FAFC',
+            fontWeight: tokens.font.weightSemi,
+            backgroundColor: tokens.color.tableHeadBg,
             color: '#374151',
           },
         },
@@ -66,7 +117,7 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           '&.MuiTableRow-root:nth-of-type(even):not(.MuiTableRow-head):not(.Mui-selected):not(:hover)': {
-            backgroundColor: '#FAFBFC',
+            backgroundColor: tokens.color.tableZebraBg,
           },
         },
       },
