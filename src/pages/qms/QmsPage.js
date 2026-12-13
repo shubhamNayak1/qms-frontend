@@ -21,12 +21,16 @@ import {
   TableChart as GridIcon,
   History as LogIcon,
   Summarize as SummaryIcon,
+  // Phase 4 Stage 9E — Bulk import.
+  UploadFile as ImportIcon,
+  Download as TemplateIcon,
 } from '@mui/icons-material';
-import { Menu } from '@mui/material';
+import { Menu, Dialog, DialogTitle, DialogContent, DialogActions, Alert } from '@mui/material';
 import {
   exportQmsLogReportApi, exportQmsSummaryReportApi,
   exportQmsGridApi, downloadBlob,
 } from '../../api/qmsReportsApi';
+import { uploadQmsImportApi, downloadQmsImportTemplateApi } from '../../api/qmsImportApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
@@ -669,6 +673,41 @@ const QmsPage = () => {
     }
   };
 
+  // ─── Phase 4 Stage 9E — Bulk import ────────────────────────
+  const [importOpen, setImportOpen]     = useState(false);
+  const [importFile, setImportFile]     = useState(null);
+  const [importBusy, setImportBusy]     = useState(false);
+  const [importErr, setImportErr]       = useState(null);
+  const [importResult, setImportResult] = useState(null);
+
+  const openImport = () => {
+    setImportFile(null); setImportErr(null); setImportResult(null);
+    setImportOpen(true);
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      const rt = RECORD_TYPES[currentKey];
+      const r = await downloadQmsImportTemplateApi(rt);
+      downloadBlob(r, `${rt.toLowerCase()}-import-template.xlsx`);
+    } catch (err) {
+      setImportErr(err.response?.data?.message || 'Template download failed.');
+    }
+  };
+
+  const submitImport = async () => {
+    if (!importFile) { setImportErr('Pick an .xlsx file first.'); return; }
+    const rt = RECORD_TYPES[currentKey];
+    setImportBusy(true); setImportErr(null); setImportResult(null);
+    try {
+      const { data } = await uploadQmsImportApi(rt, importFile);
+      setImportResult(data?.data || null);
+      await fetchCurrentTab();
+    } catch (err) {
+      setImportErr(err.response?.data?.message || 'Import failed.');
+    } finally { setImportBusy(false); }
+  };
+
   const columns = makeColumns(openDetail);
 
 
@@ -757,6 +796,14 @@ const QmsPage = () => {
           label="Include Disabled"
         />
         <Box sx={{ ml: 'auto', display: 'flex', gap: 1 }}>
+          {/* Phase 4 Stage 9E — Bulk XLSX importer. */}
+          <Button
+            variant="outlined"
+            startIcon={<ImportIcon />}
+            onClick={openImport}
+          >
+            Import…
+          </Button>
           {/* Phase 4 Stage 9C — Reports menu for the current module. */}
           <Button
             variant="outlined"
@@ -837,6 +884,70 @@ const QmsPage = () => {
       <CreateIncidentDialog      open={createOpen.incident}        onClose={() => closeCreate('incident')}        onCreated={() => afterCreate('incident')} />
       <CreateChangeControlDialog open={createOpen.changeControl}   onClose={() => closeCreate('changeControl')}   onCreated={() => afterCreate('changeControl')} />
       <CreateComplaintDialog     open={createOpen.marketComplaint} onClose={() => closeCreate('marketComplaint')} onCreated={() => afterCreate('marketComplaint')} />
+
+      {/* Phase 4 Stage 9E — Bulk XLSX importer */}
+      <Dialog open={importOpen} onClose={() => !importBusy && setImportOpen(false)}
+              maxWidth="sm" fullWidth>
+        <DialogTitle>Bulk import — {MODULE_META[currentKey]?.label}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Upload an XLSX whose first sheet starts with a header row. Required columns:
+              <strong> title, priority</strong>. Optional:
+              <code> description, category, department_code, assignee, root_cause</code>.
+              <br />Each row becomes one new {MODULE_META[currentKey]?.label} record with
+              the same server-side side-effects (record number allocation, workflow init,
+              audit trail) as a typed submission.
+            </Typography>
+            <Button
+              variant="text" size="small" startIcon={<TemplateIcon />}
+              onClick={downloadTemplate}
+              sx={{ alignSelf: 'flex-start' }}
+            >
+              Download template
+            </Button>
+            <Button
+              component="label" variant="outlined" startIcon={<ImportIcon />}
+              disabled={importBusy}
+            >
+              {importFile ? importFile.name : 'Choose .xlsx file'}
+              <input
+                type="file" hidden accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                onChange={(e) => { setImportFile(e.target.files?.[0] || null); setImportResult(null); }}
+              />
+            </Button>
+            {importErr && <Alert severity="error" onClose={() => setImportErr(null)}>{importErr}</Alert>}
+            {importResult && (
+              <Alert
+                severity={importResult.failed === 0 ? 'success' : 'warning'}
+                sx={{ '& .MuiAlert-message': { width: '100%' } }}
+              >
+                <Typography variant="body2" fontWeight={600}>
+                  {importResult.ok} created · {importResult.failed} failed
+                </Typography>
+                {importResult.errors?.length > 0 && (
+                  <Box component="ul" sx={{ pl: 2, m: 0, mt: 1, maxHeight: 180, overflow: 'auto' }}>
+                    {importResult.errors.map((e, i) => (
+                      <li key={i}>
+                        <Typography variant="body2">row {e.rowNo}: {e.message}</Typography>
+                      </li>
+                    ))}
+                  </Box>
+                )}
+              </Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setImportOpen(false)} disabled={importBusy}>
+            {importResult ? 'Close' : 'Cancel'}
+          </Button>
+          <Button variant="contained" onClick={submitImport}
+                  disabled={!importFile || importBusy}>
+            {importBusy ? 'Importing…' : 'Import'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };
