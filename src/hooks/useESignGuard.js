@@ -40,11 +40,16 @@ const useESignGuard = () => {
 
   const close = useCallback(() => setPending(null), []);
 
-  const onSigned = useCallback(async () => {
+  const onSigned = useCallback(async (password) => {
     if (!pending) return;
     // The caller's action throws on failure; let it propagate so
     // ESignDialog surfaces the server message in-line.
-    await pending.action();
+    //
+    // Password is forwarded as the first arg so actions that need
+    // a Part-11 attestation on the destination endpoint (e.g.
+    // unlockUser with meaning=ADMIN_UNLOCK) can pass it along.
+    // Actions that don't need the password simply ignore the arg.
+    await pending.action(password);
     setPending(null);
   }, [pending]);
 

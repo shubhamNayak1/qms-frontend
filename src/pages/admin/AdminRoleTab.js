@@ -12,11 +12,12 @@ import {
   Block as DisableIcon,
   Refresh as RefreshIcon,
   GridOn as MatrixIcon,
+  ContentCopy as CloneIcon,
 } from '@mui/icons-material';
 import AdminRoleMatrixDialog from './AdminRoleMatrixDialog';
 import {
   getAllRolesFlatApi, createRoleApi, updateRoleApi,
-  deleteRoleApi, assignPermissionsApi,
+  deleteRoleApi, assignPermissionsApi, cloneRoleApi,
 } from '../../api/roleApi';
 import { getAllPermissionsFlatApi } from '../../api/permissionApi';
 import useESignGuard from '../../hooks/useESignGuard';
@@ -174,6 +175,12 @@ const AdminRoleTab = () => {
   const [error, setError]           = useState(null);
   const [editing, setEditing]       = useState(null); // null | {} create | role edit
   const [matrixOpen, setMatrixOpen] = useState(false);
+  // Phase 4 Stage 9A — clone dialog
+  const [cloneTarget, setCloneTarget] = useState(null);
+  const [cloneName, setCloneName]     = useState('');
+  const [cloneDisplay, setCloneDisplay] = useState('');
+  const [cloneSaving, setCloneSaving] = useState(false);
+  const [cloneError, setCloneError]   = useState(null);
   const esign = useESignGuard();
 
   const fetchAll = async () => {
@@ -271,6 +278,16 @@ const AdminRoleTab = () => {
                         <EditIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
+                    <Tooltip title="Clone (copy permissions to a new role)">
+                      <IconButton size="small" color="primary"
+                                  onClick={() => {
+                                    setCloneTarget(r);
+                                    setCloneName(''); setCloneDisplay('');
+                                    setCloneError(null);
+                                  }}>
+                        <CloneIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
                     <Tooltip title={r.isSystemRole ? 'System role cannot be disabled' : 'Disable'}>
                       <span>
                         <IconButton size="small" color="warning"
@@ -308,6 +325,52 @@ const AdminRoleTab = () => {
         open={matrixOpen}
         onClose={() => { setMatrixOpen(false); fetchAll(); }}
       />
+
+      {/* Phase 4 Stage 9A — Clone role dialog */}
+      <Dialog open={!!cloneTarget} onClose={() => !cloneSaving && setCloneTarget(null)}
+              maxWidth="xs" fullWidth>
+        <DialogTitle>Clone {cloneTarget?.displayName || cloneTarget?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Creates a new non-system role that inherits every permission
+              from <strong>{cloneTarget?.name}</strong>. You can edit the
+              permission set on the new role immediately after cloning.
+            </Typography>
+            <TextField
+              label="New role name" required fullWidth autoFocus
+              value={cloneName}
+              onChange={(e) => setCloneName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))}
+              helperText="UPPER_SNAKE_CASE — e.g. QA_REVIEWER_SITE_B"
+            />
+            <TextField
+              label="Display name (optional)" fullWidth
+              value={cloneDisplay}
+              onChange={(e) => setCloneDisplay(e.target.value)}
+              placeholder={cloneTarget?.displayName ? `${cloneTarget.displayName} (copy)` : ''}
+            />
+            {cloneError && <Alert severity="error" onClose={() => setCloneError(null)}>{cloneError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setCloneTarget(null)} disabled={cloneSaving}>Cancel</Button>
+          <Button variant="contained" color="primary"
+                  disabled={!cloneName.trim() || cloneSaving}
+                  onClick={async () => {
+                    setCloneSaving(true); setCloneError(null);
+                    try {
+                      await cloneRoleApi(cloneTarget.id, cloneName.trim(), cloneDisplay.trim() || null);
+                      setCloneTarget(null);
+                      await fetchAll();
+                    } catch (err) {
+                      setCloneError(err?.response?.data?.message || 'Clone failed.');
+                    } finally { setCloneSaving(false); }
+                  }}>
+            {cloneSaving ? 'Cloning…' : 'Clone'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {esign.element}
     </Box>
   );

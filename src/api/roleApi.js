@@ -22,3 +22,9 @@ export const deleteRoleApi = (id) =>
 // AssignPermissionsRequest: { permissionIds: [] }
 export const assignPermissionsApi = (id, permissionIds) =>
   apiClient.patch(`/api/v1/roles/${id}/permissions`, { permissionIds });
+
+// Phase 4 Stage 9A — clone an existing role with its permissions.
+export const cloneRoleApi = (id, newName, newDisplayName) =>
+  apiClient.post(`/api/v1/roles/${id}/clone`, null, {
+    params: { newName, newDisplayName },
+  });

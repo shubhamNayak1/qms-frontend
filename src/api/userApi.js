@@ -41,3 +41,11 @@ export const adminResetPasswordApi = (id, newPassword) =>
 // Returns BulkUserUploadResponse { total, created, failed, createdUsers[], errors[] }
 export const bulkUploadUsersApi = (data) =>
   apiClient.post('/api/v1/users/bulk', data);
+
+// Phase 4 Stage 9A — clear a login-failure lockout.
+// Captured as an ADMIN_UNLOCK e-signature: requires the admin's
+// current password and a reason. Pass both as query params.
+export const unlockUserApi = (id, signaturePassword, reason) =>
+  apiClient.patch(`/api/v1/users/${id}/unlock`, null, {
+    params: { signaturePassword, reason },
+  });

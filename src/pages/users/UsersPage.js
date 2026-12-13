@@ -12,6 +12,8 @@ import {
   AssignmentInd as AssignLicenseIcon,
   CheckCircle as LicenseOkIcon,
   Cancel as NoLicenseIcon,
+  LockOpen as UnlockIcon,
+  Lock as LockedIcon,
 } from '@mui/icons-material';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
@@ -21,7 +23,7 @@ import PasswordPolicyDialog from './PasswordPolicyDialog';
 import BulkUserUploadDialog from './BulkUserUploadDialog';
 import {
   getUsersApi, createUserApi, updateUserApi, deleteUserApi,
-  assignRolesApi, adminResetPasswordApi,
+  assignRolesApi, adminResetPasswordApi, unlockUserApi,
 } from '../../api/userApi';
 import { getAllRolesFlatApi } from '../../api/roleApi';
 import { listDepartmentsApi } from '../../api/orgApi';
@@ -62,7 +64,33 @@ const normalizeUser = (u) => {
     status: u.isActive !== undefined ? (u.isActive ? 'ACTIVE' : 'INACTIVE') : (u.status || 'ACTIVE'),
     disabled: u.disabled || false,
     createdAt: u.createdAt,
+    // Phase 4 Stage 9A — "Last Login" column + Unlock action
+    lastLoginAt: u.lastLoginAt || null,
+    lockedUntil: u.lockedUntil || null,
+    failedLoginAttempts: u.failedLoginAttempts ?? 0,
+    isLocked: !!(u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now()),
   };
+};
+
+// Phase 4 Stage 9A — human-friendly last-login formatter.
+// "5 minutes ago" is more useful than an ISO timestamp when scanning
+// a roster for inactive accounts; absolute date appears on hover.
+const formatLastLogin = (iso) => {
+  if (!iso) return { label: 'Never', title: 'Never signed in' };
+  const then = new Date(iso);
+  const now = new Date();
+  const diffMs = now - then;
+  if (isNaN(diffMs) || diffMs < 0) return { label: '—', title: iso };
+  const min = Math.floor(diffMs / 60000);
+  if (min < 1)   return { label: 'just now',          title: then.toLocaleString() };
+  if (min < 60)  return { label: `${min}m ago`,        title: then.toLocaleString() };
+  const hr = Math.floor(min / 60);
+  if (hr  < 24)  return { label: `${hr}h ago`,         title: then.toLocaleString() };
+  const d  = Math.floor(hr / 24);
+  if (d   < 30)  return { label: `${d}d ago`,          title: then.toLocaleString() };
+  const mo = Math.floor(d / 30);
+  if (mo  < 12)  return { label: `${mo}mo ago`,        title: then.toLocaleString() };
+  return { label: `${Math.floor(mo / 12)}y ago`,       title: then.toLocaleString() };
 };
 
 const UsersPage = () => {
@@ -100,6 +128,31 @@ const UsersPage = () => {
   const [licChosen, setLicChosen]     = useState('');
   const [licSaving, setLicSaving]     = useState(false);
   const [licError, setLicError]       = useState(null);
+
+  // ── Unlock account (Phase 4 Stage 9A) ───────────────────
+  const [unlockTarget, setUnlockTarget] = useState(null);
+  const [unlockReason, setUnlockReason] = useState('');
+  const [unlockError,  setUnlockError]  = useState(null);
+  const openUnlock  = (row) => { setUnlockTarget(row); setUnlockReason(''); setUnlockError(null); };
+  const closeUnlock = ()    => { setUnlockTarget(null); setUnlockReason(''); setUnlockError(null); };
+  const submitUnlock = () => {
+    if (!unlockReason.trim()) { setUnlockError('Reason is required.'); return; }
+    const target = unlockTarget;
+    esign.request({
+      meaning: `Unlock account for ${target.username}`,
+      recordRef: target.username,
+      action: async (password) => {
+        try {
+          await unlockUserApi(target.id, password, unlockReason.trim());
+          closeUnlock();
+          fetchUsers();
+        } catch (err) {
+          setUnlockError(err?.response?.data?.message || 'Unlock failed.');
+          throw err;
+        }
+      },
+    });
+  };
 
   // ── Lookups ────────────────────────────────────────────
   const fetchUsers = useCallback(async () => {
@@ -393,19 +446,43 @@ const UsersPage = () => {
         ? <Tooltip title={row.licenseCode}><Chip size="small" label="Licensed" color="success" icon={<LicenseOkIcon />} /></Tooltip>
         : <Chip size="small" label="No license" color="error" variant="outlined" icon={<NoLicenseIcon />} />
     )},
-    { field: 'status', headerName: 'Status', minWidth: 120, renderCell: (row) => (
+    { field: 'status', headerName: 'Status', minWidth: 130, renderCell: (row) => (
       <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
         <Chip label={row.status} size="small" color={getStatusColor(row.status)} />
         {row.disabled && <Chip label="Disabled" size="small" color="default" variant="outlined" sx={{ fontSize: '0.65rem', height: 20, opacity: 0.8 }} />}
+        {row.isLocked && (
+          <Tooltip title={`Locked until ${new Date(row.lockedUntil).toLocaleString()} — ${row.failedLoginAttempts} failed login(s)`}>
+            <Chip icon={<LockedIcon sx={{ fontSize: 12 }} />} label="Locked" size="small" color="error"
+                  sx={{ fontSize: '0.65rem', height: 20 }} />
+          </Tooltip>
+        )}
       </Box>
     )},
-    { field: 'createdAt', headerName: 'Created', minWidth: 120, renderCell: (row) => formatDate(row.createdAt) },
-    { field: 'actions', headerName: 'Actions', align: 'right', minWidth: 170,
+    // Phase 4 Stage 9A — Last Login column
+    { field: 'lastLoginAt', headerName: 'Last Login', minWidth: 110, renderCell: (row) => {
+      const { label, title } = formatLastLogin(row.lastLoginAt);
+      return (
+        <Tooltip title={title}>
+          <Typography variant="caption" color={row.lastLoginAt ? 'text.primary' : 'text.secondary'}>
+            {label}
+          </Typography>
+        </Tooltip>
+      );
+    }},
+    { field: 'createdAt', headerName: 'Created', minWidth: 110, renderCell: (row) => formatDate(row.createdAt) },
+    { field: 'actions', headerName: 'Actions', align: 'right', minWidth: 190,
       renderCell: (row) => (
         <Box>
           <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(row)}><EditIcon fontSize="small" /></IconButton></Tooltip>
           {!row.hasActiveLicense && (
             <Tooltip title="Assign license"><IconButton size="small" color="success" onClick={() => openLicAssign(row)}><AssignLicenseIcon fontSize="small" /></IconButton></Tooltip>
+          )}
+          {row.isLocked && (
+            <Tooltip title="Unlock account">
+              <IconButton size="small" color="info" onClick={() => openUnlock(row)}>
+                <UnlockIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
           )}
           <Tooltip title="Reset password"><IconButton size="small" color="warning" onClick={() => openReset(row)}><LockResetIcon fontSize="small" /></IconButton></Tooltip>
           <Tooltip title="Disable"><IconButton size="small" color="error" onClick={() => handleDelete(row.id)} disabled={row.disabled}><DisableIcon fontSize="small" /></IconButton></Tooltip>
@@ -666,6 +743,37 @@ const UsersPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Phase 4 Stage 9A — Unlock account dialog */}
+      <Dialog open={!!unlockTarget} onClose={closeUnlock} maxWidth="xs" fullWidth>
+        <DialogTitle>Unlock account — {unlockTarget?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              This account is locked after {unlockTarget?.failedLoginAttempts || 0} failed
+              login(s), until {unlockTarget?.lockedUntil ? new Date(unlockTarget.lockedUntil).toLocaleString() : '—'}.
+              Clearing the lock requires a reason + your e-signature; both are written to the
+              audit trail (ADMIN_UNLOCK meaning).
+            </Typography>
+            <TextField
+              label="Reason" required fullWidth autoFocus
+              value={unlockReason}
+              onChange={(e) => setUnlockReason(e.target.value)}
+              placeholder="e.g. User verified by phone; resetting after password rotation"
+              multiline minRows={2}
+            />
+            {unlockError && <Alert severity="error" onClose={() => setUnlockError(null)}>{unlockError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={closeUnlock}>Cancel</Button>
+          <Button variant="contained" color="info" onClick={submitUnlock}
+                  disabled={!unlockReason.trim()}>
+            Sign &amp; Unlock
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {esign.element}
     </Box>
   );
