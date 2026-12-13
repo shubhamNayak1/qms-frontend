@@ -13,6 +13,7 @@ import {
   LocationCity as SiteIcon,
   Info as VersionIcon,
   Dashboard as DashboardIcon,
+  SwapHoriz as TransferIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -55,6 +56,8 @@ const AdminRoleTab    = lazy(() => import('./AdminRoleTab'));
 const AdminPermissionTab = lazy(() => import('./AdminPermissionTab'));
 const AdminVersionTab    = lazy(() => import('./AdminVersionTab'));
 const AdminDashboardTab  = lazy(() => import('./AdminDashboardTab'));
+// Phase 4 Stage 7L — Transfer-Records wizard (consumes Stage 7J per-record lines).
+const AdminTransferRecordsTab = lazy(() => import('./AdminTransferRecordsTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -67,6 +70,10 @@ const TABS = [
   { key: 'licence',    label: 'Licence',    icon: <LicenceIcon fontSize="small" />, perms: ['LICENSE_VIEW','LICENSE_MANAGE','LICENSE_ASSIGN'],          Component: LicensesPage },
   { key: 'site',       label: 'Site',       icon: <SiteIcon fontSize="small" />,    perms: ['SITE_VIEW','SITE_MANAGE'],                                 Component: SiteProfilePage },
   { key: 'dashboard',  label: 'Dashboard',  icon: <DashboardIcon fontSize="small" />, perms: ['ROLE_MANAGE'],                                            Component: AdminDashboardTab },
+  // Phase 4 Stage 7L — SUPER_ADMIN only (backend enforces too).
+  // Visible to any admin with USER_MANAGE so QA managers can review history
+  // via the recent-transfers panel without executing.
+  { key: 'transfer',   label: 'Transfer records', icon: <TransferIcon fontSize="small" />, perms: ['USER_MANAGE','ROLE_MANAGE'],                         Component: AdminTransferRecordsTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
