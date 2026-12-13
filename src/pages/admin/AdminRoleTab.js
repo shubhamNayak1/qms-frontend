@@ -11,7 +11,9 @@ import {
   Edit as EditIcon,
   Block as DisableIcon,
   Refresh as RefreshIcon,
+  GridOn as MatrixIcon,
 } from '@mui/icons-material';
+import AdminRoleMatrixDialog from './AdminRoleMatrixDialog';
 import {
   getAllRolesFlatApi, createRoleApi, updateRoleApi,
   deleteRoleApi, assignPermissionsApi,
@@ -171,6 +173,7 @@ const AdminRoleTab = () => {
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState(null);
   const [editing, setEditing]       = useState(null); // null | {} create | role edit
+  const [matrixOpen, setMatrixOpen] = useState(false);
   const esign = useESignGuard();
 
   const fetchAll = async () => {
@@ -216,6 +219,10 @@ const AdminRoleTab = () => {
         </Box>
         <Stack direction="row" spacing={1}>
           <Tooltip title="Refresh"><IconButton size="small" onClick={fetchAll}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
+          <Button variant="outlined" size="small" startIcon={<MatrixIcon />}
+                  onClick={() => setMatrixOpen(true)}>
+            Matrix view
+          </Button>
           <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={() => setEditing({})}>
             Create Role
           </Button>
@@ -296,6 +303,10 @@ const AdminRoleTab = () => {
         allPermissions={allPerms}
         onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); fetchAll(); }}
+      />
+      <AdminRoleMatrixDialog
+        open={matrixOpen}
+        onClose={() => { setMatrixOpen(false); fetchAll(); }}
       />
       {esign.element}
     </Box>
