@@ -506,7 +506,9 @@ const QmsPage = () => {
   });
   const [dashboard, setDashboard] = useState(null);
 
-  // Detail drawer state
+  // Detail drawer state — synced to the URL so a record can be bookmarked
+  // and shared. ?record=<id> opens the drawer for the current tab's module;
+  // closing the drawer clears the param without a navigation.
   const [detailOpen,    setDetailOpen]    = useState(false);
   const [detailId,      setDetailId]      = useState(null);
   const [detailModule,  setDetailModule]  = useState(null);
@@ -572,7 +574,41 @@ const QmsPage = () => {
     setDetailId(id);
     setDetailModule(currentKey);
     setDetailOpen(true);
+    // Mirror the open state into the URL so the drawer is bookmarkable.
+    // Using navigate(..., { replace: false }) means the browser back button
+    // closes the drawer rather than leaving the tab.
+    const params = new URLSearchParams(location.search);
+    params.set('record', id);
+    navigate({ pathname: location.pathname, search: `?${params.toString()}` });
   };
+
+  const closeDetail = () => {
+    setDetailOpen(false);
+    const params = new URLSearchParams(location.search);
+    if (params.has('record')) {
+      params.delete('record');
+      const q = params.toString();
+      navigate({ pathname: location.pathname, search: q ? `?${q}` : '' }, { replace: true });
+    }
+  };
+
+  // Deep-link / back-button sync: on mount and on URL change, read ?record=
+  // and open the drawer if a value is present but the state hasn't caught up.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const urlId = params.get('record');
+    if (urlId) {
+      const id = Number(urlId);
+      if (!Number.isNaN(id) && (!detailOpen || detailId !== id)) {
+        setDetailId(id);
+        setDetailModule(currentKey);
+        setDetailOpen(true);
+      }
+    } else if (detailOpen) {
+      // Back button removed the param — close the drawer.
+      setDetailOpen(false);
+    }
+  }, [location.search, currentKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeCreate = (key) => setCreateOpen((p) => ({ ...p, [key]: false }));
   const afterCreate = (key) => { closeCreate(key); fetchCurrentTab(); };
@@ -686,7 +722,7 @@ const QmsPage = () => {
       {/* ── Record Detail Drawer ── */}
       <RecordDetailDrawer
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={closeDetail}
         recordId={detailId}
         moduleKey={detailModule}
         onUpdated={fetchCurrentTab}
