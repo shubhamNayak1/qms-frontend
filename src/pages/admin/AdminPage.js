@@ -12,6 +12,7 @@ import {
   CardMembership as LicenceIcon,
   LocationCity as SiteIcon,
   Info as VersionIcon,
+  Dashboard as DashboardIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -53,6 +54,7 @@ const AdminPolicyTab  = lazy(() => import('./AdminPolicyTab'));
 const AdminRoleTab    = lazy(() => import('./AdminRoleTab'));
 const AdminPermissionTab = lazy(() => import('./AdminPermissionTab'));
 const AdminVersionTab    = lazy(() => import('./AdminVersionTab'));
+const AdminDashboardTab  = lazy(() => import('./AdminDashboardTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -64,6 +66,7 @@ const TABS = [
   { key: 'permission', label: 'Permission', icon: <PermIcon fontSize="small" />,    perms: ['PERM_VIEW','PERM_MANAGE'],                                 Component: AdminPermissionTab },
   { key: 'licence',    label: 'Licence',    icon: <LicenceIcon fontSize="small" />, perms: ['LICENSE_VIEW','LICENSE_MANAGE','LICENSE_ASSIGN'],          Component: LicensesPage },
   { key: 'site',       label: 'Site',       icon: <SiteIcon fontSize="small" />,    perms: ['SITE_VIEW','SITE_MANAGE'],                                 Component: SiteProfilePage },
+  { key: 'dashboard',  label: 'Dashboard',  icon: <DashboardIcon fontSize="small" />, perms: ['ROLE_MANAGE'],                                            Component: AdminDashboardTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.

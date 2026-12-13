@@ -14,6 +14,7 @@ import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { useAuth } from '../../store/AuthContext';
 import { getQmsDashboardApi, getEffectivenessStatsApi } from '../../api/qmsApi';
+import { getMyHiddenTilesApi } from '../../api/dashboardTileApi';
 import { getUsersApi } from '../../api/userApi';
 import { getDocumentStatsApi } from '../../api/dmsApi';
 import { getLmsComplianceDashboardApi } from '../../api/lmsApi';
@@ -33,6 +34,7 @@ const DashboardPage = () => {
   const [lms, setLms] = useState(null);
   const [reports, setReports] = useState(null);
   const [auditStats, setAuditStats] = useState(null);
+  const [hiddenTiles, setHiddenTiles] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const hasQMS    = canAccessModule('QMS');
@@ -56,11 +58,13 @@ const DashboardPage = () => {
       hasReport ? safe(getReportsDashboardApi)       : Promise.resolve(null),
       hasAudit  ? safe(getAuditStatsApi)             : Promise.resolve(null),
       hasQMS    ? safe(getEffectivenessStatsApi)     : Promise.resolve(null),
+      safe(getMyHiddenTilesApi),
     ];
-    Promise.all(calls).then(([q, u, d, l, r, a, ec]) => {
+    Promise.all(calls).then(([q, u, d, l, r, a, ec, hidden]) => {
       setQms(q);    setUsers(u);  setDms(d);
       setLms(l);    setReports(r); setAuditStats(a);
       setEcStats(ec);
+      setHiddenTiles(Array.isArray(hidden) ? hidden : []);
       setLoading(false);
     });
   }, [hasQMS, hasUsers, hasDMS, hasLMS, hasReport, hasAudit]);
@@ -69,11 +73,12 @@ const DashboardPage = () => {
 
   // ── Stat cards per module ──────────────────────────────────────────────────
   const statCards = [
-    hasUsers  && { title: 'Total Users',        value: String(users?.totalElements ?? users?.totalUsers ?? '—'), subtitle: 'Active accounts',    icon: <PeopleIcon />,  color: '#1565C0', trend: 0 },
-    hasQMS    && { title: 'Open Records',        value: String(qms?.totalOpenRecords ?? '—'),        subtitle: 'All QMS modules',     icon: <QmsIcon />,     color: '#E53935', trend: 0 },
-    hasQMS    && { title: 'Open CAPAs',          value: String(qms?.capaOpen ?? '—'),                subtitle: 'Corrective actions',  icon: <AssignIcon />,  color: '#F57C00', trend: 0 },
-    hasQMS    && { title: 'Open Incidents',      value: String(qms?.incidentOpen ?? '—'),            subtitle: 'Reported incidents',  icon: <WarningIcon />, color: '#6A1B9A', trend: 0 },
+    hasUsers  && { key: 'totalUsers',        title: 'Total Users',        value: String(users?.totalElements ?? users?.totalUsers ?? '—'), subtitle: 'Active accounts',    icon: <PeopleIcon />,  color: '#1565C0', trend: 0 },
+    hasQMS    && { key: 'openRecords',       title: 'Open Records',        value: String(qms?.totalOpenRecords ?? '—'),        subtitle: 'All QMS modules',     icon: <QmsIcon />,     color: '#E53935', trend: 0 },
+    hasQMS    && { key: 'openCapas',         title: 'Open CAPAs',          value: String(qms?.capaOpen ?? '—'),                subtitle: 'Corrective actions',  icon: <AssignIcon />,  color: '#F57C00', trend: 0 },
+    hasQMS    && { key: 'openIncidents',     title: 'Open Incidents',      value: String(qms?.incidentOpen ?? '—'),            subtitle: 'Reported incidents',  icon: <WarningIcon />, color: '#6A1B9A', trend: 0 },
     hasQMS    && (ecStats?.overdue > 0 || ecStats?.dueIn30d > 0) && {
+      key: 'ecDue30d',
       title: 'EC Due (30d)',
       value: String(ecStats?.dueIn30d ?? 0),
       subtitle: ecStats?.overdue > 0
@@ -83,14 +88,14 @@ const DashboardPage = () => {
       color: ecStats?.overdue > 0 ? '#C62828' : '#00897B',
       trend: 0,
     },
-    hasDMS    && { title: 'Documents',           value: String(dms?.totalCount ?? dms?.total ?? '—'), subtitle: 'Managed docs',  icon: <DmsIcon />,     color: '#00897B', trend: 0 },
-    hasDMS    && { title: 'Pending Review',      value: String(dms?.underReviewCount ?? '—'), subtitle: 'Awaiting approval', icon: <FolderIcon />, color: '#0277BD', trend: 0 },
-    hasLMS    && { title: 'Active Programs',     value: String(lms?.activePrograms ?? '—'),          subtitle: 'Training programs',   icon: <LmsIcon />,     color: '#7B1FA2', trend: 0 },
-    hasLMS    && { title: 'Compliance Rate',     value: lms?.overallComplianceRate != null ? `${lms.overallComplianceRate.toFixed(1)}%` : '—', subtitle: 'Training compliance', icon: <CheckIcon />, color: '#2E7D32', trend: 0 },
-    hasReport && { title: 'Overall Compliance',  value: reports?.overallComplianceRate ? `${reports.overallComplianceRate}%` : '—', subtitle: 'System-wide', icon: <ReportsIcon />, color: '#1565C0', trend: 0 },
-    hasAudit  && { title: 'Total Actions',       value: String(auditStats?.totalActions ?? '—'),     subtitle: 'Audit trail entries', icon: <AuditIcon />,   color: '#455A64', trend: 0 },
-    hasAudit  && { title: 'Failed Logins',       value: String(auditStats?.failedLogins ?? '—'),     subtitle: 'Last 30 days',        icon: <WarningIcon />, color: '#C62828', trend: 0 },
-  ].filter(Boolean);
+    hasDMS    && { key: 'documents',         title: 'Documents',           value: String(dms?.totalCount ?? dms?.total ?? '—'), subtitle: 'Managed docs',  icon: <DmsIcon />,     color: '#00897B', trend: 0 },
+    hasDMS    && { key: 'pendingReview',     title: 'Pending Review',      value: String(dms?.underReviewCount ?? '—'), subtitle: 'Awaiting approval', icon: <FolderIcon />, color: '#0277BD', trend: 0 },
+    hasLMS    && { key: 'activePrograms',    title: 'Active Programs',     value: String(lms?.activePrograms ?? '—'),          subtitle: 'Training programs',   icon: <LmsIcon />,     color: '#7B1FA2', trend: 0 },
+    hasLMS    && { key: 'complianceRate',    title: 'Compliance Rate',     value: lms?.overallComplianceRate != null ? `${lms.overallComplianceRate.toFixed(1)}%` : '—', subtitle: 'Training compliance', icon: <CheckIcon />, color: '#2E7D32', trend: 0 },
+    hasReport && { key: 'overallCompliance', title: 'Overall Compliance',  value: reports?.overallComplianceRate ? `${reports.overallComplianceRate}%` : '—', subtitle: 'System-wide', icon: <ReportsIcon />, color: '#1565C0', trend: 0 },
+    hasAudit  && { key: 'totalActions',      title: 'Total Actions',       value: String(auditStats?.totalActions ?? '—'),     subtitle: 'Audit trail entries', icon: <AuditIcon />,   color: '#455A64', trend: 0 },
+    hasAudit  && { key: 'failedLogins',      title: 'Failed Logins',       value: String(auditStats?.failedLogins ?? '—'),     subtitle: 'Last 30 days',        icon: <WarningIcon />, color: '#C62828', trend: 0 },
+  ].filter(Boolean).filter((c) => !hiddenTiles.includes(c.key));
 
   // ── Action required panel ──────────────────────────────────────────────────
   const actionItems = [
