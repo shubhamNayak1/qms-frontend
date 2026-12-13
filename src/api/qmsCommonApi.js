@@ -117,6 +117,10 @@ export const decideDeptAttachmentApi = (recordType, recordId, rowId, payload) =>
 export const deleteDeptAttachmentApi = (recordType, recordId, rowId) =>
   apiClient.delete(`${root(recordType, recordId)}/department-attachments/${rowId}`);
 
+// Upload history for one dept-attachment row — newest first.
+export const getDeptAttachmentVersionsApi = (recordType, recordId, rowId) =>
+  apiClient.get(`${root(recordType, recordId)}/department-attachments/${rowId}/versions`);
+
 // ── Target-date extension ──
 export const getExtensionApi = (recordType, recordId) =>
   apiClient.get(`${root(recordType, recordId)}/target-date-extension`);

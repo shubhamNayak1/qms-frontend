@@ -8,11 +8,13 @@ import {
   Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon,
   CheckCircle as ApproveIcon, Cancel as RejectIcon,
   DeleteOutline as DeleteIcon, AttachFile as AttachIcon,
+  History as HistoryIcon,
 } from '@mui/icons-material';
 import {
   listDeptAttachmentsApi, requestDeptAttachmentApi, uploadDeptAttachmentApi,
   decideDeptAttachmentApi, deleteDeptAttachmentApi,
   listActionItemsForDeptApi, recordActionItemExtensionApi,
+  getDeptAttachmentVersionsApi,
 } from '../../api/qmsCommonApi';
 import { listDepartmentsApi } from '../../api/orgApi';
 import { getDocumentsApi } from '../../api/dmsApi';
@@ -50,6 +52,11 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading]         = useState(false);
   const [error, setError]             = useState(null);
+
+  // Version-history dialog (Block #8)
+  const [historyRow, setHistoryRow] = useState(null);
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   // Invite dialog
   const [reqOpen, setReqOpen]   = useState(false);
@@ -352,6 +359,25 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                   </>
                 )}
 
+                {/* Upload history */}
+                {r.attachmentRef && (
+                  <Tooltip title="Upload history">
+                    <IconButton size="small" onClick={async () => {
+                      setHistoryRow(r);
+                      setHistoryRows([]);
+                      setHistoryLoading(true);
+                      try {
+                        const res = await getDeptAttachmentVersionsApi(commonSlug, recordId, r.id);
+                        setHistoryRows(res.data?.data || []);
+                      } finally {
+                        setHistoryLoading(false);
+                      }
+                    }}>
+                      <HistoryIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+
                 {/* Soft-delete (only on non-APPROVED rows) */}
                 {r.status !== 'APPROVED' && (
                   <Tooltip title="Remove row">
@@ -554,6 +580,59 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                   disabled={decideSaving || !decideComment.trim()}>
             {decideSaving ? 'Saving…' : (decideApprove ? 'Approve' : 'Reject')}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Upload history dialog — Block #8 */}
+      <Dialog open={!!historyRow} onClose={() => setHistoryRow(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          Upload history
+          {historyRow && (
+            <Typography variant="caption" display="block" color="text.secondary">
+              {historyRow.departmentName}
+            </Typography>
+          )}
+        </DialogTitle>
+        <DialogContent>
+          {historyLoading ? (
+            <Typography variant="body2" color="text.secondary">Loading…</Typography>
+          ) : historyRows.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No upload versions recorded yet.
+            </Typography>
+          ) : (
+            <Stack spacing={1} sx={{ mt: 1 }}>
+              {historyRows.map((v, idx) => (
+                <Box key={v.id} sx={{
+                    border: '1px solid',
+                    borderColor: idx === 0 ? 'primary.main' : 'divider',
+                    borderRadius: 1, p: 1.2,
+                    bgcolor: idx === 0 ? 'primary.50' : 'transparent',
+                  }}>
+                  <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 0.5 }}>
+                    <Chip size="small" color={idx === 0 ? 'primary' : 'default'}
+                          label={`v${v.versionNo}${idx === 0 ? ' · current' : ''}`} />
+                    <Chip size="small" icon={<AttachIcon fontSize="small" />}
+                          label={v.attachmentRef?.length > 40
+                            ? v.attachmentRef.slice(0, 40) + '…' : v.attachmentRef}
+                          variant="outlined" />
+                  </Stack>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    Uploaded by <strong>{v.uploadedByName || `#${v.uploadedById}`}</strong>
+                    {v.uploadedAt ? ` on ${formatDateTime(v.uploadedAt)}` : ''}
+                  </Typography>
+                  {v.attachmentNote && (
+                    <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>
+                      {v.attachmentNote}
+                    </Typography>
+                  )}
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setHistoryRow(null)}>Close</Button>
         </DialogActions>
       </Dialog>
     </Box>
