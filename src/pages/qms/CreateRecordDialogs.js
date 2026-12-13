@@ -19,6 +19,7 @@ import {
 import { createLineItemApi, uploadRecordAttachmentApi } from '../../api/qmsCommonApi';
 import { listDepartmentsApi } from '../../api/orgApi';
 import ESignDialog from '../../components/ESignDialog';
+import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import RichTextField from '../../components/RichTextField';
 import { getDocumentsApi } from '../../api/dmsApi';
 import { useAuth } from '../../store/AuthContext';
@@ -89,7 +90,9 @@ const F = ({ label, name, form, setForm, type = 'text', options, multiline, requ
   const defaultHint = type === 'date' ? 'DD/MM/YYYY' : undefined;
   const resolvedHelp = helperText ?? defaultHint ?? help.get(name);
   return (
-    <Grid item xs={xs}>
+    // Phase 4 Stage 12: fields stack to full width on narrow viewports,
+    // keep their intended column span on sm and up.
+    <Grid item xs={12} sm={xs}>
       {options ? (
         <TextField {...common} select helperText={resolvedHelp}>
           {options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
@@ -123,7 +126,7 @@ const F = ({ label, name, form, setForm, type = 'text', options, multiline, requ
 const DeptField = ({ form, setForm, xs = 6, required, locked }) => {
   const list = useDepartments();
   return (
-    <Grid item xs={xs}>
+    <Grid item xs={12} sm={xs}>
       <TextField
         label="Department" select fullWidth size="small"
         required={required}
@@ -153,7 +156,7 @@ const DeptField = ({ form, setForm, xs = 6, required, locked }) => {
 };
 
 const SW = ({ label, name, form, setForm, xs = 6 }) => (
-  <Grid item xs={xs}>
+  <Grid item xs={12} sm={xs}>
     <FormControlLabel
       control={
         <Switch
@@ -178,6 +181,7 @@ const SectionLabel = ({ children }) => (
 );
 
 const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, skipESign = false }) => {
+  const dlg = useResponsiveDialog();
   const [form, setForm]     = useState(initialForm);
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState(null);
@@ -238,7 +242,7 @@ const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, ski
         onClose();
       }}
       disableEscapeKeyDown
-      maxWidth="md" fullWidth>
+      maxWidth="md" fullWidth {...dlg}>
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
       <DialogContent sx={{ pt: 2 }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

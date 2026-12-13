@@ -6,6 +6,7 @@ import {
 import { Lock as LockIcon } from '@mui/icons-material';
 import { eSignApi } from '../api/authApi';
 import { useAuth } from '../store/AuthContext';
+import useResponsiveDialog from '../hooks/useResponsiveDialog';
 
 /**
  * 21 CFR Part 11 e-signature confirmation dialog (Round-2 E3).
@@ -38,6 +39,7 @@ const ESignDialog = ({
   actionLabel = 'Sign & continue',
 }) => {
   const { user } = useAuth();
+  const dlg = useResponsiveDialog();
   const [password, setPassword] = useState('');
   const [busy, setBusy]         = useState(false);
   const [error, setError]       = useState(null);
@@ -79,7 +81,7 @@ const ESignDialog = ({
   };
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth
+    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth {...dlg}
             PaperProps={{ component: 'form', autoComplete: 'off',
                           onSubmit: handleSubmit }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

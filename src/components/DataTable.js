@@ -20,11 +20,25 @@ const DataTable = ({
   // Cap skeleton rows at 5 — 10+ placeholder rows feel like a frozen page.
   const skeletonRows = Array.from({ length: Math.min(rowsPerPage, 5) });
 
-  // Round-3 R1: table fits the viewport, no horizontal scroll.
-  // Cells auto-truncate via the columns' renderCell logic.
+  // Round-3 R1: table fits the viewport, no horizontal scroll on desktop.
+  // Stage 12: on < sm viewports we DO allow horizontal scroll (dense data
+  // tables can't collapse into a card list without losing columns). The
+  // right-edge gradient is the "more →" affordance.
   return (
     <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
-      <TableContainer sx={{ overflowX: 'auto' }}>
+      <TableContainer
+        sx={{
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
+          // Right-edge fade so phones know the table scrolls horizontally.
+          // Pure CSS — no JS listener.
+          '@media (max-width:600px)': {
+            background:
+              'linear-gradient(to right, transparent 90%, rgba(0,0,0,0.04))',
+            backgroundAttachment: 'local',
+          },
+        }}
+      >
         <Table size="small" sx={{ tableLayout: 'auto' }}>
           <TableHead>
             <TableRow>

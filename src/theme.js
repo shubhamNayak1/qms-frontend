@@ -108,15 +108,6 @@ const theme = createTheme({
     borderRadius: tokens.radius.surface,
   },
   components: {
-    MuiButton: {
-      styleOverrides: {
-        root: {
-          textTransform: 'none',
-          fontWeight: tokens.font.weightSemi,
-          borderRadius: tokens.radius.control,
-        },
-      },
-    },
     MuiCard: {
       styleOverrides: {
         root: {
@@ -164,6 +155,60 @@ const theme = createTheme({
     MuiChip: {
       styleOverrides: {
         root: { fontWeight: 500 },
+      },
+    },
+    // Phase 4 Stage 12 — responsive-web sweep.
+    // Below sm (600 px) touch targets go up to the WCAG 2.2 AA minimum of
+    // 44 × 44 px. Dialogs pick up narrower content padding so a 375 px
+    // phone browser doesn't squeeze form fields.
+    MuiIconButton: {
+      styleOverrides: {
+        root: ({ theme: t }) => ({
+          [t.breakpoints.down('sm')]: {
+            minWidth: 44,
+            minHeight: 44,
+          },
+        }),
+      },
+    },
+    MuiButton: {
+      styleOverrides: {
+        root: ({ theme: t }) => ({
+          textTransform: 'none',
+          fontWeight: tokens.font.weightSemi,
+          borderRadius: tokens.radius.control,
+          [t.breakpoints.down('sm')]: {
+            minHeight: 44,
+          },
+        }),
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: ({ theme: t }) => ({
+          [t.breakpoints.down('sm')]: {
+            minHeight: 48,
+          },
+        }),
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: ({ theme: t }) => ({
+          [t.breakpoints.down('sm')]: {
+            margin: 0,
+          },
+        }),
+      },
+    },
+    MuiDialogContent: {
+      styleOverrides: {
+        root: ({ theme: t }) => ({
+          [t.breakpoints.down('sm')]: {
+            paddingLeft: t.spacing(2),
+            paddingRight: t.spacing(2),
+          },
+        }),
       },
     },
   },

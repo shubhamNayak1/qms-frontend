@@ -37,6 +37,7 @@ import {
   MODULE_META,
 } from './qmsConstants';
 import WorkflowActionDialog from './WorkflowActionDialog';
+import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import WorkflowStageStepper from './WorkflowStageStepper';
 import ChangeControlStagePanel from './ChangeControlStagePanel';
 import MarketComplaintStagePanel from './MarketComplaintStagePanel';
@@ -453,6 +454,7 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
 // ══════════════════════════════════════════════════════════════════════════════
 const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) => {
   const { user: currentUser } = useAuth();
+  const dlg = useResponsiveDialog();
   const [record, setRecord]   = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState(null);
@@ -586,6 +588,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) =
         maxWidth="lg"
         fullWidth
         scroll="paper"
+        {...dlg}
         PaperProps={{ sx: {
           display: 'flex',
           flexDirection: 'column',

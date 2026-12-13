@@ -10,6 +10,7 @@ import {
   Lock as CloseIcon,
 } from '@mui/icons-material';
 import ESignDialog from '../../components/ESignDialog';
+import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 
 // Per 21 CFR Part 11 / GxP — every workflow action MUST carry a non-blank
 // comment so the audit trail records an intelligible reason for the change.
@@ -33,6 +34,7 @@ const ACTION_META = {
  *   recordTitle    shown in the dialog for context
  */
 const WorkflowActionDialog = ({ open, onClose, onConfirm, action, actionLabel, recordTitle }) => {
+  const dlg = useResponsiveDialog();
   const [comment, setComment]   = useState('');
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState(null);
@@ -79,7 +81,7 @@ const WorkflowActionDialog = ({ open, onClose, onConfirm, action, actionLabel, r
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth {...dlg}>
       <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {meta.icon}
