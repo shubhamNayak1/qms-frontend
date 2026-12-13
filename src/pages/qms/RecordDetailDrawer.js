@@ -127,28 +127,60 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
       );
     case 'deviation':
       return (
-        <Grid container spacing={1}>
-          <Grid item xs={6}><Field label="Deviation Type" value={record.deviationType} /></Grid>
-          <Grid item xs={6}><Field label="Product / Batch" value={record.productBatch} /></Grid>
-          <Grid item xs={6}><Field label="Process Area" value={record.processArea} /></Grid>
-          <Grid item xs={6}><Field label="CAPA Required" value={record.capaRequired ? 'Yes' : 'No'} /></Grid>
-          {record.capaReference && <Grid item xs={6}><Field label="CAPA Reference" value={record.capaReference} /></Grid>}
-          <Grid item xs={12}><Field label="Impact Assessment" value={record.impactAssessment} /></Grid>
-        </Grid>
+        <Box>
+          <Grid container spacing={1}>
+            <Grid item xs={6}><Field label="Deviation Type" value={record.deviationType} /></Grid>
+            <Grid item xs={6}><Field label="Product / Batch" value={record.productBatch} /></Grid>
+            <Grid item xs={6}><Field label="Process Area" value={record.processArea} /></Grid>
+            <Grid item xs={6}><Field label="CAPA Required" value={record.capaRequired ? 'Yes' : 'No'} /></Grid>
+            {record.capaReference && <Grid item xs={6}><Field label="CAPA Reference" value={record.capaReference} /></Grid>}
+            <Grid item xs={12}><Field label="Impact Assessment" value={record.impactAssessment} /></Grid>
+          </Grid>
+
+          {/* Investigation — the TRACKQS "Investigation tab" lives inside the
+              Deviation record itself. Surface the closure narrative as its own
+              block once the originating-dept HOD has written it, so a closed
+              Deviation is self-contained for QA review. */}
+          {record.investigationSummary && (
+            <>
+              <Typography variant="caption" fontWeight={700} color="primary.main"
+                          textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mt: 1.5, mb: 0.5 }}>
+                Investigation
+              </Typography>
+              <Grid container spacing={1}>
+                <Grid item xs={12}><Field label="Investigation Summary" value={record.investigationSummary} /></Grid>
+              </Grid>
+            </>
+          )}
+        </Box>
       );
     case 'incident':
       return (
-        <Grid container spacing={1}>
-          <Grid item xs={6}><Field label="Incident Type" value={record.incidentType} /></Grid>
-          <Grid item xs={6}><Field label="Sub-Type" value={record.incidentSubType} /></Grid>
-          <Grid item xs={6}><Field label="Severity" value={record.severity} /></Grid>
-          <Grid item xs={6}><Field label="Location" value={record.location} /></Grid>
-          <Grid item xs={6}><Field label="Occurrence Date" value={formatDate(record.occurrenceDate)} /></Grid>
-          <Grid item xs={6}><Field label="Injury Involved" value={record.injuryInvolved ? 'Yes' : 'No'} /></Grid>
-          <Grid item xs={6}><Field label="Retesting Required" value={record.retestingRequired ? 'Yes' : 'No'} /></Grid>
-          <Grid item xs={6}><Field label="Deviation Required" value={record.deviationRequired ? 'Yes' : 'No'} /></Grid>
-          <Grid item xs={12}><Field label="Immediate Action" value={record.immediateAction} /></Grid>
-        </Grid>
+        <Box>
+          <Grid container spacing={1}>
+            <Grid item xs={6}><Field label="Incident Type" value={record.incidentType} /></Grid>
+            <Grid item xs={6}><Field label="Sub-Type" value={record.incidentSubType} /></Grid>
+            <Grid item xs={6}><Field label="Severity" value={record.severity} /></Grid>
+            <Grid item xs={6}><Field label="Location" value={record.location} /></Grid>
+            <Grid item xs={6}><Field label="Occurrence Date" value={formatDate(record.occurrenceDate)} /></Grid>
+            <Grid item xs={6}><Field label="Injury Involved" value={record.injuryInvolved ? 'Yes' : 'No'} /></Grid>
+            <Grid item xs={6}><Field label="Retesting Required" value={record.retestingRequired ? 'Yes' : 'No'} /></Grid>
+            <Grid item xs={6}><Field label="Deviation Required" value={record.deviationRequired ? 'Yes' : 'No'} /></Grid>
+            <Grid item xs={12}><Field label="Immediate Action" value={record.immediateAction} /></Grid>
+          </Grid>
+
+          {record.investigationDetails && (
+            <>
+              <Typography variant="caption" fontWeight={700} color="primary.main"
+                          textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mt: 1.5, mb: 0.5 }}>
+                Investigation
+              </Typography>
+              <Grid container spacing={1}>
+                <Grid item xs={12}><Field label="Investigation Details" value={record.investigationDetails} /></Grid>
+              </Grid>
+            </>
+          )}
+        </Box>
       );
     case 'changeControl':
       // Organised by section so it mirrors the printable Change Control Form
@@ -255,16 +287,38 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
       );
     case 'marketComplaint':
       return (
-        <Grid container spacing={1}>
-          <Grid item xs={6}><Field label="Customer Name" value={record.customerName} /></Grid>
-          <Grid item xs={6}><Field label="Country" value={record.customerCountry} /></Grid>
-          <Grid item xs={6}><Field label="Product" value={record.productName} /></Grid>
-          <Grid item xs={6}><Field label="Batch Number" value={record.batchNumber} /></Grid>
-          <Grid item xs={6}><Field label="Category" value={record.complaintCategory} /></Grid>
-          <Grid item xs={6}><Field label="Source" value={record.complaintSource} /></Grid>
-          <Grid item xs={6}><Field label="Received Date" value={formatDate(record.receivedDate)} /></Grid>
-          <Grid item xs={6}><Field label="Reportable to Authority" value={record.reportableToAuthority ? 'Yes' : 'No'} /></Grid>
-        </Grid>
+        <Box>
+          <Grid container spacing={1}>
+            <Grid item xs={6}><Field label="Customer Name" value={record.customerName} /></Grid>
+            <Grid item xs={6}><Field label="Country" value={record.customerCountry} /></Grid>
+            <Grid item xs={6}><Field label="Product" value={record.productName} /></Grid>
+            <Grid item xs={6}><Field label="Batch Number" value={record.batchNumber} /></Grid>
+            <Grid item xs={6}><Field label="Category" value={record.complaintCategory} /></Grid>
+            <Grid item xs={6}><Field label="Source" value={record.complaintSource} /></Grid>
+            <Grid item xs={6}><Field label="Received Date" value={formatDate(record.receivedDate)} /></Grid>
+            <Grid item xs={6}><Field label="Reportable to Authority" value={record.reportableToAuthority ? 'Yes' : 'No'} /></Grid>
+          </Grid>
+
+          {(record.investigationFindings || record.impactAssessment || record.capaRequired != null) && (
+            <>
+              <Typography variant="caption" fontWeight={700} color="primary.main"
+                          textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mt: 1.5, mb: 0.5 }}>
+                Investigation
+              </Typography>
+              <Grid container spacing={1}>
+                {record.capaRequired != null && (
+                  <Grid item xs={6}><Field label="CAPA Required" value={record.capaRequired ? 'Yes' : 'No'} /></Grid>
+                )}
+                {record.impactAssessment && (
+                  <Grid item xs={12}><Field label="Impact Assessment" value={record.impactAssessment} /></Grid>
+                )}
+                {record.investigationFindings && (
+                  <Grid item xs={12}><Field label="Investigation Findings" value={record.investigationFindings} /></Grid>
+                )}
+              </Grid>
+            </>
+          )}
+        </Box>
       );
     default: return null;
   }
