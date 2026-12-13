@@ -15,62 +15,49 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ROUTES } from '../utils/constants';
 import { useAuth } from '../store/AuthContext';
+import useMenuAccess from '../hooks/useMenuAccess';
 
 export const DRAWER_WIDTH = 240;
 
-// moduleKey maps to the key used in moduleAccess from /auth/me
-// null = always visible (Dashboard)
-// Sidebar nav. moduleKey controls visibility via /auth/me's moduleAccess map.
-//   - null            => always visible
-//   - 'SUPER_ADMIN'   => only the SUPER_ADMIN role (handled below)
-//   - permissions:[…] => visible when the user carries ANY of the listed perms
-//                        (SYSTEM_OVERRIDE always sees everything).
-//                        Legacy `moduleAccess` map still applies as a fallback
-//                        when permissions aren't provided — keeps the sidebar
-//                        working for the few screens still on the old flag.
+// Phase 4 Stage 7P — Sidebar adopts useMenuAccess so the (perm || module
+// || superadmin || role) visibility check lives in one hook shared with
+// AdminPage. Each item now carries both `perms` (any-of permission codes)
+// and `module` (moduleAccess key) — useMenuAccess gates on perms first,
+// and the legacy moduleAccess key keeps old /auth/me payloads working
+// during mid-rollout windows where permissions aren't yet populated.
 const ADMIN_ANY_PERMS = [
   'USER_VIEW','ROLE_VIEW','PERM_VIEW','DEPT_VIEW','SITE_VIEW','LICENSE_VIEW',
   'PASSWORD_POLICY_MANAGE','TCD_POLICY_MANAGE','ORG_TREE_VIEW',
 ];
 const navItems = [
-  { label: 'Dashboard',   icon: <DashboardIcon />, path: ROUTES.DASHBOARD,  permissions: ['MOD_DASHBOARD'] },
-  { label: 'QMS',         icon: <QmsIcon />,       path: ROUTES.QMS,        permissions: ['MOD_QMS'] },
-  { label: 'DMS',         icon: <DmsIcon />,       path: ROUTES.DMS,        permissions: ['MOD_DMS'] },
-  { label: 'LMS',         icon: <LmsIcon />,       path: ROUTES.LMS,        permissions: ['MOD_LMS'] },
-  { label: 'Reports',     icon: <ReportsIcon />,   path: ROUTES.REPORTS,    permissions: ['MOD_REPORTS'] },
-  { label: 'Audit',       icon: <AuditIcon />,     path: ROUTES.AUDIT,      permissions: ['MOD_AUDIT'] },
+  { key: 'dashboard', label: 'Dashboard', icon: <DashboardIcon />, path: ROUTES.DASHBOARD, perms: ['MOD_DASHBOARD'], module: 'DASHBOARD' },
+  { key: 'qms',       label: 'QMS',       icon: <QmsIcon />,       path: ROUTES.QMS,       perms: ['MOD_QMS'],       module: 'QMS' },
+  { key: 'dms',       label: 'DMS',       icon: <DmsIcon />,       path: ROUTES.DMS,       perms: ['MOD_DMS'],       module: 'DMS' },
+  { key: 'lms',       label: 'LMS',       icon: <LmsIcon />,       path: ROUTES.LMS,       perms: ['MOD_LMS'],       module: 'LMS' },
+  { key: 'reports',   label: 'Reports',   icon: <ReportsIcon />,   path: ROUTES.REPORTS,   perms: ['MOD_REPORTS'],   module: 'REPORT' },
+  { key: 'audit',     label: 'Audit',     icon: <AuditIcon />,     path: ROUTES.AUDIT,     perms: ['MOD_AUDIT'],     module: 'AUDIT' },
   // Admin visibility is any-of the admin perms so a narrowly-scoped admin
   // (e.g. only USER_VIEW) still sees the entry — individual tabs gate
   // themselves on their own permission.
-  { label: 'Admin',       icon: <AdminIcon />,     path: ROUTES.ADMIN,      permissions: ADMIN_ANY_PERMS },
-  // Org Tree retired 2026-10-10 — department management lives on Admin → Department.
+  { key: 'admin',     label: 'Admin',     icon: <AdminIcon />,     path: ROUTES.ADMIN,     perms: ADMIN_ANY_PERMS,   module: 'USER' },
 ];
 
 const Sidebar = ({ mobileOpen, onMobileClose }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, canAccessModule, hasAnyPermission, hasPermission } = useAuth();
+  const { user, canAccessModule } = useAuth();
 
+  // Primary: perm-based gate via useMenuAccess (SYSTEM_OVERRIDE bypasses).
+  const { items } = useMenuAccess(navItems);
+
+  // Legacy fallback: if /auth/me didn't ship a permission list yet, fall
+  // back to the moduleAccess flag so nothing silently disappears mid-rollout.
+  const noPermsPayload = !user?.permissions || user.permissions.length === 0;
   const visibleItems = useMemo(
-    () => navItems.filter(({ permissions, moduleKey }) => {
-      // Phase-2: permission-based visibility is primary.
-      if (Array.isArray(permissions) && permissions.length > 0) {
-        if (hasAnyPermission(permissions)) return true;
-        // Legacy fallback — if the user's /auth/me didn't ship a permission
-        // list yet (old deployment, mid-rollout), fall back to the old
-        // moduleAccess flag so nothing disappears from the sidebar.
-        if (!user?.permissions || user.permissions.length === 0) {
-          return canAccessModule(permissions[0].replace(/^MOD_/, ''));
-        }
-        return false;
-      }
-      // Historical null/role-name shape — kept so legacy items (if any)
-      // keep working during the rollout window.
-      if (moduleKey === null)          return true;
-      if (moduleKey === 'SUPER_ADMIN') return hasPermission('SYSTEM_OVERRIDE');
-      return canAccessModule(moduleKey);
-    }),
-    [canAccessModule, hasAnyPermission, hasPermission, user?.permissions]
+    () => items.filter((it) =>
+      it.isVisible || (noPermsPayload && canAccessModule(it.module))
+    ),
+    [items, noPermsPayload, canAccessModule],
   );
 
   const roleName = Array.isArray(user?.roles) ? user.roles[0] : (user?.role || 'USER');

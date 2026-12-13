@@ -113,11 +113,14 @@ const AdminPage = () => {
   // Permission-based gating. Phase-2: visible tabs are those the user
   // carries any permission for. Legacy fallback — SUPER_ADMIN/ADMIN
   // role names still work during the rollout window before every user's
-  // JWT is re-issued.
+  // JWT is re-issued. A tab with perms:[] only shows when the page-level
+  // gate has already admitted the user (SUPER_ADMIN or ADMIN role).
   const visibleTabs = useMemo(
-    () => TABS.filter((t) =>
-      hasAnyPermission(t.perms) || isSuperAdmin || hasRole('ADMIN')
-    ),
+    () => TABS.filter((t) => {
+      const isAdminLevel = isSuperAdmin || hasRole('ADMIN');
+      if (!t.perms || t.perms.length === 0) return isAdminLevel;
+      return hasAnyPermission(t.perms) || isAdminLevel;
+    }),
     [hasAnyPermission, isSuperAdmin, hasRole]
   );
   const allowed = visibleTabs.length > 0;
