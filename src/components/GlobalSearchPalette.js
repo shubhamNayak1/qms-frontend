@@ -89,13 +89,18 @@ const GlobalSearchPalette = () => {
 
   return (
     <Dialog open={open} onClose={close} fullWidth maxWidth="sm"
-            PaperProps={{ sx: { position: 'absolute', top: 60 } }}>
+            aria-labelledby="global-search-title"
+            PaperProps={{ sx: { position: 'absolute', top: 60 }, role: 'dialog' }}>
       <DialogContent sx={{ p: 2 }}>
+        <Typography id="global-search-title" variant="srOnly" sx={{ position: 'absolute', left: -9999 }}>
+          Global search
+        </Typography>
         <TextField
           autoFocus fullWidth value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={handleKey}
           placeholder="Search records, documents…"
           size="small"
+          inputProps={{ 'aria-label': 'Search records and documents', role: 'combobox', 'aria-expanded': hits.length > 0 }}
         />
         <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', gap: 0.5 }}>
           {KINDS.map(k => (

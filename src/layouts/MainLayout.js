@@ -5,6 +5,7 @@ import Sidebar, { DRAWER_WIDTH } from './Sidebar';
 import Header from './Header';
 import GlobalSearchPalette from '../components/GlobalSearchPalette';
 import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
+import SkipToMain from '../a11y/SkipToMain';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useAuth } from '../store/AuthContext';
 import { ROUTES } from '../utils/constants';
@@ -67,10 +68,13 @@ const MainLayout = () => {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+      <SkipToMain />
       <Header onMobileMenuToggle={() => setMobileOpen((p) => !p)} />
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
       <Box
         component="main"
+        id="main-content"
+        tabIndex={-1}
         sx={{
           flexGrow: 1,
           ml: { md: `${DRAWER_WIDTH}px` },
