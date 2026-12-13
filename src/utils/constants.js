@@ -30,6 +30,8 @@ export const ROUTES = {
   // 2026-10-09 — Admin module (Phase 1). Replaces the three ex-top-level
   // menus Users / Organisation / Licenses. See src/pages/admin/AdminPage.js.
   ADMIN: '/admin',
+  // Phase 4 Stage 8K — self-service notification preferences page.
+  SETTINGS_NOTIFICATIONS: '/settings/notifications',
 };
 
 /**

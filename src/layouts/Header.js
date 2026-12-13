@@ -8,6 +8,7 @@ import {
   Notifications as NotificationsIcon,
   Logout as LogoutIcon,
   Person as PersonIcon,
+  NotificationsActive as NotifPrefsIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { DRAWER_WIDTH } from './Sidebar';
@@ -142,6 +143,11 @@ const Header = ({ onMobileMenuToggle }) => {
             <MenuItem onClick={handleProfileOpen}>
               <ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>
               View Profile
+            </MenuItem>
+            {/* Phase 4 Stage 8K — self-service notification prefs page. */}
+            <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_NOTIFICATIONS); }}>
+              <ListItemIcon><NotifPrefsIcon fontSize="small" /></ListItemIcon>
+              Notification preferences
             </MenuItem>
             <Divider />
             <MenuItem onClick={handleLogout} sx={{ color: 'error.main' }}>

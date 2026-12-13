@@ -1,0 +1,215 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Box, Paper, Typography, Alert, Stack, Table, TableRow,
+  TableCell, TableBody, Switch, CircularProgress, Tooltip, Chip,
+  IconButton, Divider,
+} from '@mui/material';
+import {
+  NotificationsActive as BellIcon, Refresh as RefreshIcon,
+  Inbox as InboxIcon,
+} from '@mui/icons-material';
+import {
+  myNotifyPrefsApi, setMyNotifyPrefApi, myDeliveryLogApi,
+} from '../../api/notifyPrefApi';
+
+/*
+ * NotificationPreferencesPage — Phase 4 Stage 8K.
+ *
+ * Per-event opt-in / opt-out for the signed-in user. The server stores
+ * rows only for explicit opt-outs; absence of a row means "default-on"
+ * — the event fires. This page enumerates the known event codes
+ * (seeded with the backend templates), merges them with the user's
+ * opt-out rows, and lets the user toggle each one. A side panel shows
+ * the user's recent email delivery log for context.
+ */
+
+const EVENTS = [
+  // Workflow
+  { code: 'RECORD_STATUS_CHANGED',      label: 'Record status changed',       group: 'Workflow',
+    help: 'Fires when a record you own moves between workflow stages.' },
+  { code: 'RECORD_DUE_SOON',            label: 'Record due soon',             group: 'Workflow',
+    help: 'Fires when a record you own is close to its target closure date.' },
+  { code: 'RECORD_OVERDUE_ESCALATION',  label: 'Record overdue (escalation)', group: 'Workflow',
+    help: 'Fires when a record you own (or your direct report owns) is past due.' },
+  { code: 'COMMENT_MENTION',            label: 'You were @-mentioned',        group: 'Workflow',
+    help: 'Fires when someone @-mentions your username in a comment.' },
+  // Training
+  { code: 'TRAINING_ASSIGNED',          label: 'Training assigned',           group: 'Training',
+    help: 'Fires when a training program is assigned to you.' },
+  { code: 'TRAINING_DUE_SOON',          label: 'Training due soon',           group: 'Training',
+    help: 'Fires as the training due date approaches.' },
+  { code: 'TRAINING_OVERDUE',           label: 'Training overdue',            group: 'Training',
+    help: 'Fires once a training you are assigned to has become overdue.' },
+  // Auth
+  { code: 'PASSWORD_EXPIRING',          label: 'Password expiring',           group: 'Account',
+    help: 'Warning window before your password expires.' },
+  { code: 'NEW_DEVICE_SIGN_IN',         label: 'New device sign-in',          group: 'Account',
+    help: 'Fires when your account signs in from an unrecognised device.' },
+  { code: 'ACCOUNT_LOCKED',             label: 'Account locked',              group: 'Account',
+    help: 'Fires when your account is locked by failed logins.' },
+];
+
+const GROUPS = Array.from(new Set(EVENTS.map((e) => e.group)));
+
+const NotificationPreferencesPage = () => {
+  const [prefs, setPrefs]       = useState([]); // server rows
+  const [log, setLog]           = useState([]);
+  const [loading, setLoading]   = useState(false);
+  const [savingCode, setSavingCode] = useState(null);
+  const [err, setErr]           = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true); setErr('');
+    try {
+      const [p, l] = await Promise.all([myNotifyPrefsApi(), myDeliveryLogApi()]);
+      setPrefs(p?.data?.data || p?.data || []);
+      setLog((l?.data?.data || l?.data || []).slice(0, 20));
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message || 'Failed to load preferences.');
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const byCode = useMemo(() => {
+    const m = new Map();
+    prefs.forEach((p) => m.set(p.eventCode, p));
+    return m;
+  }, [prefs]);
+
+  // Absent row = ON. Only explicit enabled=false means OFF.
+  const isEnabled = (code) => {
+    const row = byCode.get(code);
+    if (!row) return true;
+    return row.enabled !== false;
+  };
+
+  const toggle = async (code, next) => {
+    setSavingCode(code); setErr('');
+    try {
+      const resp = await setMyNotifyPrefApi({ eventCode: code, enabled: next });
+      const saved = resp?.data?.data || resp?.data;
+      if (saved && saved.eventCode) {
+        setPrefs((cur) => {
+          const idx = cur.findIndex((p) => p.eventCode === code);
+          if (idx === -1) return [...cur, saved];
+          const copy = cur.slice();
+          copy[idx] = saved;
+          return copy;
+        });
+      } else {
+        await load();
+      }
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message || 'Save failed.');
+    } finally { setSavingCode(null); }
+  };
+
+  return (
+    <Box sx={{ p: 3 }}>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+        <BellIcon color="action" />
+        <Typography variant="h5" fontWeight={700}>Notification preferences</Typography>
+        <Box sx={{ flexGrow: 1 }} />
+        <Tooltip title="Reload"><IconButton onClick={load} disabled={loading}><RefreshIcon /></IconButton></Tooltip>
+      </Stack>
+
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Toggle individual events. Unlisted events stay on by default; only
+        explicit opt-outs are stored. Workflow emails that drive compliance
+        (overdue escalation) cannot be disabled for other people — this
+        page only affects the mail your own account receives.
+      </Typography>
+
+      {err ? <Alert severity="error" sx={{ mb: 2 }} onClose={() => setErr('')}>{err}</Alert> : null}
+
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        <Paper variant="outlined" sx={{ flex: 2 }}>
+          {loading ? (
+            <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
+          ) : (
+            <>
+              {GROUPS.map((grp) => (
+                <Box key={grp}>
+                  <Box sx={{ px: 2, pt: 2 }}>
+                    <Typography variant="overline" color="text.secondary">{grp}</Typography>
+                  </Box>
+                  <Table size="small">
+                    <TableBody>
+                      {EVENTS.filter((e) => e.group === grp).map((e) => {
+                        const enabled = isEnabled(e.code);
+                        return (
+                          <TableRow key={e.code}>
+                            <TableCell>
+                              <Typography variant="body2" fontWeight={600}>{e.label}</Typography>
+                              <Typography variant="caption" color="text.secondary">{e.help}</Typography>
+                            </TableCell>
+                            <TableCell align="right">
+                              <Stack direction="row" alignItems="center" spacing={1} justifyContent="flex-end">
+                                <Chip
+                                  size="small"
+                                  label={enabled ? 'ON' : 'OFF'}
+                                  color={enabled ? 'success' : 'default'}
+                                />
+                                <Switch
+                                  checked={enabled}
+                                  onChange={(_e, v) => toggle(e.code, v)}
+                                  disabled={savingCode === e.code}
+                                />
+                              </Stack>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                  <Divider />
+                </Box>
+              ))}
+            </>
+          )}
+        </Paper>
+
+        <Paper variant="outlined" sx={{ flex: 1, p: 2, minWidth: 260 }}>
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+            <InboxIcon color="action" />
+            <Typography variant="subtitle2" fontWeight={700}>Recent emails</Typography>
+          </Stack>
+          <Typography variant="caption" color="text.secondary">
+            Your last 20 delivery-log entries. Rows show the template
+            code, outcome, and when it was dispatched.
+          </Typography>
+          <Divider sx={{ my: 1 }} />
+          {log.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">No recent notifications.</Typography>
+          ) : (
+            <Stack spacing={1}>
+              {log.map((r) => (
+                <Box key={r.id}>
+                  <Typography variant="body2" fontWeight={600} noWrap>
+                    {r.templateCode}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                    {r.subject || '—'}
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                    <Chip size="small"
+                      label={r.outcome || 'SENT'}
+                      color={r.outcome === 'FAILED' ? 'error'
+                           : r.outcome === 'SKIPPED_DISABLED' ? 'warning'
+                           : 'success'} />
+                    <Typography variant="caption" color="text.secondary">
+                      {r.dispatchedAt ? new Date(r.dispatchedAt).toLocaleString() : ''}
+                    </Typography>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </Paper>
+      </Stack>
+    </Box>
+  );
+};
+
+export default NotificationPreferencesPage;

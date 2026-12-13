@@ -23,6 +23,8 @@ const DmsPage = lazy(() => import('../pages/dms/DmsPage'));
 const LmsPage = lazy(() => import('../pages/lms/LmsPage'));
 const ReportsPage = lazy(() => import('../pages/reports/ReportsPage'));
 const AuditPage = lazy(() => import('../pages/audit/AuditPage'));
+// Phase 4 Stage 8K — user-facing notification preferences.
+const NotificationPreferencesPage = lazy(() => import('../pages/settings/NotificationPreferencesPage'));
 
 const AppRoutes = () => (
   <Suspense fallback={<Loader />}>
@@ -69,6 +71,8 @@ const AppRoutes = () => (
         <Route path={`${ROUTES.LMS}/*`} element={<ModuleRoute moduleKey="LMS"><LmsPage /></ModuleRoute>} />
         <Route path={ROUTES.REPORTS} element={<ModuleRoute moduleKey="REPORT"><ReportsPage /> </ModuleRoute>} />
         <Route path={ROUTES.AUDIT}  element={<ModuleRoute moduleKey="AUDIT"> <AuditPage />   </ModuleRoute>} />
+        {/* Phase 4 Stage 8K — per-user notification preferences. */}
+        <Route path={ROUTES.SETTINGS_NOTIFICATIONS} element={<NotificationPreferencesPage />} />
         {/* Legacy /audit-trail bookmarks redirect to the canonical /audit route. */}
         <Route path="/audit-trail" element={<Navigate to={ROUTES.AUDIT} replace />} />
       </Route>
