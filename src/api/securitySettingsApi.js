@@ -20,3 +20,9 @@ export const listSecuritySettingsApi = () =>
 // Body: { settingKey, settingValue, label, description }
 export const saveSecuritySettingApi = (body) =>
   apiClient.post('/api/v1/admin/security-settings', body);
+
+// Phase 4 Stage 9B — tiny pre-auth read, used by the Create User form
+// and the first-login change-password flow to show live help text.
+// Returns { minUsernameLength }.
+export const getPublicSecuritySettingsApi = () =>
+  apiClient.get('/api/v1/admin/security-settings/public');

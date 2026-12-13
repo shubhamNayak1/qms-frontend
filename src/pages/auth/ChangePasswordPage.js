@@ -161,14 +161,24 @@ const ChangePasswordPage = () => {
                 }}
               />
 
-              {/* Policy checks — shown as soon as user starts typing */}
-              {form.newPassword.length > 0 && (
-                <PasswordPolicyChecklist
-                  password={form.newPassword}
-                  policy={policy}
-                  onAllPassed={setAllChecksPassed}
-                />
-              )}
+              {/* Phase 4 Stage 9B — first-login inline policy UX.
+                  Always render the checklist so the user sees the rules
+                  before typing a character. Live validation flips each
+                  row to ✓ as the new-password matches it. */}
+              <Box sx={{ mt: 1 }}>
+                {!policy && (
+                  <Typography variant="caption" color="text.secondary">
+                    Loading password policy…
+                  </Typography>
+                )}
+                {policy && (
+                  <PasswordPolicyChecklist
+                    password={form.newPassword}
+                    policy={policy}
+                    onAllPassed={setAllChecksPassed}
+                  />
+                )}
+              </Box>
 
               <Button
                 type="submit"

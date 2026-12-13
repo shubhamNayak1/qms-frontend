@@ -31,6 +31,7 @@ import { listLicensesApi, assignLicenseApi } from '../../api/licenseApi';
 import { getStatusColor, formatDate } from '../../utils/helpers';
 import { ROUTES } from '../../utils/constants';
 import useESignGuard from '../../hooks/useESignGuard';
+import { getPublicSecuritySettingsApi } from '../../api/securitySettingsApi';
 
 const EMPTY_FORM = {
   firstName: '', lastName: '', username: '', email: '', password: '',
@@ -110,7 +111,12 @@ const UsersPage = () => {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [policyOpen, setPolicyOpen] = useState(false);
-  const [includeDisabled, setIncludeDisabled] = useState(false);
+  // Phase 4 Stage 9B — status filter replaces the "Include disabled" toggle.
+  // ACTIVE = only active + undisabled · DISABLED = only disabled · LOCKED
+  // = only currently locked · ALL = everything.
+  const [statusFilter, setStatusFilter] = useState('ACTIVE');
+  // Phase 4 Stage 9B — live min-username-length from the admin setting.
+  const [minUsernameLength, setMinUsernameLength] = useState(4);
   const [policyOk, setPolicyOk] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
 
@@ -163,16 +169,35 @@ const UsersPage = () => {
       const payload = data?.data;
       const items = payload?.content ?? (Array.isArray(payload) ? payload : []);
       const normalized = items.map(normalizeUser);
-      setRows(includeDisabled ? normalized : normalized.filter((u) => !u.disabled));
+      const filtered = normalized.filter((u) => {
+        switch (statusFilter) {
+          case 'ACTIVE':   return !u.disabled && u.status === 'ACTIVE';
+          case 'DISABLED': return u.disabled;
+          case 'LOCKED':   return u.isLocked;
+          case 'ALL':
+          default:         return true;
+        }
+      });
+      setRows(filtered);
       setTotalCount(payload?.totalElements ?? items.length);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load users.');
     } finally {
       setLoading(false);
     }
-  }, [search, page, rowsPerPage, includeDisabled]);
+  }, [search, page, rowsPerPage, statusFilter]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+  // Phase 4 Stage 9B — fetch the live min-username-length once on mount.
+  useEffect(() => {
+    getPublicSecuritySettingsApi()
+      .then((r) => {
+        const v = r?.data?.data?.minUsernameLength ?? r?.data?.minUsernameLength;
+        if (typeof v === 'number' && v > 0) setMinUsernameLength(v);
+      })
+      .catch(() => { /* fall back to default 4 */ });
+  }, []);
 
   useEffect(() => {
     getAllRolesFlatApi()
@@ -520,12 +545,18 @@ const UsersPage = () => {
           InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
         />
         <Tooltip title="Refresh"><IconButton onClick={fetchUsers}><RefreshIcon /></IconButton></Tooltip>
-        <FormControlLabel
-          control={<Switch size="small" checked={includeDisabled}
-                           onChange={(e) => { setIncludeDisabled(e.target.checked); setPage(0); }} />}
-          label="Include Disabled"
-          sx={{ ml: 1 }}
-        />
+        {/* Phase 4 Stage 9B — status dropdown replaces the include-disabled toggle. */}
+        <TextField
+          select size="small" sx={{ ml: 1, minWidth: 160 }}
+          label="Status"
+          value={statusFilter}
+          onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
+        >
+          <MenuItem value="ACTIVE">Active only</MenuItem>
+          <MenuItem value="DISABLED">Disabled only</MenuItem>
+          <MenuItem value="LOCKED">Locked only</MenuItem>
+          <MenuItem value="ALL">All users</MenuItem>
+        </TextField>
       </Box>
 
       {error && <ErrorAlert message={error} onRetry={fetchUsers} />}
@@ -603,7 +634,13 @@ const UsersPage = () => {
               <TextField label="Username" fullWidth required value={form.username}
                          onChange={(e) => setForm({ ...form, username: e.target.value })}
                          disabled={!!editUser}
-                         helperText={editUser ? 'Cannot be changed' : ''}
+                         error={!editUser && form.username.length > 0 && form.username.trim().length < minUsernameLength}
+                         helperText={
+                           editUser ? 'Cannot be changed'
+                             : (form.username.length > 0 && form.username.trim().length < minUsernameLength
+                                 ? `Minimum ${minUsernameLength} characters`
+                                 : `At least ${minUsernameLength} characters`)
+                         }
                          inputProps={{ autoComplete: 'off' }} />
             </Grid>
             <Grid item xs={6}>
