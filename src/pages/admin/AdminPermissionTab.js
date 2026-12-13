@@ -175,6 +175,7 @@ const UserMatrix = ({ perms, allUsers }) => {
   const [error, setError]                 = useState(null);
   const [reasonFor, setReasonFor]         = useState(null);        // { user, perm, grantType }
   const [reasonText, setReasonText]       = useState('');
+  const [expiresAt,  setExpiresAt]        = useState('');           // YYYY-MM-DDTHH:mm — Block #13
 
   const permsByModule = useMemo(() => {
     const by = {};
@@ -264,6 +265,7 @@ const UserMatrix = ({ perms, allUsers }) => {
     const grantType = s === 'role' ? 'REVOKE' : 'GRANT';
     setReasonFor({ user, perm, grantType });
     setReasonText('');
+    setExpiresAt('');
   };
 
   const refreshOverrides = async (userId) => {
@@ -274,10 +276,12 @@ const UserMatrix = ({ perms, allUsers }) => {
   const confirmReason = () => {
     if (!reasonFor) return;
     const { user, perm, grantType } = reasonFor;
-    const reason = reasonText.trim();
-    setReasonFor(null); setReasonText('');
+    const reason   = reasonText.trim();
+    const expiryIso = expiresAt ? new Date(expiresAt).toISOString() : null;
+    setReasonFor(null); setReasonText(''); setExpiresAt('');
     esign.request({
-      meaning: `${grantType === 'GRANT' ? 'Grant' : 'Revoke'} ${perm.name} on ${user.username}`,
+      meaning: `${grantType === 'GRANT' ? 'Grant' : 'Revoke'} ${perm.name} on ${user.username}`
+              + (expiryIso ? ` (expires ${expiryIso})` : ''),
       recordRef: user.username,
       action: async () => {
         setSavingCell(`${user.id}:${perm.id}`);
@@ -286,6 +290,7 @@ const UserMatrix = ({ perms, allUsers }) => {
             permissionId: perm.id,
             grantType,
             reason: reason || null,
+            expiresAt: expiryIso,
           });
           await refreshOverrides(user.id);
         } finally { setSavingCell(null); }
@@ -457,6 +462,17 @@ const UserMatrix = ({ perms, allUsers }) => {
                          value={reasonText}
                          onChange={(e) => setReasonText(e.target.value)}
                          inputProps={{ autoComplete: 'off' }} />
+              <TextField
+                label="Expires at (optional)"
+                fullWidth sx={{ mt: 2 }}
+                type="datetime-local"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                helperText={expiresAt
+                  ? 'Override will stop taking effect at this time on the user\'s next token refresh.'
+                  : 'Leave blank for a permanent override.'}
+              />
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
               <Button onClick={() => setReasonFor(null)}>Cancel</Button>
