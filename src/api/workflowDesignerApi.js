@@ -1,0 +1,37 @@
+import apiClient from './axios';
+
+/**
+ * Phase 4 Stage 9D — Admin workflow designer.
+ * Backend: /api/v1/admin/workflows.
+ *
+ * recordType is the SCREAMING_SNAKE code the QMS modules use:
+ *   CAPA | DEVIATION | INCIDENT | MARKET_COMPLAINT | CHANGE_CONTROL
+ *
+ * Activate requires a Part-11 e-sign (password + reason); every
+ * other mutation is gated behind SUPER_ADMIN on the server.
+ */
+
+export const listWorkflowsApi    = () => apiClient.get('/api/v1/admin/workflows');
+export const getWorkflowApi      = (id) => apiClient.get(`/api/v1/admin/workflows/${id}`);
+export const activeWorkflowApi   = (recordType) =>
+  apiClient.get(`/api/v1/admin/workflows/active/${recordType}`);
+
+export const createWorkflowDraftApi = (body) =>
+  apiClient.post('/api/v1/admin/workflows/drafts', body);
+
+export const activateWorkflowApi = (id, signaturePassword, reason) =>
+  apiClient.post(`/api/v1/admin/workflows/${id}/activate`, null, {
+    params: { signaturePassword, reason },
+  });
+
+export const listTransitionsApi = (id) =>
+  apiClient.get(`/api/v1/admin/workflows/${id}/transitions`);
+
+export const saveTransitionApi = (definitionId, body) =>
+  apiClient.post(`/api/v1/admin/workflows/${definitionId}/transitions`, body);
+
+export const deleteTransitionApi = (transitionId) =>
+  apiClient.delete(`/api/v1/admin/workflows/transitions/${transitionId}`);
+
+export const effectiveRuleApi = (recordType, fromStatus) =>
+  apiClient.get(`/api/v1/admin/workflows/effective/${recordType}/${fromStatus}`);

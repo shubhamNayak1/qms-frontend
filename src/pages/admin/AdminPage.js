@@ -22,6 +22,7 @@ import {
   Lock as SecurityIcon,
   Groups as GroupsIcon,
   Email as SmtpIcon,
+  AccountTree as WorkflowIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -80,6 +81,8 @@ const AdminSecuritySettingsTab = lazy(() => import('./AdminSecuritySettingsTab')
 const AdminUserGroupsTab       = lazy(() => import('./AdminUserGroupsTab'));
 // Phase 4 Stage 8L — SMTP relay admin config.
 const AdminSmtpTab             = lazy(() => import('./AdminSmtpTab'));
+// Phase 4 Stage 9D — Workflow designer.
+const AdminWorkflowTab         = lazy(() => import('./AdminWorkflowTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -115,6 +118,8 @@ const TABS = [
   { key: 'groups',      label: 'User groups', icon: <GroupsIcon fontSize="small" />,    perms: ['USER_MANAGE','ROLE_MANAGE'],                                 Component: AdminUserGroupsTab },
   // Phase 4 Stage 8L — SMTP relay (SUPER_ADMIN only; server enforces).
   { key: 'smtp',        label: 'SMTP',        icon: <SmtpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminSmtpTab },
+  // Phase 4 Stage 9D — Workflow designer (SUPER_ADMIN only; server enforces).
+  { key: 'workflow',    label: 'Workflow',    icon: <WorkflowIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminWorkflowTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
