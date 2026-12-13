@@ -19,3 +19,12 @@ export const setMyNotifyPrefApi = (body) =>
 
 export const myDeliveryLogApi = () =>
   apiClient.get('/api/v1/notify/delivery-log/mine');
+
+// Phase 4 Stage 8M — per-user digest cadence.
+// GET returns { frequency: IMMEDIATE | DAILY | WEEKLY }
+export const myDigestApi = () =>
+  apiClient.get('/api/v1/notify/digest/mine');
+
+// Body: { frequency }
+export const setMyDigestApi = (body) =>
+  apiClient.post('/api/v1/notify/digest/mine', body);

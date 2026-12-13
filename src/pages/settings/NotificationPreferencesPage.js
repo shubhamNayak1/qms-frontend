@@ -2,14 +2,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Paper, Typography, Alert, Stack, Table, TableRow,
   TableCell, TableBody, Switch, CircularProgress, Tooltip, Chip,
-  IconButton, Divider,
+  IconButton, Divider, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import {
   NotificationsActive as BellIcon, Refresh as RefreshIcon,
-  Inbox as InboxIcon,
+  Inbox as InboxIcon, Schedule as DigestIcon,
 } from '@mui/icons-material';
 import {
   myNotifyPrefsApi, setMyNotifyPrefApi, myDeliveryLogApi,
+  myDigestApi, setMyDigestApi,
 } from '../../api/notifyPrefApi';
 
 /*
@@ -54,6 +55,8 @@ const GROUPS = Array.from(new Set(EVENTS.map((e) => e.group)));
 const NotificationPreferencesPage = () => {
   const [prefs, setPrefs]       = useState([]); // server rows
   const [log, setLog]           = useState([]);
+  const [digest, setDigest]     = useState('IMMEDIATE');
+  const [savingDigest, setSavingDigest] = useState(false);
   const [loading, setLoading]   = useState(false);
   const [savingCode, setSavingCode] = useState(null);
   const [err, setErr]           = useState('');
@@ -61,13 +64,28 @@ const NotificationPreferencesPage = () => {
   const load = useCallback(async () => {
     setLoading(true); setErr('');
     try {
-      const [p, l] = await Promise.all([myNotifyPrefsApi(), myDeliveryLogApi()]);
+      const [p, l, d] = await Promise.all([
+        myNotifyPrefsApi(), myDeliveryLogApi(), myDigestApi(),
+      ]);
       setPrefs(p?.data?.data || p?.data || []);
       setLog((l?.data?.data || l?.data || []).slice(0, 20));
+      const freq = d?.data?.data?.frequency || d?.data?.frequency || 'IMMEDIATE';
+      setDigest(freq);
     } catch (e) {
       setErr(e?.response?.data?.message || e.message || 'Failed to load preferences.');
     } finally { setLoading(false); }
   }, []);
+
+  const changeDigest = async (_e, next) => {
+    if (!next || next === digest) return;
+    setSavingDigest(true); setErr('');
+    try {
+      await setMyDigestApi({ frequency: next });
+      setDigest(next);
+    } catch (e) {
+      setErr(e?.response?.data?.message || e.message || 'Save failed.');
+    } finally { setSavingDigest(false); }
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -122,6 +140,31 @@ const NotificationPreferencesPage = () => {
       </Typography>
 
       {err ? <Alert severity="error" sx={{ mb: 2 }} onClose={() => setErr('')}>{err}</Alert> : null}
+
+      <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <DigestIcon color="action" />
+            <Typography variant="subtitle2" fontWeight={700}>Delivery cadence</Typography>
+          </Stack>
+          <ToggleButtonGroup
+            value={digest}
+            exclusive
+            size="small"
+            onChange={changeDigest}
+            disabled={savingDigest || loading}
+          >
+            <ToggleButton value="IMMEDIATE">Immediate</ToggleButton>
+            <ToggleButton value="DAILY">Daily digest</ToggleButton>
+            <ToggleButton value="WEEKLY">Weekly digest</ToggleButton>
+          </ToggleButtonGroup>
+          <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+            Immediate sends every event right away. Daily / weekly
+            bundles them into one email at 08:00 Asia/Kolkata
+            (Mondays for weekly). Per-event opt-outs below still apply.
+          </Typography>
+        </Stack>
+      </Paper>
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
         <Paper variant="outlined" sx={{ flex: 2 }}>
@@ -197,6 +240,7 @@ const NotificationPreferencesPage = () => {
                       label={r.outcome || 'SENT'}
                       color={r.outcome === 'FAILED' ? 'error'
                            : r.outcome === 'SKIPPED_DISABLED' ? 'warning'
+                           : r.outcome === 'SKIPPED_DIGEST' ? 'info'
                            : 'success'} />
                     <Typography variant="caption" color="text.secondary">
                       {r.dispatchedAt ? new Date(r.dispatchedAt).toLocaleString() : ''}
