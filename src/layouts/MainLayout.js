@@ -3,6 +3,7 @@ import { Box, Toolbar, Dialog, DialogTitle, DialogContent, DialogActions, Button
 import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar, { DRAWER_WIDTH } from './Sidebar';
 import Header from './Header';
+import GlobalSearchPalette from '../components/GlobalSearchPalette';
 import { useAuth } from '../store/AuthContext';
 import { ROUTES } from '../utils/constants';
 import useIdleTimeout from '../hooks/useIdleTimeout';
@@ -80,6 +81,9 @@ const MainLayout = () => {
           <Outlet />
         </Box>
       </Box>
+
+      {/* Block #28 — global search palette, Cmd/Ctrl-K */}
+      <GlobalSearchPalette />
 
       {/* Idle warning dialog */}
       <Dialog open={warnOpen} maxWidth="xs" fullWidth disableEscapeKeyDown>
