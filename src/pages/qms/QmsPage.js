@@ -32,6 +32,7 @@ import {
   STATUS_COLORS, STATUS_LABELS, PRIORITY_COLORS, MODULE_META,
 } from './qmsConstants';
 import RecordDetailDrawer from './RecordDetailDrawer';
+import SavedViewBar from './SavedViewBar';
 import {
   CreateCapaDialog, CreateDeviationDialog, CreateIncidentDialog,
   CreateChangeControlDialog, CreateComplaintDialog,
@@ -649,6 +650,24 @@ const QmsPage = () => {
           {TABS.map((t) => <Tab key={t.key} label={t.label} />)}
         </Tabs>
       </Box>
+
+      {/* Saved views — pill strip; auto-applies the user's default on first load */}
+      <SavedViewBar
+        moduleKey={currentKey}
+        currentFilters={{ search, statusFilter, includeDisabled }}
+        onApply={(f) => {
+          setSearch(f?.search ?? '');
+          setStatusFilter(f?.statusFilter ?? '');
+          setIncludeDisabled(!!f?.includeDisabled);
+          setPage(0);
+        }}
+        onDefaultLoaded={(f) => {
+          setSearch(f?.search ?? '');
+          setStatusFilter(f?.statusFilter ?? '');
+          setIncludeDisabled(!!f?.includeDisabled);
+          setPage(0);
+        }}
+      />
 
       {/* Filters + Create button */}
       <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
