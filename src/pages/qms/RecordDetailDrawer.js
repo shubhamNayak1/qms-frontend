@@ -551,13 +551,22 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) =
     setWfOpen(true);
   };
 
-  // Execute workflow action after comment confirmed
-  const handleConfirm = async (comment) => {
+  // Execute workflow action after comment confirmed + password e-signed.
+  // extras.signaturePassword carries the Part-11 password so the server-side
+  // gate can write the dedicated qms_esignatures row (Block #11).
+  const handleConfirm = async (comment, extras = {}) => {
     const fn = apis[wfAction];
     if (!fn) throw new Error(`No API for action: ${wfAction}`);
 
     if (wfAction === 'transition') {
-      await apis.transition(recordId, { targetStatus: wfTargetStatus, comment });
+      await apis.transition(recordId, {
+        targetStatus: wfTargetStatus,
+        comment,
+        signaturePassword: extras.signaturePassword,
+        signatureMeaning: ['APPROVED','CLOSED','VERIFIED'].includes(wfTargetStatus)
+          ? 'APPROVAL'
+          : wfTargetStatus === 'REJECTED' ? 'REJECTION' : 'RESPONSIBILITY',
+      });
     } else {
       await fn(recordId, comment);
     }

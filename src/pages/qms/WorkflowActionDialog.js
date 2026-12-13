@@ -60,12 +60,14 @@ const WorkflowActionDialog = ({ open, onClose, onConfirm, action, actionLabel, r
     setESignOpen(true);
   };
 
-  // Stage 2 — e-sign succeeded: fire the actual workflow API
-  const handleSigned = async () => {
+  // Stage 2 — e-sign succeeded: fire the actual workflow API.
+  // signaturePassword is forwarded so the transition call can carry it to the
+  // server-side Part-11 gate; non-transition calls just ignore it (Block #11).
+  const handleSigned = async (signaturePassword) => {
     setLoading(true);
     setError(null);
     try {
-      await onConfirm(comment.trim() || undefined);
+      await onConfirm(comment.trim() || undefined, { signaturePassword });
       setESignOpen(false);
       onClose();
     } catch (err) {

@@ -63,8 +63,11 @@ const ESignDialog = ({
         password,
         meaning: meaning || 'Workflow transition',
       });
-      // success — hand off to caller (caller closes dialog on success)
-      await onSigned?.();
+      // success — hand the password up to the caller (Block #11).
+      // Callers that pipe the signed workflow call into a single server-side
+      // transition (which re-checks the password and writes the dedicated
+      // qms_esignatures row) need it; the ones that don't just ignore it.
+      await onSigned?.(password);
     } catch (err) {
       const msg = err?.response?.data?.message
                  || err?.response?.data?.error
