@@ -12,6 +12,7 @@ import {
   Warning as WarningIcon, CheckCircle as CertIcon,
   Insights as InsightsIcon, PersonAdd as EnrollIcon,
   Assignment as ComplianceIcon, Quiz as QuizIcon,
+  Download as DownloadIcon,
 } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
@@ -21,7 +22,7 @@ import { formatDate } from '../../utils/helpers';
 import { ROUTES } from '../../utils/constants';
 import {
   getProgramsApi, getEnrollmentsApi, getLmsComplianceDashboardApi,
-  getCertificatesApi,
+  getCertificatesApi, exportLmsComplianceCsvApi,
 } from '../../api/lmsApi';
 import {
   PROGRAM_STATUS_COLORS, PROGRAM_STATUS_LABELS,
@@ -145,6 +146,27 @@ const LmsDashboard = ({ dash: d, open, onToggle }) => {
 
       {/* ── Full collapsible dashboard ── */}
       <Collapse in={open}>
+
+        {/* Export toolbar — Block #15 */}
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+          <Button size="small" variant="outlined" startIcon={<DownloadIcon fontSize="small" />}
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    try {
+                      const res = await exportLmsComplianceCsvApi({});
+                      const url = URL.createObjectURL(res.data);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `lms-compliance-${new Date().toISOString().slice(0,10)}.csv`;
+                      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    } catch (err) {
+                      alert('Export failed — ' + (err.response?.data?.message || err.message));
+                    }
+                  }}>
+            Export CSV
+          </Button>
+        </Box>
 
         {/* Row 1 — Hero KPIs */}
         <Grid container spacing={2} sx={{ mb: 2 }}>

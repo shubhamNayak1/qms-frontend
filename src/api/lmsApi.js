@@ -84,3 +84,10 @@ export const revokeCertificateApi          = (id)                => apiClient.po
 
 // ── Compliance Dashboard ──────────────────────────────────────────────────────
 export const getLmsComplianceDashboardApi = () => apiClient.get('/api/v1/lms/compliance/dashboard');
+
+// Block #15 — compliance CSV export and per-user score.
+export const exportLmsComplianceCsvApi = (params) =>
+  apiClient.get('/api/v1/lms/compliance/export.csv', { params, responseType: 'blob' });
+
+export const getUserComplianceScoreApi = (userId) =>
+  apiClient.get(`/api/v1/lms/compliance/user/${userId}/score`);
