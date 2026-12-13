@@ -1,0 +1,53 @@
+{
+  "app.name": "Baseras QMS",
+
+  "common.save": "Save",
+  "common.cancel": "Cancel",
+  "common.delete": "Delete",
+  "common.edit": "Edit",
+  "common.close": "Close",
+  "common.search": "Search",
+  "common.refresh": "Refresh",
+  "common.export": "Export",
+  "common.exportCsv": "Export CSV",
+  "common.yes": "Yes",
+  "common.no": "No",
+  "common.loading": "Loading…",
+  "common.noData": "No data",
+  "common.error": "Something went wrong",
+
+  "nav.dashboard": "Dashboard",
+  "nav.qms": "QMS",
+  "nav.dms": "DMS",
+  "nav.lms": "LMS",
+  "nav.audit": "Audit",
+  "nav.admin": "Admin",
+  "nav.reports": "Reports",
+
+  "qms.recordNumber": "Record number",
+  "qms.title": "Title",
+  "qms.status": "Status",
+  "qms.dueDate": "Due date",
+  "qms.openedBy": "Opened by",
+  "qms.department": "Department",
+  "qms.priority": "Priority",
+
+  "workflow.submit": "Submit",
+  "workflow.approve": "Approve",
+  "workflow.reject": "Reject",
+  "workflow.cancel": "Cancel record",
+  "workflow.close": "Close",
+  "workflow.commentRequired": "A comment is required for every workflow action.",
+
+  "esign.title": "Electronic Signature",
+  "esign.prompt": "Re-enter your password to electronically sign this action.",
+  "esign.userId": "User ID",
+  "esign.password": "Password",
+  "esign.continue": "Sign & continue",
+
+  "lms.enrollments": "Enrollments",
+  "lms.overdue": "Overdue",
+  "lms.compliance": "Compliance",
+
+  "format.datetime": "{{value}}"
+}
