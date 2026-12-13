@@ -129,6 +129,10 @@ export const requestExtensionApi = (recordType, recordId, payload) =>
 export const decideExtensionApi = (recordType, recordId, payload) =>
   apiClient.post(`${root(recordType, recordId)}/target-date-extension/decide`, payload);
 
+// Full extension-request history for a record (newest first).
+export const getExtensionHistoryApi = (recordType, recordId) =>
+  apiClient.get(`${root(recordType, recordId)}/target-date-extension/history`);
+
 // ── Generic record-attachment upload (Round-2 A1) ──
 // Uploads a local file directly (not a DMS doc) and returns metadata
 // including `attachmentRef` ("QMS-ATT-{id}") that callers store on the

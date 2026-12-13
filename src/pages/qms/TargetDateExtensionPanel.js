@@ -2,15 +2,30 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box, Typography, Button, IconButton, Tooltip, Alert, Chip, Stack, Paper,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
+  Accordion, AccordionSummary, AccordionDetails,
+  FormControl, InputLabel, Select, MenuItem,
+  Table, TableHead, TableBody, TableRow, TableCell,
 } from '@mui/material';
 import {
   CalendarMonth as CalendarIcon, Refresh as RefreshIcon,
   Check as ApproveIcon, Close as RejectIcon,
+  ExpandMore as ExpandIcon,
+  History as HistoryIcon,
 } from '@mui/icons-material';
 import {
   getExtensionApi, requestExtensionApi, decideExtensionApi,
+  getExtensionHistoryApi,
 } from '../../api/qmsCommonApi';
 import { formatDate, formatDateTime } from '../../utils/helpers';
+
+const REASON_CODES = [
+  { code: 'REGULATORY',          label: 'Regulatory — authority response delayed' },
+  { code: 'RESOURCE',            label: 'Resource — people / equipment constraint' },
+  { code: 'SCOPE_CHANGE',        label: 'Scope change — additional work identified' },
+  { code: 'INVESTIGATION_DEPTH', label: 'Investigation depth — root cause took longer' },
+  { code: 'DEPENDENCY',          label: 'External dependency — vendor / lab / sister site' },
+  { code: 'OTHER',               label: 'Other (please explain in justification)' },
+];
 
 const STATUS_COLORS = {
   PENDING:  'warning',
@@ -34,11 +49,16 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
   const [error, setError]     = useState(null);
 
   // Request dialog
-  const [reqOpen, setReqOpen]     = useState(false);
-  const [reqDate, setReqDate]     = useState('');
-  const [reqReason, setReqReason] = useState('');
-  const [reqSaving, setReqSaving] = useState(false);
-  const [reqError, setReqError]   = useState(null);
+  const [reqOpen, setReqOpen]         = useState(false);
+  const [reqDate, setReqDate]         = useState('');
+  const [reqReason, setReqReason]     = useState('');
+  const [reqCode, setReqCode]         = useState('OTHER');
+  const [reqSaving, setReqSaving]     = useState(false);
+  const [reqError, setReqError]       = useState(null);
+
+  // History accordion
+  const [history, setHistory] = useState([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   // Decide dialog
   const [decideOpen, setDecideOpen]   = useState(null); // 'approve' | 'reject' | null
@@ -68,8 +88,10 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
       await requestExtensionApi(commonSlug, recordId, {
         extensionDate: reqDate,
         reason: reqReason.trim(),
+        reasonCode: reqCode,
       });
-      setReqOpen(false); setReqDate(''); setReqReason('');
+      setReqOpen(false); setReqDate(''); setReqReason(''); setReqCode('OTHER');
+      setHistoryLoaded(false); // force history reload on next expand
       fetch();
     } catch (err) {
       setReqError(err.response?.data?.message || 'Failed to request extension.');
@@ -87,6 +109,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
         remark:  decideRemark.trim(),
       });
       setDecideOpen(null); setDecideRemark('');
+      setHistoryLoaded(false);
       fetch();
     } catch (err) {
       setDecideError(err.response?.data?.message || 'Failed to record decision.');
@@ -188,6 +211,85 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
         </Paper>
       )}
 
+      {/* Extension history — one row per request, newest first. Lazy-loaded
+          when the accordion is expanded so we don't fire an extra GET on
+          every record open. */}
+      <Accordion
+        sx={{ mt: 1.5, boxShadow: 'none', border: '1px solid', borderColor: 'divider' }}
+        onChange={async (_, expanded) => {
+          if (expanded && !historyLoaded) {
+            try {
+              const r = await getExtensionHistoryApi(commonSlug, recordId);
+              setHistory(r.data?.data || []);
+            } catch {
+              setHistory([]);
+            } finally {
+              setHistoryLoaded(true);
+            }
+          }
+        }}
+      >
+        <AccordionSummary expandIcon={<ExpandIcon />}>
+          <HistoryIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />
+          <Typography variant="body2">Extension history</Typography>
+        </AccordionSummary>
+        <AccordionDetails sx={{ pt: 0 }}>
+          {!historyLoaded ? (
+            <Typography variant="body2" color="text.secondary">Loading…</Typography>
+          ) : history.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No extensions on this record yet.
+            </Typography>
+          ) : (
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>When</TableCell>
+                  <TableCell>Prev → New</TableCell>
+                  <TableCell>Reason</TableCell>
+                  <TableCell>Status</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {history.map((h) => (
+                  <TableRow key={h.id}>
+                    <TableCell>
+                      <Typography variant="caption" display="block">
+                        {formatDateTime(h.requestedAt)}
+                      </Typography>
+                      {h.decidedAt && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          decided {formatDateTime(h.decidedAt)}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {h.previousTargetDate ? formatDate(h.previousTargetDate) : '—'}{' → '}
+                      <strong>{formatDate(h.requestedDate)}</strong>
+                    </TableCell>
+                    <TableCell>
+                      <Chip size="small" label={h.reasonCode} variant="outlined" />
+                      <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+                        {h.reasonText}
+                      </Typography>
+                      {h.decisionRemark && (
+                        <Typography variant="caption" color="text.secondary"
+                                    display="block" fontStyle="italic" sx={{ mt: 0.5 }}>
+                          "{h.decisionRemark}"
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Chip size="small" label={h.status} color={STATUS_COLORS[h.status] || 'default'} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </AccordionDetails>
+      </Accordion>
+
       {/* Request dialog */}
       <Dialog open={reqOpen} onClose={() => setReqOpen(false)} maxWidth="xs" fullWidth
               PaperProps={{ component: 'form', autoComplete: 'off',
@@ -201,6 +303,15 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
                      InputLabelProps={{ shrink: true }}
                      helperText="DD/MM/YYYY — must be in the future"
                      inputProps={{ min: tomorrow, autoComplete: 'off' }} />
+          <FormControl fullWidth sx={{ mb: 2 }}>
+            <InputLabel>Reason category</InputLabel>
+            <Select value={reqCode} label="Reason category"
+                    onChange={(e) => setReqCode(e.target.value)}>
+              {REASON_CODES.map((r) => (
+                <MenuItem key={r.code} value={r.code}>{r.label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
           <TextField label="Remark / Justification" multiline rows={3} required fullWidth
                      value={reqReason}
                      onChange={(e) => setReqReason(e.target.value)}
