@@ -15,6 +15,7 @@ import {
   Dashboard as DashboardIcon,
   SwapHoriz as TransferIcon,
   Gavel as AccessReviewIcon,
+  EventAvailable as DelegationIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -61,6 +62,8 @@ const AdminDashboardTab  = lazy(() => import('./AdminDashboardTab'));
 const AdminTransferRecordsTab = lazy(() => import('./AdminTransferRecordsTab'));
 // Phase 4 Stage 7M — Access Review page.
 const AdminAccessReviewTab    = lazy(() => import('./AdminAccessReviewTab'));
+// Phase 4 Stage 7N — Out-of-Office / Delegation UI.
+const AdminDelegationsTab     = lazy(() => import('./AdminDelegationsTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -80,6 +83,10 @@ const TABS = [
   // Phase 4 Stage 7M — any authenticated user needs "My queue" visibility;
   // cycles tab inside the page gates create/open/close with its own role checks server-side.
   { key: 'access-review', label: 'Access review', icon: <AccessReviewIcon fontSize="small" />, perms: ['USER_MANAGE','ROLE_MANAGE','PERM_MANAGE','PERM_VIEW'], Component: AdminAccessReviewTab },
+  // Phase 4 Stage 7N — self-service OOO. Empty perms = visible to anyone
+  // who already reached the Admin page (fallback allows it); the API itself
+  // is isAuthenticated so each user only sees their own in/out lists.
+  { key: 'delegations', label: 'Delegations', icon: <DelegationIcon fontSize="small" />, perms: [],                                                           Component: AdminDelegationsTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
