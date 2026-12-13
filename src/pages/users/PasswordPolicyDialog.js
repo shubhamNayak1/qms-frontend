@@ -37,6 +37,10 @@ const EMPTY_POLICY = {
   validPeriod: 90,
   previousPasswordAttemptTrack: 5,
   effectiveDate: new Date().toISOString().split('T')[0],
+  dictionaryCheck: true,
+  gracePeriodDays: 0,
+  lockoutMinutes: 15,
+  minStrengthScore: 0,
 };
 
 const FIELD_META = [
@@ -47,18 +51,24 @@ const FIELD_META = [
   { key: 'numericMin',                label: 'Min Numeric Chars',            type: 'number', xs: 6 },
   { key: 'specialCharMin',            label: 'Min Special Chars',            type: 'number', xs: 6 },
   { key: 'numberOfLoginAttempts',     label: 'Max Login Attempts',           type: 'number', xs: 6 },
+  { key: 'lockoutMinutes',            label: 'Lockout Duration (minutes)',   type: 'number', xs: 6 },
   { key: 'validPeriod',               label: 'Password Valid Period (days)', type: 'number', xs: 6 },
+  { key: 'gracePeriodDays',           label: 'Expiry Grace Period (days)',   type: 'number', xs: 6 },
   { key: 'previousPasswordAttemptTrack', label: 'Password History Count',   type: 'number', xs: 6 },
+  { key: 'minStrengthScore',          label: 'Min Strength Score (0-4)',     type: 'number', xs: 6 },
+  { key: 'dictionaryCheck',           label: 'Block Common Passwords',       type: 'boolean', xs: 6 },
   { key: 'effectiveDate',             label: 'Effective Date',               type: 'date',   xs: 6 },
 ];
 
 // ── Small read-only policy card ──────────────────────────────────────────────
 const PolicyCard = ({ policy }) => (
   <Grid container spacing={2}>
-    {FIELD_META.map(({ key, label }) => (
+    {FIELD_META.map(({ key, label, type }) => (
       <Grid item xs={6} key={key}>
         <Typography variant="caption" color="text.secondary" display="block">{label}</Typography>
-        <Typography variant="body2" fontWeight={600}>{policy[key] ?? '—'}</Typography>
+        <Typography variant="body2" fontWeight={600}>
+          {type === 'boolean' ? (policy[key] ? 'Yes' : 'No') : (policy[key] ?? '—')}
+        </Typography>
       </Grid>
     ))}
   </Grid>
@@ -69,15 +79,30 @@ const PolicyForm = ({ value, onChange }) => (
   <Grid container spacing={2}>
     {FIELD_META.map(({ key, label, type, xs }) => (
       <Grid item xs={xs} key={key}>
-        <TextField
-          label={label}
-          type={type}
-          fullWidth
-          size="small"
-          value={value[key] ?? ''}
-          onChange={(e) => onChange({ ...value, [key]: type === 'number' ? Number(e.target.value) : e.target.value })}
-          InputLabelProps={type === 'date' ? { shrink: true } : {}}
-        />
+        {type === 'boolean' ? (
+          <TextField
+            label={label}
+            select
+            fullWidth
+            size="small"
+            SelectProps={{ native: true }}
+            value={value[key] ? 'true' : 'false'}
+            onChange={(e) => onChange({ ...value, [key]: e.target.value === 'true' })}
+          >
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </TextField>
+        ) : (
+          <TextField
+            label={label}
+            type={type}
+            fullWidth
+            size="small"
+            value={value[key] ?? ''}
+            onChange={(e) => onChange({ ...value, [key]: type === 'number' ? Number(e.target.value) : e.target.value })}
+            InputLabelProps={type === 'date' ? { shrink: true } : {}}
+          />
+        )}
       </Grid>
     ))}
   </Grid>
