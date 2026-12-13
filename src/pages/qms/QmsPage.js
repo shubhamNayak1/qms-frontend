@@ -16,7 +16,17 @@ import {
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
   Insights as InsightsIcon,
+  // Phase 4 Stage 9C — Reports menu.
+  Assessment as ReportIcon,
+  TableChart as GridIcon,
+  History as LogIcon,
+  Summarize as SummaryIcon,
 } from '@mui/icons-material';
+import { Menu } from '@mui/material';
+import {
+  exportQmsLogReportApi, exportQmsSummaryReportApi,
+  exportQmsGridApi, downloadBlob,
+} from '../../api/qmsReportsApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
 import DataTable from '../../components/DataTable';
@@ -459,6 +469,16 @@ const QmsDashboardSection = ({ dashboard: d, open, onToggle }) => {
   );
 };
 
+// Phase 4 Stage 9C — map the UI's camelCase tab key to the
+// SCREAMING_SNAKE recordType the QMS report/export APIs expect.
+const RECORD_TYPES = {
+  capa:            'CAPA',
+  deviation:       'DEVIATION',
+  incident:        'INCIDENT',
+  marketComplaint: 'MARKET_COMPLAINT',
+  changeControl:   'CHANGE_CONTROL',
+};
+
 const TABS = [
   { label: 'CAPA',             key: 'capa',            path: ROUTES.QMS_CAPA },
   { label: 'Deviation',        key: 'deviation',        path: ROUTES.QMS_DEVIATION },
@@ -618,6 +638,37 @@ const QmsPage = () => {
   // split confused testers. Only the full Create dialog remains.
   const openCreate = () => setCreateOpen((p) => ({ ...p, [currentKey]: true }));
 
+  // ─── Phase 4 Stage 9C — Reports menu ───────────────────────
+  const [reportsAnchor, setReportsAnchor] = useState(null);
+  const [reportBusy, setReportBusy]       = useState(false);
+  const closeReports = () => setReportsAnchor(null);
+
+  const runReport = async (kind, format) => {
+    const rt = RECORD_TYPES[currentKey];
+    if (!rt) return;
+    setReportBusy(true);
+    closeReports();
+    try {
+      let response, fallback;
+      if (kind === 'LOG') {
+        response = await exportQmsLogReportApi(rt, { format });
+        fallback = `${rt.toLowerCase()}-log.${format}`;
+      } else if (kind === 'SUMMARY') {
+        response = await exportQmsSummaryReportApi(rt, { format });
+        fallback = `${rt.toLowerCase()}-summary.${format}`;
+      } else {
+        // kind === 'GRID'
+        response = await exportQmsGridApi(rt, { format, scope: 'all' });
+        fallback = `${rt.toLowerCase()}-grid.${format}`;
+      }
+      downloadBlob(response, fallback);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Report download failed.');
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
   const columns = makeColumns(openDetail);
 
 
@@ -705,7 +756,40 @@ const QmsPage = () => {
           }
           label="Include Disabled"
         />
-        <Box sx={{ ml: 'auto' }}>
+        <Box sx={{ ml: 'auto', display: 'flex', gap: 1 }}>
+          {/* Phase 4 Stage 9C — Reports menu for the current module. */}
+          <Button
+            variant="outlined"
+            startIcon={<ReportIcon />}
+            onClick={(e) => setReportsAnchor(e.currentTarget)}
+            disabled={reportBusy}
+          >
+            {reportBusy ? 'Preparing…' : 'Reports'}
+          </Button>
+          <Menu
+            anchorEl={reportsAnchor}
+            open={!!reportsAnchor}
+            onClose={closeReports}
+            PaperProps={{ sx: { minWidth: 260 } }}
+          >
+            <Typography variant="overline" sx={{ px: 2, pt: 1, display: 'block', color: 'text.secondary' }}>
+              Log report
+            </Typography>
+            <MenuItem onClick={() => runReport('LOG', 'xlsx')}><LogIcon fontSize="small" sx={{ mr: 1 }} /> Change-log · XLSX</MenuItem>
+            <MenuItem onClick={() => runReport('LOG', 'pdf')}><LogIcon fontSize="small" sx={{ mr: 1 }} /> Change-log · PDF</MenuItem>
+            <MenuItem onClick={() => runReport('LOG', 'csv')}><LogIcon fontSize="small" sx={{ mr: 1 }} /> Change-log · CSV</MenuItem>
+            <Typography variant="overline" sx={{ px: 2, pt: 1, display: 'block', color: 'text.secondary' }}>
+              Summary report
+            </Typography>
+            <MenuItem onClick={() => runReport('SUMMARY', 'pdf')}><SummaryIcon fontSize="small" sx={{ mr: 1 }} /> Summary · PDF</MenuItem>
+            <MenuItem onClick={() => runReport('SUMMARY', 'xlsx')}><SummaryIcon fontSize="small" sx={{ mr: 1 }} /> Summary · XLSX</MenuItem>
+            <Typography variant="overline" sx={{ px: 2, pt: 1, display: 'block', color: 'text.secondary' }}>
+              Record grid
+            </Typography>
+            <MenuItem onClick={() => runReport('GRID', 'xlsx')}><GridIcon fontSize="small" sx={{ mr: 1 }} /> Grid dump · XLSX</MenuItem>
+            <MenuItem onClick={() => runReport('GRID', 'pdf')}><GridIcon fontSize="small" sx={{ mr: 1 }} /> Grid dump · PDF</MenuItem>
+            <MenuItem onClick={() => runReport('GRID', 'csv')}><GridIcon fontSize="small" sx={{ mr: 1 }} /> Grid dump · CSV</MenuItem>
+          </Menu>
           <Tooltip
             title={canCreate ? '' : 'Your profile has no department assigned. Ask an admin to set one before creating records.'}
             disableHoverListener={canCreate}
