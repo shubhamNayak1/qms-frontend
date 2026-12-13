@@ -39,6 +39,14 @@ export const getEntityHistoryApi = (entityType, entityId) =>
 export const getRecentLoginsApi = (userId, params) =>
   apiClient.get(`/api/v1/audit/users/${userId}/recent-logins`, { params });
 
+// CSV export of the filtered audit view (21 CFR 11.10(e) inspection-ready).
+// Returns a Blob the caller saves via URL.createObjectURL.
+export const exportAuditCsvApi = (params) =>
+  apiClient.get('/api/v1/audit/logs/export.csv', {
+    params,
+    responseType: 'blob',
+  });
+
 // ManualAuditRequest: { action*, module*, entityType, entityId, description,
 //   oldValue, newValue, outcome, correlationId }
 export const submitManualAuditApi = (data) =>

@@ -32,7 +32,7 @@ import SafeHtml    from '../../components/SafeHtml';
 import { formatDate, formatUserAgent } from '../../utils/helpers';
 import { ROUTES }  from '../../utils/constants';
 import {
-  searchAuditLogsApi,
+  searchAuditLogsApi, exportAuditCsvApi,
   getAuditStatsApi,
   getQmsAuditsApi,
   createQmsAuditApi,
@@ -939,8 +939,29 @@ const AuditPage = () => {
                 {trailLoading ? <CircularProgress size={20} /> : <RefreshIcon />}
               </IconButton>
             </Tooltip>
-            <Tooltip title="Export Trail">
-              <IconButton color="primary"><DownloadIcon /></IconButton>
+            <Tooltip title="Export filtered trail (CSV, max 50k rows)">
+              <IconButton color="primary" onClick={async () => {
+                try {
+                  const params = {
+                    ...(trailSearch            && { username: trailSearch }),
+                    ...(moduleFilter !== 'ALL' && { module:   moduleFilter }),
+                    ...(actionFilter !== 'ALL' && { action:   actionFilter }),
+                  };
+                  const res = await exportAuditCsvApi(params);
+                  const url = URL.createObjectURL(res.data);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                } catch (e) {
+                  alert('Export failed — ' + (e.response?.data?.message || e.message));
+                }
+              }}>
+                <DownloadIcon />
+              </IconButton>
             </Tooltip>
           </Stack>
 
