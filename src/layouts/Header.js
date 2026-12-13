@@ -9,6 +9,7 @@ import {
   Logout as LogoutIcon,
   Person as PersonIcon,
   NotificationsActive as NotifPrefsIcon,
+  Subscriptions as ReportSubsIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { DRAWER_WIDTH } from './Sidebar';
@@ -150,6 +151,11 @@ const Header = ({ onMobileMenuToggle }) => {
             <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_NOTIFICATIONS); }}>
               <ListItemIcon><NotifPrefsIcon fontSize="small" /></ListItemIcon>
               Notification preferences
+            </MenuItem>
+            {/* Phase 4 Stage 10D — self-service scheduled report subscriptions. */}
+            <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_REPORT_SUBSCRIPTIONS); }}>
+              <ListItemIcon><ReportSubsIcon fontSize="small" /></ListItemIcon>
+              Report subscriptions
             </MenuItem>
             <Divider />
             <MenuItem onClick={handleLogout} sx={{ color: 'error.main' }}>

@@ -32,6 +32,7 @@ export const ROUTES = {
   ADMIN: '/admin',
   // Phase 4 Stage 8K — self-service notification preferences page.
   SETTINGS_NOTIFICATIONS: '/settings/notifications',
+  SETTINGS_REPORT_SUBSCRIPTIONS: '/settings/report-subscriptions',
 };
 
 /**
