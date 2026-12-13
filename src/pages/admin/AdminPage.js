@@ -24,6 +24,7 @@ import {
   Email as SmtpIcon,
   AccountTree as WorkflowIcon,
   HelpOutline as HelpIcon,
+  PictureAsPdf as PdfIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -86,6 +87,8 @@ const AdminSmtpTab             = lazy(() => import('./AdminSmtpTab'));
 const AdminWorkflowTab         = lazy(() => import('./AdminWorkflowTab'));
 // Phase 4 Stage 9F — Field help text editor.
 const AdminFieldHelpTab        = lazy(() => import('./AdminFieldHelpTab'));
+// Phase 4 Stage 9G — PDF template editor.
+const AdminPdfTemplateTab      = lazy(() => import('./AdminPdfTemplateTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -125,6 +128,8 @@ const TABS = [
   { key: 'workflow',    label: 'Workflow',    icon: <WorkflowIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminWorkflowTab },
   // Phase 4 Stage 9F — Field help text editor (QA_MANAGER or above; server enforces).
   { key: 'field-help',  label: 'Field help',  icon: <HelpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminFieldHelpTab },
+  // Phase 4 Stage 9G — PDF template editor (QA_MANAGER or above; server enforces).
+  { key: 'pdf-templates', label: 'PDF templates', icon: <PdfIcon fontSize="small" />,   perms: ['ROLE_MANAGE'],                                              Component: AdminPdfTemplateTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
