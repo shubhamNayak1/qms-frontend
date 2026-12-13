@@ -23,6 +23,7 @@ import {
   Groups as GroupsIcon,
   Email as SmtpIcon,
   AccountTree as WorkflowIcon,
+  HelpOutline as HelpIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -83,6 +84,8 @@ const AdminUserGroupsTab       = lazy(() => import('./AdminUserGroupsTab'));
 const AdminSmtpTab             = lazy(() => import('./AdminSmtpTab'));
 // Phase 4 Stage 9D — Workflow designer.
 const AdminWorkflowTab         = lazy(() => import('./AdminWorkflowTab'));
+// Phase 4 Stage 9F — Field help text editor.
+const AdminFieldHelpTab        = lazy(() => import('./AdminFieldHelpTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -120,6 +123,8 @@ const TABS = [
   { key: 'smtp',        label: 'SMTP',        icon: <SmtpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminSmtpTab },
   // Phase 4 Stage 9D — Workflow designer (SUPER_ADMIN only; server enforces).
   { key: 'workflow',    label: 'Workflow',    icon: <WorkflowIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminWorkflowTab },
+  // Phase 4 Stage 9F — Field help text editor (QA_MANAGER or above; server enforces).
+  { key: 'field-help',  label: 'Field help',  icon: <HelpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminFieldHelpTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.

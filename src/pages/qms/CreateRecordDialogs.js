@@ -22,6 +22,7 @@ import ESignDialog from '../../components/ESignDialog';
 import RichTextField from '../../components/RichTextField';
 import { getDocumentsApi } from '../../api/dmsApi';
 import { useAuth } from '../../store/AuthContext';
+import { FieldHelpProvider, useFieldHelpContext } from '../../hooks/FieldHelpProvider';
 import { Box, IconButton, Tooltip, Chip, Stack } from '@mui/material';
 import {
   Add as AddRowIcon, DeleteOutline as RemoveRowIcon,
@@ -72,7 +73,12 @@ const useDepartments = () => {
 };
 
 // ── Reusable field helpers ────────────────────────────────────────────────────
+// Phase 4 Stage 9F — if a surrounding FieldHelpProvider knows the help
+// text for `name`, use it. Explicit helperText prop still wins so
+// per-field one-offs (the DD/MM/YYYY hint, "optional", etc.) aren't
+// overridden silently.
 const F = ({ label, name, form, setForm, type = 'text', options, multiline, required, xs = 6, shrinkLabel, helperText }) => {
+  const help = useFieldHelpContext();
   const val = form[name] ?? '';
   const common = {
     label, fullWidth: true, size: 'small', required,
@@ -81,10 +87,11 @@ const F = ({ label, name, form, setForm, type = 'text', options, multiline, requ
   };
   const isDateish = type === 'date' || type === 'datetime-local';
   const defaultHint = type === 'date' ? 'DD/MM/YYYY' : undefined;
+  const resolvedHelp = helperText ?? defaultHint ?? help.get(name);
   return (
     <Grid item xs={xs}>
       {options ? (
-        <TextField {...common} select helperText={helperText}>
+        <TextField {...common} select helperText={resolvedHelp}>
           {options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
         </TextField>
       ) : (
@@ -95,7 +102,7 @@ const F = ({ label, name, form, setForm, type = 'text', options, multiline, requ
           rows={multiline ? 3 : undefined}
           InputLabelProps={isDateish || shrinkLabel ? { shrink: true } : undefined}
           /* Round-4 G2 (=R11): every date input carries DD/MM/YYYY hint. */
-          helperText={helperText ?? defaultHint}
+          helperText={resolvedHelp}
         />
       )}
     </Grid>
@@ -328,7 +335,7 @@ const useCapaEligibleParents = (enabled) => {
   return { list, loading };
 };
 
-export const CreateCapaDialog = ({ open, onClose, onCreated }) => {
+const CreateCapaDialogInner = ({ open, onClose, onCreated }) => {
   const { user } = useAuth();
   const initialForm = {
     title: '',
@@ -528,7 +535,7 @@ const ParentIncidentPicker = ({ form, setForm }) => {
   );
 };
 
-export const CreateDeviationDialog = ({ open, onClose, onCreated }) => {
+const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
   const { user } = useAuth();
   const initialForm = {
     title: '',
@@ -639,7 +646,7 @@ export const CreateDeviationDialog = ({ open, onClose, onCreated }) => {
 // time — the HOD's branching flags (Retesting Required / Deviation Required)
 // and the QA Reviewer's Site Head Required flag are set on the stage panels
 // where they're actually decided. A footnote explains the implications.
-export const CreateIncidentDialog = ({ open, onClose, onCreated }) => {
+const CreateIncidentDialogInner = ({ open, onClose, onCreated }) => {
   const { user } = useAuth();
   const initialForm = {
     title: '',
@@ -754,7 +761,7 @@ export const CreateIncidentDialog = ({ open, onClose, onCreated }) => {
 //                              Regulatory Assessment Req
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-export const CreateChangeControlDialog = ({ open, onClose, onCreated }) => {
+const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
   const { user } = useAuth();
 
   // DMS attachment picker state (lives outside the form so we can search-as-you-type)
@@ -1253,7 +1260,7 @@ const COMPLAINT_SOURCES = [
   'Email', 'Phone', 'Portal', 'Field Visit', 'Letter',
 ];
 
-export const CreateComplaintDialog = ({ open, onClose, onCreated }) => {
+const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
   const { user } = useAuth();
   const initialForm = {
     title: '',
@@ -1342,3 +1349,22 @@ export const CreateComplaintDialog = ({ open, onClose, onCreated }) => {
     </BaseDialog>
   );
 };
+
+// Phase 4 Stage 9F — wrap each create dialog in a module-scoped
+// FieldHelpProvider so every F/<TextField/> inside picks up the
+// admin-editable tooltip text without per-field wiring.
+export const CreateCapaDialog = (props) => (
+  <FieldHelpProvider module="CAPA"><CreateCapaDialogInner {...props} /></FieldHelpProvider>
+);
+export const CreateDeviationDialog = (props) => (
+  <FieldHelpProvider module="DEVIATION"><CreateDeviationDialogInner {...props} /></FieldHelpProvider>
+);
+export const CreateIncidentDialog = (props) => (
+  <FieldHelpProvider module="INCIDENT"><CreateIncidentDialogInner {...props} /></FieldHelpProvider>
+);
+export const CreateChangeControlDialog = (props) => (
+  <FieldHelpProvider module="CHANGE_CONTROL"><CreateChangeControlDialogInner {...props} /></FieldHelpProvider>
+);
+export const CreateComplaintDialog = (props) => (
+  <FieldHelpProvider module="MARKET_COMPLAINT"><CreateComplaintDialogInner {...props} /></FieldHelpProvider>
+);
