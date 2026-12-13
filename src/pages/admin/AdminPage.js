@@ -16,6 +16,9 @@ import {
   SwapHoriz as TransferIcon,
   Gavel as AccessReviewIcon,
   EventAvailable as DelegationIcon,
+  Archive as RetentionIcon,
+  PrivacyTip as DsarIcon,
+  Fingerprint as AlcoaIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -64,6 +67,10 @@ const AdminTransferRecordsTab = lazy(() => import('./AdminTransferRecordsTab'));
 const AdminAccessReviewTab    = lazy(() => import('./AdminAccessReviewTab'));
 // Phase 4 Stage 7N — Out-of-Office / Delegation UI.
 const AdminDelegationsTab     = lazy(() => import('./AdminDelegationsTab'));
+// Phase 4 Stage 7O — Compliance trio (Retention / DSAR / ALCOA+).
+const AdminRetentionTab       = lazy(() => import('./AdminRetentionTab'));
+const AdminDsarTab            = lazy(() => import('./AdminDsarTab'));
+const AdminAlcoaTab           = lazy(() => import('./AdminAlcoaTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -87,6 +94,12 @@ const TABS = [
   // who already reached the Admin page (fallback allows it); the API itself
   // is isAuthenticated so each user only sees their own in/out lists.
   { key: 'delegations', label: 'Delegations', icon: <DelegationIcon fontSize="small" />, perms: [],                                                           Component: AdminDelegationsTab },
+  // Phase 4 Stage 7O — Compliance trio (Retention / DSAR / ALCOA+).
+  // Server-side RBAC: Retention + ALCOA+ allow SUPER_ADMIN or QA_MANAGER;
+  // DSAR requires SUPER_ADMIN or DPO authority.
+  { key: 'retention',   label: 'Retention',   icon: <RetentionIcon fontSize="small" />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'],           Component: AdminRetentionTab },
+  { key: 'dsar',        label: 'DSAR',        icon: <DsarIcon fontSize="small" />,      perms: ['DSAR_MANAGE','DPO'],                                         Component: AdminDsarTab },
+  { key: 'alcoa',       label: 'ALCOA+',      icon: <AlcoaIcon fontSize="small" />,     perms: ['ALCOA_VIEW','ALCOA_MANAGE','ROLE_MANAGE'],                   Component: AdminAlcoaTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
