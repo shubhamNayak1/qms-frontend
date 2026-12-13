@@ -21,6 +21,7 @@ import {
   Fingerprint as AlcoaIcon,
   Lock as SecurityIcon,
   Groups as GroupsIcon,
+  Email as SmtpIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -77,6 +78,8 @@ const AdminAlcoaTab           = lazy(() => import('./AdminAlcoaTab'));
 // and User-Groups (CFT) admin surfaces.
 const AdminSecuritySettingsTab = lazy(() => import('./AdminSecuritySettingsTab'));
 const AdminUserGroupsTab       = lazy(() => import('./AdminUserGroupsTab'));
+// Phase 4 Stage 8L — SMTP relay admin config.
+const AdminSmtpTab             = lazy(() => import('./AdminSmtpTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -110,6 +113,8 @@ const TABS = [
   { key: 'security',    label: 'Security',    icon: <SecurityIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminSecuritySettingsTab },
   // Phase 4 Stage 8I — Cross-Functional Teams / user groups.
   { key: 'groups',      label: 'User groups', icon: <GroupsIcon fontSize="small" />,    perms: ['USER_MANAGE','ROLE_MANAGE'],                                 Component: AdminUserGroupsTab },
+  // Phase 4 Stage 8L — SMTP relay (SUPER_ADMIN only; server enforces).
+  { key: 'smtp',        label: 'SMTP',        icon: <SmtpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminSmtpTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
