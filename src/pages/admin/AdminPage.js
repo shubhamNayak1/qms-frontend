@@ -19,6 +19,8 @@ import {
   Archive as RetentionIcon,
   PrivacyTip as DsarIcon,
   Fingerprint as AlcoaIcon,
+  Lock as SecurityIcon,
+  Groups as GroupsIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -71,6 +73,10 @@ const AdminDelegationsTab     = lazy(() => import('./AdminDelegationsTab'));
 const AdminRetentionTab       = lazy(() => import('./AdminRetentionTab'));
 const AdminDsarTab            = lazy(() => import('./AdminDsarTab'));
 const AdminAlcoaTab           = lazy(() => import('./AdminAlcoaTab'));
+// Phase 4 Stage 8J — Security-settings (CAPTCHA threshold + lockout + password expiry)
+// and User-Groups (CFT) admin surfaces.
+const AdminSecuritySettingsTab = lazy(() => import('./AdminSecuritySettingsTab'));
+const AdminUserGroupsTab       = lazy(() => import('./AdminUserGroupsTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -100,6 +106,10 @@ const TABS = [
   { key: 'retention',   label: 'Retention',   icon: <RetentionIcon fontSize="small" />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'],           Component: AdminRetentionTab },
   { key: 'dsar',        label: 'DSAR',        icon: <DsarIcon fontSize="small" />,      perms: ['DSAR_MANAGE','DPO'],                                         Component: AdminDsarTab },
   { key: 'alcoa',       label: 'ALCOA+',      icon: <AlcoaIcon fontSize="small" />,     perms: ['ALCOA_VIEW','ALCOA_MANAGE','ROLE_MANAGE'],                   Component: AdminAlcoaTab },
+  // Phase 4 Stage 8J — admin-tunable security thresholds (CAPTCHA, lockout, password expiry).
+  { key: 'security',    label: 'Security',    icon: <SecurityIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminSecuritySettingsTab },
+  // Phase 4 Stage 8I — Cross-Functional Teams / user groups.
+  { key: 'groups',      label: 'User groups', icon: <GroupsIcon fontSize="small" />,    perms: ['USER_MANAGE','ROLE_MANAGE'],                                 Component: AdminUserGroupsTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
