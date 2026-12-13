@@ -16,6 +16,8 @@ import { useAuth } from '../store/AuthContext';
 import { ROUTES } from '../utils/constants';
 import ProfileDrawer from '../components/ProfileDrawer';
 import NotificationPanel from '../components/NotificationPanel';
+// Phase 4 Stage 8N — proactive "action required" toast + modal.
+import ActionAssignedAlerter from '../components/ActionAssignedAlerter';
 import { getNotificationCountApi } from '../api/notificationApi';
 
 const POLL_INTERVAL = 600_000; // 10 minutes
@@ -163,6 +165,9 @@ const Header = ({ onMobileMenuToggle }) => {
 
       {/* Notification panel */}
       <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
+
+      {/* Phase 4 Stage 8N — proactive alerter for newly assigned actions. */}
+      <ActionAssignedAlerter />
     </>
   );
 };
