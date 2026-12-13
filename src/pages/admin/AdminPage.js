@@ -14,6 +14,7 @@ import {
   Info as VersionIcon,
   Dashboard as DashboardIcon,
   SwapHoriz as TransferIcon,
+  Gavel as AccessReviewIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -58,6 +59,8 @@ const AdminVersionTab    = lazy(() => import('./AdminVersionTab'));
 const AdminDashboardTab  = lazy(() => import('./AdminDashboardTab'));
 // Phase 4 Stage 7L — Transfer-Records wizard (consumes Stage 7J per-record lines).
 const AdminTransferRecordsTab = lazy(() => import('./AdminTransferRecordsTab'));
+// Phase 4 Stage 7M — Access Review page.
+const AdminAccessReviewTab    = lazy(() => import('./AdminAccessReviewTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -74,6 +77,9 @@ const TABS = [
   // Visible to any admin with USER_MANAGE so QA managers can review history
   // via the recent-transfers panel without executing.
   { key: 'transfer',   label: 'Transfer records', icon: <TransferIcon fontSize="small" />, perms: ['USER_MANAGE','ROLE_MANAGE'],                         Component: AdminTransferRecordsTab },
+  // Phase 4 Stage 7M — any authenticated user needs "My queue" visibility;
+  // cycles tab inside the page gates create/open/close with its own role checks server-side.
+  { key: 'access-review', label: 'Access review', icon: <AccessReviewIcon fontSize="small" />, perms: ['USER_MANAGE','ROLE_MANAGE','PERM_MANAGE','PERM_VIEW'], Component: AdminAccessReviewTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
