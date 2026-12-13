@@ -13,7 +13,7 @@ import {
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { useAuth } from '../../store/AuthContext';
-import { getQmsDashboardApi } from '../../api/qmsApi';
+import { getQmsDashboardApi, getEffectivenessStatsApi } from '../../api/qmsApi';
 import { getUsersApi } from '../../api/userApi';
 import { getDocumentStatsApi } from '../../api/dmsApi';
 import { getLmsComplianceDashboardApi } from '../../api/lmsApi';
@@ -27,6 +27,7 @@ const DashboardPage = () => {
   const { user, canAccessModule } = useAuth();
   const [greeting, setGreeting] = useState('');
   const [qms, setQms] = useState(null);
+  const [ecStats, setEcStats] = useState(null);
   const [users, setUsers] = useState(null);
   const [dms, setDms] = useState(null);
   const [lms, setLms] = useState(null);
@@ -54,10 +55,12 @@ const DashboardPage = () => {
       hasLMS    ? safe(getLmsComplianceDashboardApi) : Promise.resolve(null),
       hasReport ? safe(getReportsDashboardApi)       : Promise.resolve(null),
       hasAudit  ? safe(getAuditStatsApi)             : Promise.resolve(null),
+      hasQMS    ? safe(getEffectivenessStatsApi)     : Promise.resolve(null),
     ];
-    Promise.all(calls).then(([q, u, d, l, r, a]) => {
+    Promise.all(calls).then(([q, u, d, l, r, a, ec]) => {
       setQms(q);    setUsers(u);  setDms(d);
       setLms(l);    setReports(r); setAuditStats(a);
+      setEcStats(ec);
       setLoading(false);
     });
   }, [hasQMS, hasUsers, hasDMS, hasLMS, hasReport, hasAudit]);
@@ -70,6 +73,16 @@ const DashboardPage = () => {
     hasQMS    && { title: 'Open Records',        value: String(qms?.totalOpenRecords ?? '—'),        subtitle: 'All QMS modules',     icon: <QmsIcon />,     color: '#E53935', trend: 0 },
     hasQMS    && { title: 'Open CAPAs',          value: String(qms?.capaOpen ?? '—'),                subtitle: 'Corrective actions',  icon: <AssignIcon />,  color: '#F57C00', trend: 0 },
     hasQMS    && { title: 'Open Incidents',      value: String(qms?.incidentOpen ?? '—'),            subtitle: 'Reported incidents',  icon: <WarningIcon />, color: '#6A1B9A', trend: 0 },
+    hasQMS    && (ecStats?.overdue > 0 || ecStats?.dueIn30d > 0) && {
+      title: 'EC Due (30d)',
+      value: String(ecStats?.dueIn30d ?? 0),
+      subtitle: ecStats?.overdue > 0
+        ? `${ecStats.overdue} overdue · effectiveness cycles`
+        : 'Effectiveness cycles',
+      icon: <CheckIcon />,
+      color: ecStats?.overdue > 0 ? '#C62828' : '#00897B',
+      trend: 0,
+    },
     hasDMS    && { title: 'Documents',           value: String(dms?.totalCount ?? dms?.total ?? '—'), subtitle: 'Managed docs',  icon: <DmsIcon />,     color: '#00897B', trend: 0 },
     hasDMS    && { title: 'Pending Review',      value: String(dms?.underReviewCount ?? '—'), subtitle: 'Awaiting approval', icon: <FolderIcon />, color: '#0277BD', trend: 0 },
     hasLMS    && { title: 'Active Programs',     value: String(lms?.activePrograms ?? '—'),          subtitle: 'Training programs',   icon: <LmsIcon />,     color: '#7B1FA2', trend: 0 },
@@ -85,6 +98,8 @@ const DashboardPage = () => {
     hasQMS    && (qms?.capaOpen ?? 0)            > 0 && { label: 'Open CAPAs',           value: qms.capaOpen,                       color: 'warning' },
     hasQMS    && (qms?.incidentOpen ?? 0)        > 0 && { label: 'Open Incidents',       value: qms.incidentOpen,                   color: 'error'   },
     hasQMS    && (qms?.changeControlPendingApproval ?? 0) > 0 && { label: 'Pending Change Controls', value: qms.changeControlPendingApproval, color: 'info' },
+    hasQMS    && (ecStats?.overdue ?? 0) > 0 && { label: 'EC Cycles Overdue',    value: ecStats.overdue,                    color: 'error'   },
+    hasQMS    && (ecStats?.dueIn7d ?? 0)  > 0 && { label: 'EC Cycles Due 7d',     value: ecStats.dueIn7d,                    color: 'warning' },
     hasQMS    && (qms?.complaintReportableToAuthority ?? 0) > 0 && { label: 'Reportable Complaints', value: qms.complaintReportableToAuthority, color: 'error' },
     hasDMS    && (dms?.pendingReview ?? 0)       > 0 && { label: 'Docs Pending Review', value: dms.pendingReview,                  color: 'warning' },
     hasLMS    && (lms?.overdueCount ?? 0)        > 0 && { label: 'Overdue Training',    value: lms.overdueCount,                   color: 'error'   },

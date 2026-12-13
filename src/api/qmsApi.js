@@ -269,3 +269,7 @@ export const transitionChangeControlApi = (id, data) =>
 // ── QMS Dashboard ─────────────────────────────────────────────────────────
 export const getQmsDashboardApi = () =>
   apiClient.get('/api/v1/qms/dashboard');
+
+// Dashboard tile: EC assessment-cycle counts { overdue, dueIn7d, dueIn30d }
+export const getEffectivenessStatsApi = () =>
+  apiClient.get('/api/v1/qms/capa/effectiveness/stats');
