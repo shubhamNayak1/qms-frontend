@@ -4,6 +4,8 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar, { DRAWER_WIDTH } from './Sidebar';
 import Header from './Header';
 import GlobalSearchPalette from '../components/GlobalSearchPalette';
+import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useAuth } from '../store/AuthContext';
 import { ROUTES } from '../utils/constants';
 import useIdleTimeout from '../hooks/useIdleTimeout';
@@ -17,6 +19,7 @@ const MainLayout = () => {
   const countdownRef                    = useRef(null);
   const { logout }                      = useAuth();
   const navigate                        = useNavigate();
+  const { helpOpen, setHelpOpen }       = useKeyboardShortcuts();
 
   const doLogout = useCallback(() => {
     clearInterval(countdownRef.current);
@@ -84,6 +87,9 @@ const MainLayout = () => {
 
       {/* Block #28 — global search palette, Cmd/Ctrl-K */}
       <GlobalSearchPalette />
+
+      {/* Block #29 — keyboard shortcuts help overlay (toggled with ?) */}
+      <KeyboardShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Idle warning dialog */}
       <Dialog open={warnOpen} maxWidth="xs" fullWidth disableEscapeKeyDown>
