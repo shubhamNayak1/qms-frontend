@@ -27,6 +27,8 @@ const AuditPage = lazy(() => import('../pages/audit/AuditPage'));
 const NotificationPreferencesPage = lazy(() => import('../pages/settings/NotificationPreferencesPage'));
 // Phase 4 Stage 10D — user-facing report subscriptions.
 const ReportSubscriptionsPage     = lazy(() => import('../pages/settings/ReportSubscriptionsPage'));
+// Phase 4 Stage 11 — custom report builder.
+const CustomReportsPage           = lazy(() => import('../pages/reports/CustomReportsPage'));
 
 const AppRoutes = () => (
   <Suspense fallback={<Loader />}>
@@ -71,6 +73,7 @@ const AppRoutes = () => (
         <Route path={`${ROUTES.QMS}/*`} element={<ModuleRoute moduleKey="QMS"><QmsPage /></ModuleRoute>} />
         <Route path={ROUTES.DMS}    element={<ModuleRoute moduleKey="DMS">   <DmsPage />     </ModuleRoute>} />
         <Route path={`${ROUTES.LMS}/*`} element={<ModuleRoute moduleKey="LMS"><LmsPage /></ModuleRoute>} />
+        <Route path={ROUTES.REPORTS_CUSTOM} element={<ModuleRoute moduleKey="REPORT"><CustomReportsPage /></ModuleRoute>} />
         <Route path={ROUTES.REPORTS} element={<ModuleRoute moduleKey="REPORT"><ReportsPage /> </ModuleRoute>} />
         <Route path={ROUTES.AUDIT}  element={<ModuleRoute moduleKey="AUDIT"> <AuditPage />   </ModuleRoute>} />
         {/* Phase 4 Stage 8K — per-user notification preferences. */}

@@ -18,6 +18,7 @@ import {
   // record PDF forms.
   PictureAsPdf   as PictureAsPdfIcon,
 } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
 import PageHeader  from '../../components/PageHeader';
 import DataTable   from '../../components/DataTable';
 import { ROUTES }  from '../../utils/constants';
@@ -282,6 +283,7 @@ const PerRecordReports = ({ onError, onDownloaded }) => {
 
 // ── Main Page ──────────────────────────────────────────────────────────────
 const ReportsPage = () => {
+  const navigate = useNavigate();
   // ── State ──────────────────────────────────────────────────────────────
   const [rows,          setRows]          = useState([]);
   const [loading,       setLoading]       = useState(false);
@@ -590,13 +592,22 @@ const ReportsPage = () => {
           { label: 'Reports' },
         ]}
         action={
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setWizardOpen(true)}
-          >
-            New Report
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button
+              variant="outlined"
+              startIcon={<AddIcon />}
+              onClick={() => navigate(ROUTES.REPORTS_CUSTOM)}
+            >
+              Custom report builder
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => setWizardOpen(true)}
+            >
+              New Report
+            </Button>
+          </Box>
         }
       />
 
