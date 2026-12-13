@@ -25,6 +25,7 @@ import {
   AccountTree as WorkflowIcon,
   HelpOutline as HelpIcon,
   PictureAsPdf as PdfIcon,
+  SettingsEthernet as ErpIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -89,6 +90,8 @@ const AdminWorkflowTab         = lazy(() => import('./AdminWorkflowTab'));
 const AdminFieldHelpTab        = lazy(() => import('./AdminFieldHelpTab'));
 // Phase 4 Stage 9G — PDF template editor.
 const AdminPdfTemplateTab      = lazy(() => import('./AdminPdfTemplateTab'));
+// Phase 4 Stage 9H — ERP connectors.
+const AdminErpTab              = lazy(() => import('./AdminErpTab'));
 
 // Each tab's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
@@ -130,6 +133,8 @@ const TABS = [
   { key: 'field-help',  label: 'Field help',  icon: <HelpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminFieldHelpTab },
   // Phase 4 Stage 9G — PDF template editor (QA_MANAGER or above; server enforces).
   { key: 'pdf-templates', label: 'PDF templates', icon: <PdfIcon fontSize="small" />,   perms: ['ROLE_MANAGE'],                                              Component: AdminPdfTemplateTab },
+  // Phase 4 Stage 9H — ERP connectors (SUPER_ADMIN only; server enforces).
+  { key: 'erp',           label: 'ERP',           icon: <ErpIcon fontSize="small" />,    perms: ['ROLE_MANAGE'],                                              Component: AdminErpTab },
   // No perms needed — build / version info is safe to show to any
   // user that can reach the Admin page; downstream guards still hide
   // the tab for users without an admin role.
