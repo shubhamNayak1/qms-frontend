@@ -9,6 +9,7 @@ import {
 import {
   updateCapaApi, approveCapaApi, rejectCapaApi,
   closeCapaApi, transitionCapaApi, submitCapaApi,
+  getRootCauseCategoriesApi,
 } from '../../api/qmsApi';
 import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import { useAuth } from '../../store/AuthContext';
@@ -73,7 +74,7 @@ const STAGE_DESCRIPTORS = {
     actor: 'HOD of originating dept',
     helper:
       'Capture the initial Remedial Action and Preventive Action with attachments. The CAPA is then sent to QA for evaluation.',
-    fields: ['correctiveAction', 'preventiveAction', 'rootCause'],
+    fields: ['correctiveAction', 'preventiveAction', 'rootCause', 'rootCauseCategoryCodes'],
     primary: 'approve',
     primaryLabel: 'Review & forward to QA Evaluation',
   },
@@ -142,7 +143,7 @@ const STAGE_DESCRIPTORS = {
     actor: 'QA Reviewer',
     helper:
       'Review the dept HOD\'s verification narrative + attachment. Accept to forward to Head QA closure, or reject to send back for re-verification.',
-    fields: ['verificationReviewComment'],
+    fields: ['verificationReviewComment', 'qrmRequired', 'qrmReference', 'qrmOutcome'],
     primary: 'approve',
     primaryLabel: 'Approve & forward to Closure',
     secondary: { kind: 'transition', target: 'PENDING_VERIFICATION', label: 'Send back for re-verification' },
@@ -151,9 +152,36 @@ const STAGE_DESCRIPTORS = {
 
 const FREQ_OPTS = ['MONTHLY', 'QUARTERLY', 'SEMI_ANNUAL', 'ANNUAL'];
 
+// Stage 15A (Batch-6) — module-scoped cache so the 32-row catalogue is
+// fetched once per session rather than per-render. The hook below
+// subscribes any mounted FieldEditor to the cache.
+let _rccCache = null;
+let _rccPromise = null;
+const useRootCauseCategories = () => {
+  const [cats, setCats] = useState(_rccCache || []);
+  useEffect(() => {
+    if (_rccCache) return;
+    if (!_rccPromise) {
+      _rccPromise = getRootCauseCategoriesApi()
+        .then((r) => { _rccCache = r.data?.data || []; return _rccCache; })
+        .catch(() => { _rccCache = []; return _rccCache; });
+    }
+    _rccPromise.then((list) => setCats(list));
+  }, []);
+  return cats;
+};
+
+// Pretty family labels for the grouped multi-select header.
+const FAMILY_LABEL = {
+  MAN: 'Man', MACHINE: 'Machine', MATERIAL: 'Material',
+  METHOD: 'Method', MEASUREMENT: 'Measurement', ENVIRONMENT: 'Environment',
+};
+
 const FieldEditor = ({ name, form, setForm }) => {
   const set = (val) => setForm((p) => ({ ...p, [name]: val }));
   const v = form[name] ?? '';
+  // Hooks must run unconditionally — the cache makes the no-op case free.
+  const cats = useRootCauseCategories();
 
   switch (name) {
     case 'rootCause':
@@ -162,6 +190,43 @@ const FieldEditor = ({ name, form, setForm }) => {
           <RichTextField label="Root Cause Analysis" value={v} onChange={set} placeholder="Why this happened — root cause analysis." />
         </Grid>
       );
+    case 'rootCauseCategoryCodes': {
+      // Form carries CSV; convert to/from array for the select component.
+      const picked = (v || '').split(',').map((s) => s.trim()).filter(Boolean);
+      // Group by family for the rendered option list.
+      const grouped = cats.reduce((acc, c) => {
+        (acc[c.family] = acc[c.family] || []).push(c);
+        return acc;
+      }, {});
+      return (
+        <Grid item xs={12}>
+          <TextField
+            select SelectProps={{ multiple: true, value: picked }}
+            fullWidth size="small"
+            label="Root-cause categories (pick one or more)"
+            value={picked}
+            onChange={(e) => {
+              const next = Array.isArray(e.target.value) ? e.target.value : [];
+              set(next.join(','));
+            }}
+            helperText={cats.length === 0
+              ? 'Loading catalogue…'
+              : 'Multi-select from 32 canonical 6M categories. The first picked code mirrors into the legacy single-code field for BI reports.'}
+          >
+            {Object.keys(grouped).map((family) => [
+              <MenuItem key={`h-${family}`} disabled sx={{ opacity: 0.7, fontWeight: 700 }}>
+                {FAMILY_LABEL[family] || family}
+              </MenuItem>,
+              ...grouped[family].map((c) => (
+                <MenuItem key={c.code} value={c.code} sx={{ pl: 3 }}>
+                  {c.label}
+                </MenuItem>
+              )),
+            ])}
+          </TextField>
+        </Grid>
+      );
+    }
     case 'correctiveAction':
       return (
         <Grid item xs={12}>
@@ -232,6 +297,34 @@ const FieldEditor = ({ name, form, setForm }) => {
           <RichTextField label="QA Review of Verification" required
                          value={v} onChange={set}
                          placeholder="Was the verification adequate? Any gaps to address before closure?" />
+        </Grid>
+      );
+    // Stage 15A (Batch-8) — QRM linkage at Verification Review.
+    case 'qrmRequired':
+      return (
+        <Grid item xs={6}>
+          <FormControlLabel
+            control={<Switch checked={!!form[name]} onChange={(e) => set(e.target.checked)} />}
+            label="QRM Required"
+          />
+        </Grid>
+      );
+    case 'qrmReference':
+      return (
+        <Grid item xs={6}>
+          <TextField fullWidth size="small" label="QRM Reference"
+                     value={v} onChange={(e) => set(e.target.value)}
+                     placeholder="QRM-2026-042"
+                     helperText="Free-text reference into the QRM register." />
+        </Grid>
+      );
+    case 'qrmOutcome':
+      return (
+        <Grid item xs={12}>
+          <TextField fullWidth multiline minRows={2} size="small"
+                     label="QRM Outcome (optional)"
+                     value={v} onChange={(e) => set(e.target.value)}
+                     helperText="Short note on the QRM's conclusion — stays under the record for audit." />
         </Grid>
       );
     default:
@@ -625,7 +718,13 @@ const CapaStagePanel = ({ record, onUpdated }) => {
                 options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
               { key: 'capaType',    label: 'CAPA Type',   type: 'select',   xs: 6,
                 options: ['Corrective','Preventive','Both'] },
-              { key: 'source',      label: 'Source',      type: 'text',     xs: 12 },
+              /* P1 · Batch-4 — CAPA Source is a canonical TRackQS picklist.
+                  The first three (System / Equipment / Other) are the Baseras
+                  additions; the rest are the historical seed list kept so
+                  existing records keep rendering their source. */
+              { key: 'source',      label: 'Source',      type: 'select',   xs: 12,
+                options: ['System', 'Equipment', 'Other',
+                          'Audit', 'Complaint', 'Deviation', 'Inspection', 'Internal'] },
               { key: 'description', label: 'Description', type: 'textarea', xs: 12 },
             ]}
           />

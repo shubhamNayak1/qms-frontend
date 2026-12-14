@@ -41,6 +41,7 @@ const ESignDialog = ({
   const { user } = useAuth();
   const dlg = useResponsiveDialog();
   const [password, setPassword] = useState('');
+  const [comment, setComment]   = useState('');
   const [busy, setBusy]         = useState(false);
   const [error, setError]       = useState(null);
 
@@ -48,6 +49,7 @@ const ESignDialog = ({
   useEffect(() => {
     if (open) {
       setPassword('');
+      setComment('');
       setError(null);
       setBusy(false);
     }
@@ -64,12 +66,14 @@ const ESignDialog = ({
         username,
         password,
         meaning: meaning || 'Workflow transition',
+        // P1 · Batch-1 — optional signer comment goes to the audit entry.
+        comment: comment.trim() || undefined,
       });
-      // success — hand the password up to the caller (Block #11).
+      // success — hand the password + comment up to the caller.
       // Callers that pipe the signed workflow call into a single server-side
       // transition (which re-checks the password and writes the dedicated
-      // qms_esignatures row) need it; the ones that don't just ignore it.
-      await onSigned?.(password);
+      // qms_esignatures row) need both; the ones that don't just ignore it.
+      await onSigned?.(password, comment.trim() || null);
     } catch (err) {
       const msg = err?.response?.data?.message
                  || err?.response?.data?.error
@@ -120,6 +124,18 @@ const ESignDialog = ({
           label="User ID" fullWidth value={username} disabled
           sx={{ mb: 2 }}
           helperText="Locked to the logged-in user"
+        />
+        {/* P1 · Batch-1 — optional free-text comment. Appended to the
+            audit entry alongside the automated "meaning" so inspectors
+            see the signer's own words, not just the system's label. */}
+        <TextField
+          label="Comment (optional)"
+          fullWidth multiline rows={2}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="Anything you want on the audit trail alongside this signature…"
+          inputProps={{ maxLength: 500, autoComplete: 'off' }}
+          sx={{ mb: 2 }}
         />
         <TextField
           label="Password" type="password" required fullWidth autoFocus

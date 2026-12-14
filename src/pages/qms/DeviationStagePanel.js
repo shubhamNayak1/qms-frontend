@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Typography, Grid, TextField, Stack, Button,
+  Typography, Grid, TextField, MenuItem, Stack, Button,
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
 } from '@mui/material';
 import {
@@ -9,6 +9,7 @@ import {
 import {
   updateDeviationApi, approveDeviationApi, rejectDeviationApi, submitDeviationApi,
   closeDeviationApi, transitionDeviationApi,
+  getInvestigationTechniquesApi,
 } from '../../api/qmsApi';
 import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
@@ -43,7 +44,11 @@ const STAGE_DESCRIPTORS = {
     title: 'Initiation',
     actor: 'Initiator',
     helper: 'Review what you captured below. When ready, click Submit for Review to forward the record to a peer reviewer.',
-    fields: ['title','priority','deviationType','productBatch','processArea','description'],
+    /* P1 · Batch-7 — explicit reference fields alongside the existing
+        productBatch. Lets the Initiator cite batch / AR / equipment / doc
+        in dedicated slots (TRackQS convention) instead of lumping them
+        into the Description. */
+    fields: ['title','priority','deviationType','productBatch','batchNumber','arNumber','equipmentNo','documentNo','processArea','description'],
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -64,7 +69,10 @@ const STAGE_DESCRIPTORS = {
     actor: 'HOD of originating dept',
     helper:
       'Carry out the initial + detailed investigation with root cause and attachments. Decide whether a CAPA is required and link the CAPA #.',
-    fields: ['riskAssessment', 'impactAssessment', 'capaRequired', 'linkedCapaNumber'],
+    /* P1 · Batch-7 — investigation-required flag at Area Incharge / HOD
+        (previously only at QA). Lets HOD trigger the investigation track
+        up-front instead of QA having to loop it back. */
+    fields: ['riskAssessment', 'impactAssessment', 'investigationRequired', 'capaRequired', 'linkedCapaNumber'],
     primary: 'approve',
     primaryLabel: 'Review & forward to QA Evaluation',
   },
@@ -140,19 +148,106 @@ const STAGE_DESCRIPTORS = {
     actor: 'Originating dept HOD',
     helper:
       'Compile the closure cover-sheet narrative — the final Investigation Summary printed alongside this Deviation.',
-    fields: ['investigationSummary'],
+    /* P1 · Batch-11 — investigation phase marker (I/II/III) at the
+        Investigation Summary stage so the investigator declares which
+        phase the narrative is at. */
+    fields: ['investigationPhase', 'investigationTechniqueCode', 'impactedBatches', 'investigationSummary'],
     primary: 'close',
     primaryLabel: 'Close Deviation',
     secondary: { kind: 'transition', target: 'PENDING_ATTACHMENTS', label: 'Send back to Attachments' },
   },
 };
 
+// Stage 15A (Batch-7) — module-scoped cache for the 10-row technique
+// catalogue so the Investigation stage doesn't re-fetch on every render.
+let _invTechCache = null;
+let _invTechPromise = null;
+const useInvestigationTechniques = () => {
+  const [list, setList] = useState(_invTechCache || []);
+  useEffect(() => {
+    if (_invTechCache) return;
+    if (!_invTechPromise) {
+      _invTechPromise = getInvestigationTechniquesApi()
+        .then((r) => { _invTechCache = r.data?.data || []; return _invTechCache; })
+        .catch(() => { _invTechCache = []; return _invTechCache; });
+    }
+    _invTechPromise.then((arr) => setList(arr));
+  }, []);
+  return list;
+};
+
 // ── Field renderer ─────────────────────────────────────────────────
 const FieldEditor = ({ name, form, setForm }) => {
   const set = (val) => setForm((p) => ({ ...p, [name]: val }));
   const v = form[name] ?? '';
+  const techniques = useInvestigationTechniques();
 
   switch (name) {
+    case 'investigationPhase':
+      return (
+        <Grid item xs={12} md={6}>
+          <TextField
+            select fullWidth size="small"
+            label="Investigation phase"
+            value={v || ''}
+            onChange={(e) => set(e.target.value || null)}
+            helperText="TRackQS three-phase investigation: I preliminary, II root-cause, III impact + CAPA."
+          >
+            <MenuItem value=""><em>— Not yet marked —</em></MenuItem>
+            <MenuItem value="PHASE_I">Phase I — Preliminary / fact-finding</MenuItem>
+            <MenuItem value="PHASE_II">Phase II — Root-cause analysis</MenuItem>
+            <MenuItem value="PHASE_III">Phase III — Impact + CAPA scope</MenuItem>
+          </TextField>
+        </Grid>
+      );
+    case 'investigationRequired':
+      return (
+        <Grid item xs={12} md={6}>
+          <TextField
+            select fullWidth size="small"
+            label="Investigation required"
+            value={v === true ? 'YES' : v === false ? 'NO' : ''}
+            onChange={(e) => set(e.target.value === 'YES' ? true : e.target.value === 'NO' ? false : null)}
+            helperText="Area Incharge / HOD call — ticks on to trigger the full investigation track."
+          >
+            <MenuItem value=""><em>— Not yet decided —</em></MenuItem>
+            <MenuItem value="YES">Yes — full investigation</MenuItem>
+            <MenuItem value="NO">No — summary close-out only</MenuItem>
+          </TextField>
+        </Grid>
+      );
+    case 'impactedBatches':
+      return (
+        <Grid item xs={12}>
+          <TextField
+            fullWidth multiline minRows={2}
+            label="Impacted batches (optional)"
+            value={v || ''}
+            onChange={(e) => set(e.target.value)}
+            placeholder="One batch per line, or comma-separated."
+            helperText="List every batch screened for the same excursion. The primary batch above stays authoritative for grids."
+          />
+        </Grid>
+      );
+    case 'investigationTechniqueCode':
+      return (
+        <Grid item xs={12} md={6}>
+          <TextField
+            select fullWidth size="small"
+            label="Investigation technique"
+            value={v || ''}
+            onChange={(e) => set(e.target.value)}
+            helperText={techniques.length === 0
+              ? 'Loading catalogue…'
+              : 'Pick the technique used to arrive at the root cause.'}
+          >
+            <MenuItem value=""><em>— Not set —</em></MenuItem>
+            {techniques.map((t) => (
+              <MenuItem key={t.code} value={t.code}>{t.label}</MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+      );
     case 'riskAssessment':
       return (
         <Grid item xs={12}>
@@ -574,6 +669,11 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
                 options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
               { key: 'deviationType', label: 'Deviation Type',  type: 'text',     xs: 6 },
               { key: 'productBatch',  label: 'Product / Batch', type: 'text',     xs: 6 },
+              /* P1 · Batch-7 — explicit refs. */
+              { key: 'batchNumber',   label: 'Batch No.',       type: 'text',     xs: 6 },
+              { key: 'arNumber',      label: 'AR No.',          type: 'text',     xs: 6 },
+              { key: 'equipmentNo',   label: 'Equipment No.',   type: 'text',     xs: 6 },
+              { key: 'documentNo',    label: 'Document / SOP No.', type: 'text',  xs: 6 },
               { key: 'processArea',   label: 'Process Area',    type: 'text',     xs: 6 },
               { key: 'description',   label: 'Description',     type: 'textarea', xs: 12 },
             ]}

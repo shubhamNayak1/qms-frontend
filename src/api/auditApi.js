@@ -51,3 +51,11 @@ export const exportAuditCsvApi = (params) =>
 //   oldValue, newValue, outcome, correlationId }
 export const submitManualAuditApi = (data) =>
   apiClient.post('/api/v1/audit/logs/manual', data);
+
+// ── Per-record change log (Stage 15A Batch-9) ────────────────────────────
+// Field-level diff feed for one record. Backend returns RecordChangeLog[]
+// with fieldKey / fieldLabel / oldValue / newValue / changedByName /
+// changedAt / reason, newest first. recordType is uppercase (CAPA /
+// DEVIATION / CHANGE_CONTROL / INCIDENT / MARKET_COMPLAINT).
+export const getRecordChangeLogApi = (recordType, recordId) =>
+  apiClient.get(`/api/v1/audit/record/${recordType}/${recordId}`);

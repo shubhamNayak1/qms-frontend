@@ -10,9 +10,11 @@ import {
   Warning as WarningIcon, CheckCircle as CheckIcon,
   Assignment as AssignIcon, Folder as FolderIcon,
 } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { useAuth } from '../../store/AuthContext';
+import { ROUTES } from '../../utils/constants';
 import { getQmsDashboardApi, getEffectivenessStatsApi } from '../../api/qmsApi';
 import { getMyHiddenTilesApi } from '../../api/dashboardTileApi';
 import { getUsersApi } from '../../api/userApi';
@@ -26,6 +28,7 @@ const safe = (fn) => fn().then((r) => r.data?.data || null).catch(() => null);
 
 const DashboardPage = () => {
   const { user, canAccessModule } = useAuth();
+  const navigate = useNavigate();
   const [greeting, setGreeting] = useState('');
   const [qms, setQms] = useState(null);
   const [ecStats, setEcStats] = useState(null);
@@ -72,13 +75,18 @@ const DashboardPage = () => {
   const roleName = (Array.isArray(user?.roles) ? user.roles[0] : user?.role) || '';
 
   // ── Stat cards per module ──────────────────────────────────────────────────
+  // 2026-12-14 (Stage 15A, Batch-1 #3/#5): tiles now carry a `group` so they
+  // render under QMS / DMS / LMS / System headings instead of one wall of
+  // zeros, and each tile has an `onClick` to open the filtered view.
+  const goQms = (tab, extra = '') => () => navigate(`${ROUTES.QMS}/${tab}${extra}`);
   const statCards = [
-    hasUsers  && { key: 'totalUsers',        title: 'Total Users',        value: String(users?.totalElements ?? users?.totalUsers ?? '—'), subtitle: 'Active accounts',    icon: <PeopleIcon />,  color: '#1565C0', trend: 0 },
-    hasQMS    && { key: 'openRecords',       title: 'Open Records',        value: String(qms?.totalOpenRecords ?? '—'),        subtitle: 'All QMS modules',     icon: <QmsIcon />,     color: '#E53935', trend: 0 },
-    hasQMS    && { key: 'openCapas',         title: 'Open CAPAs',          value: String(qms?.capaOpen ?? '—'),                subtitle: 'Corrective actions',  icon: <AssignIcon />,  color: '#F57C00', trend: 0 },
-    hasQMS    && { key: 'openIncidents',     title: 'Open Incidents',      value: String(qms?.incidentOpen ?? '—'),            subtitle: 'Reported incidents',  icon: <WarningIcon />, color: '#6A1B9A', trend: 0 },
+    hasUsers  && { key: 'totalUsers',        group: 'System', title: 'Total Users',        value: String(users?.totalElements ?? users?.totalUsers ?? '—'), subtitle: 'Active accounts',    icon: <PeopleIcon />,  color: '#1565C0', trend: 0, onClick: () => navigate(`${ROUTES.ADMIN}?tab=user`) },
+    hasQMS    && { key: 'openRecords',       group: 'QMS',    title: 'Open Records',        value: String(qms?.totalOpenRecords ?? '—'),        subtitle: 'All QMS modules',     icon: <QmsIcon />,     color: '#E53935', trend: 0, onClick: goQms('capa') },
+    hasQMS    && { key: 'openCapas',         group: 'QMS',    title: 'Open CAPAs',          value: String(qms?.capaOpen ?? '—'),                subtitle: 'Corrective actions',  icon: <AssignIcon />,  color: '#F57C00', trend: 0, onClick: goQms('capa') },
+    hasQMS    && { key: 'openIncidents',     group: 'QMS',    title: 'Open Incidents',      value: String(qms?.incidentOpen ?? '—'),            subtitle: 'Reported incidents',  icon: <WarningIcon />, color: '#6A1B9A', trend: 0, onClick: goQms('incident') },
     hasQMS    && (ecStats?.overdue > 0 || ecStats?.dueIn30d > 0) && {
       key: 'ecDue30d',
+      group: 'QMS',
       title: 'EC Due (30d)',
       value: String(ecStats?.dueIn30d ?? 0),
       subtitle: ecStats?.overdue > 0
@@ -87,15 +95,22 @@ const DashboardPage = () => {
       icon: <CheckIcon />,
       color: ecStats?.overdue > 0 ? '#C62828' : '#00897B',
       trend: 0,
+      onClick: goQms('capa'),
     },
-    hasDMS    && { key: 'documents',         title: 'Documents',           value: String(dms?.totalCount ?? dms?.total ?? '—'), subtitle: 'Managed docs',  icon: <DmsIcon />,     color: '#00897B', trend: 0 },
-    hasDMS    && { key: 'pendingReview',     title: 'Pending Review',      value: String(dms?.underReviewCount ?? '—'), subtitle: 'Awaiting approval', icon: <FolderIcon />, color: '#0277BD', trend: 0 },
-    hasLMS    && { key: 'activePrograms',    title: 'Active Programs',     value: String(lms?.activePrograms ?? '—'),          subtitle: 'Training programs',   icon: <LmsIcon />,     color: '#7B1FA2', trend: 0 },
-    hasLMS    && { key: 'complianceRate',    title: 'Compliance Rate',     value: lms?.overallComplianceRate != null ? `${lms.overallComplianceRate.toFixed(1)}%` : '—', subtitle: 'Training compliance', icon: <CheckIcon />, color: '#2E7D32', trend: 0 },
-    hasReport && { key: 'overallCompliance', title: 'Overall Compliance',  value: reports?.overallComplianceRate ? `${reports.overallComplianceRate}%` : '—', subtitle: 'System-wide', icon: <ReportsIcon />, color: '#1565C0', trend: 0 },
-    hasAudit  && { key: 'totalActions',      title: 'Total Actions',       value: String(auditStats?.totalActions ?? '—'),     subtitle: 'Audit trail entries', icon: <AuditIcon />,   color: '#455A64', trend: 0 },
-    hasAudit  && { key: 'failedLogins',      title: 'Failed Logins',       value: String(auditStats?.failedLogins ?? '—'),     subtitle: 'Last 30 days',        icon: <WarningIcon />, color: '#C62828', trend: 0 },
+    hasDMS    && { key: 'documents',         group: 'DMS',    title: 'Documents',           value: String(dms?.totalCount ?? dms?.total ?? '—'), subtitle: 'Managed docs',  icon: <DmsIcon />,     color: '#00897B', trend: 0, onClick: () => navigate(ROUTES.DMS) },
+    hasDMS    && { key: 'pendingReview',     group: 'DMS',    title: 'Pending Review',      value: String(dms?.underReviewCount ?? '—'), subtitle: 'Awaiting approval', icon: <FolderIcon />, color: '#0277BD', trend: 0, onClick: () => navigate(ROUTES.DMS) },
+    hasLMS    && { key: 'activePrograms',    group: 'LMS',    title: 'Active Programs',     value: String(lms?.activePrograms ?? '—'),          subtitle: 'Training programs',   icon: <LmsIcon />,     color: '#7B1FA2', trend: 0, onClick: () => navigate(ROUTES.LMS) },
+    hasLMS    && { key: 'complianceRate',    group: 'LMS',    title: 'Compliance Rate',     value: lms?.overallComplianceRate != null ? `${lms.overallComplianceRate.toFixed(1)}%` : '—', subtitle: 'Training compliance', icon: <CheckIcon />, color: '#2E7D32', trend: 0, onClick: () => navigate(ROUTES.LMS) },
+    hasReport && { key: 'overallCompliance', group: 'System', title: 'Overall Compliance',  value: reports?.overallComplianceRate ? `${reports.overallComplianceRate}%` : '—', subtitle: 'System-wide', icon: <ReportsIcon />, color: '#1565C0', trend: 0, onClick: () => navigate(ROUTES.REPORTS) },
+    hasAudit  && { key: 'totalActions',      group: 'System', title: 'Total Actions',       value: String(auditStats?.totalActions ?? '—'),     subtitle: 'Audit trail entries', icon: <AuditIcon />,   color: '#455A64', trend: 0, onClick: () => navigate(ROUTES.AUDIT) },
+    hasAudit  && { key: 'failedLogins',      group: 'System', title: 'Failed Logins',       value: String(auditStats?.failedLogins ?? '—'),     subtitle: 'Last 30 days',        icon: <WarningIcon />, color: '#C62828', trend: 0, onClick: () => navigate(ROUTES.AUDIT) },
   ].filter(Boolean).filter((c) => !hiddenTiles.includes(c.key));
+
+  // Stable section order for the grouped rows.
+  const GROUP_ORDER = ['QMS', 'DMS', 'LMS', 'System'];
+  const grouped = GROUP_ORDER
+    .map((g) => ({ group: g, cards: statCards.filter((c) => c.group === g) }))
+    .filter((g) => g.cards.length > 0);
 
   // ── Action required panel ──────────────────────────────────────────────────
   const actionItems = [
@@ -129,19 +144,32 @@ const DashboardPage = () => {
         }
       />
 
-      {/* Stat cards */}
-      {statCards.length > 0 && (
-        <Grid container spacing={2.5} sx={{ mb: 3 }}>
-          {statCards.map((stat) => (
-            <Grid item xs={12} sm={6} lg={3} key={stat.title}>
-              <StatCard {...stat} />
-            </Grid>
-          ))}
-        </Grid>
-      )}
+      {/* Stat cards — grouped by module so the dashboard reads as a map
+          of the product (QMS / DMS / LMS / System) rather than one long
+          wall of same-shaped tiles. Each tile is click-through. */}
+      {grouped.map(({ group, cards }) => (
+        <Box key={group} sx={{ mb: 2.5 }}>
+          <Typography
+            variant="overline"
+            sx={{
+              display: 'block', mb: 0.75, letterSpacing: '.08em',
+              color: 'text.secondary', fontWeight: 700,
+            }}
+          >
+            {group}
+          </Typography>
+          <Grid container spacing={2.5}>
+            {cards.map((stat) => (
+              <Grid item xs={12} sm={6} lg={3} key={stat.key}>
+                <StatCard {...stat} />
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+      ))}
 
       {/* No access to anything */}
-      {!loading && statCards.length === 0 && (
+      {!loading && grouped.length === 0 && (
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ textAlign: 'center', py: 6 }}>
             <Typography variant="h6" color="text.secondary">

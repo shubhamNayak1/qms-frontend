@@ -15,6 +15,7 @@ import {
   submitCapaApi, submitDeviationApi, submitIncidentApi,
   submitComplaintApi, submitChangeControlApi,
   getIncidentsApi, getDeviationsApi, getComplaintsApi, getChangeControlsApi,
+  getCcQualitySystemsApi, getCcSubtypesApi,
 } from '../../api/qmsApi';
 import { createLineItemApi, uploadRecordAttachmentApi } from '../../api/qmsCommonApi';
 import { listDepartmentsApi } from '../../api/orgApi';
@@ -448,8 +449,13 @@ const CapaDialogBody = ({ p, form, setForm, isExisting, user }) => {
     <F {...p} label="CAPA Type" name="capaType"
        options={['Corrective', 'Preventive', 'Both']} />
     <F {...p} label="Priority" name="priority" options={PRIORITY_OPTS} />
+    {/* P1 · Batch-4 — TRackQS canonical source list: the first three
+        (System / Equipment / Other) are the pharma-industry additions
+        that cover a CAPA raised for a system / equipment failure with
+        no upstream Deviation; the rest are the historical seed list. */}
     <F {...p} label="Source" name="source"
-       options={['Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
+       options={['System', 'Equipment', 'Other',
+                 'Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
                  'Deviation', 'Change Control', 'Market Complaint']} />
     <F {...p} label="Reference Document No." name="referenceDocumentNo"
        helperText="SOP / protocol / spec this CAPA traces back to." />
@@ -555,7 +561,36 @@ const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
     processArea: '',
     description: '',
     regulatoryReportable: false,
+    // Stage 15A (Batch-3) — Deviation Phase-1 fields. Backend (V86 + V91)
+    // has been carrying these columns since Stage 7B/7D; UI only.
+    qualitySystemCode: '',
+    impactSubtypeCode: '',
+    isRepeat: false,
+    repeatOfDeviationId: null,
+    repeatOfDeviationNumber: '',
+    category: '',  // Critical / Major / Minor — drives mandatory QRM gate at close
   };
+
+  // Stage 15A (Batch-3) — shared Quality System × Subtype taxonomy
+  // (Deviation reuses the Stage 7A CC tables per V86).
+  const [qSystems, setQSystems] = useState([]);
+  const [qSubtypes, setQSubtypes] = useState([]);
+  useEffect(() => {
+    if (!open) return;
+    getCcQualitySystemsApi()
+      .then(({ data }) => setQSystems(data?.data || []))
+      .catch(() => setQSystems([]));
+    getCcSubtypesApi()
+      .then(({ data }) => setQSubtypes(data?.data || []))
+      .catch(() => setQSubtypes([]));
+  }, [open]);
+
+  // Stage 15A (Batch-3) — repeat-of picker: search prior Deviations by
+  // number/title. Reuses the existing list endpoint; we trim to 25 rows
+  // and only run while the Repetitive switch is on.
+  const [devSearch, setDevSearch] = useState('');
+  const [devOptions, setDevOptions] = useState([]);
+  const [devLoading, setDevLoading] = useState(false);
 
   return (
     <BaseDialog
@@ -565,6 +600,16 @@ const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
         if (!form.parentIncidentId) {
           throw new FormValidationError(
               'Parent Incident is required — every Deviation must descend from an Incident.');
+        }
+        // Stage 15A (Batch-3) — when the Initiator flags a Critical
+        // Deviation, require a QRM reference (or acknowledge it is
+        // pending) so closure isn't the first time the gate is noticed.
+        if (form.category === 'Critical') {
+          form.qrmRequired = true;
+        }
+        if (form.isRepeat && !form.repeatOfDeviationId) {
+          throw new FormValidationError(
+              'Repetitive is on — pick the earlier Deviation this one recurs from.');
         }
         // Mirror the backend 24h-past rule so the user gets instant feedback
         // instead of waiting for the server to reject the submit.
@@ -593,54 +638,196 @@ const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
     >
       {({ form, setForm }) => {
         const p = { form, setForm };
-        return (<>
-          {!user?.departmentId && (
-            <Grid item xs={12}>
-              <Alert severity="warning">
-                Your profile has no department assigned. Ask an admin to set
-                your department on the Users page before raising a Deviation.
-              </Alert>
-            </Grid>
-          )}
-
-          <SectionLabel>Origin</SectionLabel>
-          <ParentIncidentPicker form={form} setForm={setForm} />
-
-          <SectionLabel>Basic Info</SectionLabel>
-          <F {...p} label="Title" name="title" required xs={12} />
-          <F {...p} label="Deviation Type" name="deviationType"
-             options={['Planned', 'Unplanned', 'Temporary']} />
-          <F {...p} label="Shift" name="shift"
-             options={['General', 'First', 'Second', 'Night']} />
-          <F {...p} label="Mode of Intimation" name="modeOfIntimation"
-             options={['Verbal', 'Email', 'Telephonic']} />
-          <F {...p} label="Observation Date / Time" name="observationDate" type="datetime-local"
-             helperText="Must be within the last 24 hours." />
-          <DeptField form={form} setForm={setForm} required locked />
-          <F {...p} label="Product / Batch" name="productBatch" />
-          <F {...p} label="Process Area" name="processArea" />
-          <F {...p} label="Due Date" name="dueDate" type="date" />
-          <SW {...p} label="Regulatory Reportable" name="regulatoryReportable" />
-          <Grid item xs={12}>
-            <RichTextField label="Description"
-                           value={form.description || ''}
-                           onChange={(v) => setForm((prev) => ({ ...prev, description: v }))} />
-          </Grid>
-
-          <Grid item xs={12}>
-            <Alert severity="info" sx={{ mt: 1 }}>
-              <strong>Risk / Impact Assessment</strong> and <strong>CAPA Required + #</strong>
-              {' '}are filled by the HOD at <em>HOD Assessment</em>. Priority,
-              Site Head Required and Customer Comment Required are set by
-              the QA Reviewer during the 2nd QA Evaluation.
-              Closure must happen within <strong>30 days</strong> — beyond that, an
-              approved target-date extension is required.
-            </Alert>
-          </Grid>
-        </>);
+        return (<DeviationDialogBody
+          p={p} form={form} setForm={setForm} user={user}
+          qSystems={qSystems} qSubtypes={qSubtypes}
+          devSearch={devSearch} setDevSearch={setDevSearch}
+          devOptions={devOptions} setDevOptions={setDevOptions}
+          devLoading={devLoading} setDevLoading={setDevLoading}
+        />);
       }}
     </BaseDialog>
   );
+};
+
+// Stage 15A (Batch-3) — Deviation Create body. Lifted out of the dialog's
+// render-prop so the taxonomy + repeat-of search can live in hooks without
+// re-firing effects on every keystroke in the parent form.
+const DeviationDialogBody = ({ p, form, setForm, user,
+                               qSystems, qSubtypes,
+                               devSearch, setDevSearch,
+                               devOptions, setDevOptions,
+                               devLoading, setDevLoading }) => {
+
+  // Debounced search for the "repeat-of" picker. Only runs while the
+  // switch is on, so a non-repeat Deviation pays no network cost.
+  useEffect(() => {
+    if (!form.isRepeat) return;
+    setDevLoading(true);
+    const handle = setTimeout(() => {
+      getDeviationsApi({ search: devSearch, size: 25 })
+        .then(({ data }) => {
+          const items = data?.data?.content ?? (Array.isArray(data?.data) ? data.data : []);
+          setDevOptions(items);
+        })
+        .catch(() => setDevOptions([]))
+        .finally(() => setDevLoading(false));
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [devSearch, form.isRepeat, setDevLoading, setDevOptions]);
+
+  return (<>
+    {!user?.departmentId && (
+      <Grid item xs={12}>
+        <Alert severity="warning">
+          Your profile has no department assigned. Ask an admin to set
+          your department on the Users page before raising a Deviation.
+        </Alert>
+      </Grid>
+    )}
+
+    <SectionLabel>Origin</SectionLabel>
+    <ParentIncidentPicker form={form} setForm={setForm} />
+
+    <SectionLabel>Basic Info</SectionLabel>
+    <F {...p} label="Title" name="title" required xs={12} />
+    <F {...p} label="Deviation Type" name="deviationType"
+       options={['Planned', 'Unplanned', 'Temporary']} />
+    <F {...p} label="Shift" name="shift"
+       options={['General', 'First', 'Second', 'Night']} />
+    <F {...p} label="Mode of Intimation" name="modeOfIntimation"
+       options={['Verbal', 'Email', 'Telephonic']} />
+    <F {...p} label="Observation Date / Time" name="observationDate" type="datetime-local"
+       helperText="Must be within the last 24 hours." />
+    <DeptField form={form} setForm={setForm} required locked />
+    <F {...p} label="Product / Batch" name="productBatch" />
+    <F {...p} label="Process Area" name="processArea" />
+    <F {...p} label="Due Date" name="dueDate" type="date" />
+    <SW {...p} label="Regulatory Reportable" name="regulatoryReportable" />
+
+    {/* Stage 15A (Batch-3) — Deviation Phase-1 fields. Impact taxonomy
+        mirrors Change Control (shared V85 tables); Category drives the
+        Critical-QRM gate; Repetitive flag unlocks the earlier-Deviation
+        linker. All three columns already exist on qms_deviation. */}
+    <SectionLabel>Classification (Phase 1)</SectionLabel>
+    <Grid item xs={12} md={6}>
+      <TextField
+        select fullWidth size="small"
+        label="Impact — Quality System"
+        value={form.qualitySystemCode || ''}
+        onChange={(e) => setForm((prev) => ({
+          ...prev,
+          qualitySystemCode: e.target.value,
+          impactSubtypeCode: '',
+        }))}
+        helperText="Same TRackQS taxonomy as Change Control."
+      >
+        <MenuItem value=""><em>— None —</em></MenuItem>
+        {qSystems.map((q) => (
+          <MenuItem key={q.code} value={q.code}>{q.displayName}</MenuItem>
+        ))}
+      </TextField>
+    </Grid>
+    <Grid item xs={12} md={6}>
+      <TextField
+        select fullWidth size="small"
+        label="Impact Subtype"
+        value={form.impactSubtypeCode || ''}
+        disabled={!form.qualitySystemCode}
+        onChange={(e) => setForm((prev) => ({ ...prev, impactSubtypeCode: e.target.value }))}
+        helperText={form.qualitySystemCode
+          ? '17-item list filtered by the selected Quality System.'
+          : 'Pick a Quality System first.'}
+      >
+        <MenuItem value=""><em>— None —</em></MenuItem>
+        {qSubtypes
+          .filter((s) => !form.qualitySystemCode || s.qualitySystemCode === form.qualitySystemCode)
+          .map((s) => (
+            <MenuItem key={s.code} value={s.code}>{s.displayName}</MenuItem>
+          ))}
+      </TextField>
+    </Grid>
+
+    <Grid item xs={12} md={6}>
+      <TextField
+        select fullWidth size="small"
+        label="Category (severity)"
+        value={form.category || ''}
+        onChange={(e) => setForm((prev) => ({
+          ...prev,
+          category: e.target.value,
+          // Critical → auto-tick the QRM-required gate. QA can still
+          // flip it off at Phase-1 if a QRM isn't applicable.
+          qrmRequired: e.target.value === 'Critical' ? true : prev.qrmRequired,
+        }))}
+        helperText="Critical auto-requires a Risk Assessment (QRM) before closure."
+      >
+        <MenuItem value=""><em>— None —</em></MenuItem>
+        <MenuItem value="Minor">Minor</MenuItem>
+        <MenuItem value="Major">Major</MenuItem>
+        <MenuItem value="Critical">Critical</MenuItem>
+      </TextField>
+    </Grid>
+    <Grid item xs={12} md={6}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              checked={!!form.isRepeat}
+              onChange={(e) => setForm((prev) => ({
+                ...prev,
+                isRepeat: e.target.checked,
+                // Clear the link when flipping off; required when on.
+                repeatOfDeviationId: e.target.checked ? prev.repeatOfDeviationId : null,
+                repeatOfDeviationNumber: e.target.checked ? prev.repeatOfDeviationNumber : '',
+              }))}
+            />
+          }
+          label="Repetitive deviation"
+        />
+      </Box>
+      {form.isRepeat && (
+        <Autocomplete
+          size="small" fullWidth sx={{ mt: 1 }}
+          options={devOptions}
+          loading={devLoading}
+          value={devOptions.find((o) => o.id === form.repeatOfDeviationId) || null}
+          getOptionLabel={(o) => o ? `${o.recordNumber || o.deviationNumber} — ${o.title}` : ''}
+          isOptionEqualToValue={(a, b) => a?.id === b?.id}
+          onInputChange={(_, val) => setDevSearch(val)}
+          onChange={(_, val) => setForm((prev) => ({
+            ...prev,
+            repeatOfDeviationId: val?.id || null,
+            repeatOfDeviationNumber: val?.recordNumber || val?.deviationNumber || '',
+          }))}
+          renderInput={(params) => (
+            <TextField {...params} required label="Earlier Deviation"
+                       placeholder="Search by number or title…"
+                       helperText="Multi-select is not needed — link the most recent same-mode occurrence." />
+          )}
+        />
+      )}
+    </Grid>
+
+    <Grid item xs={12}>
+      <RichTextField label="Description"
+                     value={form.description || ''}
+                     onChange={(v) => setForm((prev) => ({ ...prev, description: v }))} />
+    </Grid>
+
+    <Grid item xs={12}>
+      <Alert severity="info" sx={{ mt: 1 }}>
+        <strong>Risk / Impact Assessment</strong> and <strong>CAPA Required + #</strong>
+        {' '}are filled by the HOD at <em>HOD Assessment</em>. Priority,
+        Site Head Required and Customer Comment Required are set by
+        the QA Reviewer during the 2nd QA Evaluation.
+        Closure must happen within <strong>30 days</strong> — beyond that, an
+        approved target-date extension is required.
+        {' '}When Category is <strong>Critical</strong>, closure is blocked until a QRM reference is stamped.
+      </Alert>
+    </Grid>
+  </>);
 };
 
 // ── Incident ──────────────────────────────────────────────────────────────────
@@ -810,12 +997,38 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
     // Priority is required by the backend's QmsBaseRequest validator —
     // default to MEDIUM at create time; QA Reviewer overrides at QA_REVIEW.
     priority: 'MEDIUM',
+    // Stage 15A (Batch-2) — Phase-1 CC taxonomy + notification flags.
+    // Backend (V85 + V89) has supported these since Stage 7A / 7B — only
+    // the UI was missing. Values are optional at Draft time; the QA
+    // Reviewer can also set them during QA Evaluation.
+    qualitySystemCode: '',
+    ccSubtypeCode: '',
+    applicableMarkets: '',   // P1 · Batch-5
+    customerNotificationRequired: false,
+    customerNotificationEmail: '',
+    regulatoryNotificationRequired: false,
+    regulatoryNotificationAuthority: '',
     initialAttachmentRef: '',                  // raw DMS id or free text
     _attachmentDoc: null,                      // selected DMS document object (UI-only)
     _localFile: null,                          // Round-2 A1 selected local file (UI-only)
     _localAttachmentRef: '',                   // Round-2 A1 server-assigned "QMS-ATT-{id}" after upload
     lineItems: [{ existingSystem: '', proposedSystem: '', justification: '' }],
   };
+
+  // Stage 15A (Batch-2) — load the taxonomy pick-lists lazily once the
+  // dialog opens. Keep both lists in state so subtype can filter on the
+  // selected quality system without refetching on every keystroke.
+  const [ccQualitySystems, setCcQualitySystems] = useState([]);
+  const [ccSubtypes,       setCcSubtypes]       = useState([]);
+  useEffect(() => {
+    if (!open) return;
+    getCcQualitySystemsApi()
+      .then(({ data }) => setCcQualitySystems(data?.data || []))
+      .catch(() => setCcQualitySystems([]));
+    getCcSubtypesApi()
+      .then(({ data }) => setCcSubtypes(data?.data || []))
+      .catch(() => setCcSubtypes([]));
+  }, [open]);
 
   /**
    * Validate every Create-time field and every line-item field. Returns a
@@ -834,6 +1047,13 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
       const batches = Number(form.temporaryBatchesAffected);
       if (!days || days < 1)    return 'For a Temporary change, Period (days) must be at least 1.';
       if (!batches || batches < 1) return 'For a Temporary change, Batches Affected must be at least 1.';
+    }
+    // Stage 15A (Batch-2): notification email required when toggle is on.
+    if (form.customerNotificationRequired && !form.customerNotificationEmail?.trim()) {
+      return 'Customer Notification email is required when the toggle is on.';
+    }
+    if (form.regulatoryNotificationRequired && !form.regulatoryNotificationAuthority?.trim()) {
+      return 'Regulatory Authority is required when the toggle is on.';
     }
     const rows = form.lineItems || [];
     if (rows.length === 0) return 'At least one line item is required.';
@@ -998,6 +1218,124 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                    required helperText="Number of batches this temporary change applies to." />
               </>
             )}
+
+            {/* Stage 15A (Batch-2) — TRackQS Phase-1 CC taxonomy: Change
+                Sought For (Quality System) × Subtype. Subtype list filters
+                by the chosen system so the dropdown stays scannable. Both
+                are optional at Draft — QA Reviewer may set/edit at Phase-1
+                review. */}
+            <SectionLabel>Classification (Phase 1)</SectionLabel>
+            <Grid item xs={12} md={6}>
+              <TextField
+                select fullWidth size="small"
+                label="Change Sought For (Quality System)"
+                value={form.qualitySystemCode || ''}
+                onChange={(e) => setForm((prev) => ({
+                  ...prev,
+                  qualitySystemCode: e.target.value,
+                  // Reset the dependent subtype whenever the parent system
+                  // changes — stale pairings would fail backend validation.
+                  ccSubtypeCode: '',
+    applicableMarkets: '',   // P1 · Batch-5
+                }))}
+                helperText="Six-category TRackQS taxonomy — picks the Subtype list."
+              >
+                <MenuItem value=""><em>— None —</em></MenuItem>
+                {ccQualitySystems.map((q) => (
+                  <MenuItem key={q.code} value={q.code}>{q.displayName}</MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} md={6}>
+              <TextField
+                select fullWidth size="small"
+                label="Quality System Subtype"
+                value={form.ccSubtypeCode || ''}
+                disabled={!form.qualitySystemCode}
+                onChange={(e) => setForm((prev) => ({ ...prev, ccSubtypeCode: e.target.value }))}
+                helperText={form.qualitySystemCode
+                  ? '17-item list filtered by the selected Quality System.'
+                  : 'Pick a Quality System first.'}
+              >
+                <MenuItem value=""><em>— None —</em></MenuItem>
+                {ccSubtypes
+                  .filter((s) => !form.qualitySystemCode || s.qualitySystemCode === form.qualitySystemCode)
+                  .map((s) => (
+                    <MenuItem key={s.code} value={s.code}>{s.displayName}</MenuItem>
+                  ))}
+              </TextField>
+            </Grid>
+
+            {/* P1 · Batch-5 — Applicable Markets multi-select. Rendered
+                only when the chosen Quality System is PRODUCT (i.e. the
+                CC touches a product / its components), per V85 taxonomy.
+                US / EU / JP / CN / BR / MX cover the Baseras target
+                geographies; extend admin-side without a schema change
+                since the column is CSV TEXT. */}
+            {form.qualitySystemCode === 'PRODUCT' && (
+              <Grid item xs={12}>
+                <TextField
+                  select fullWidth size="small" SelectProps={{ multiple: true }}
+                  label="Applicable Markets"
+                  value={(form.applicableMarkets || '').split(',').filter(Boolean)}
+                  onChange={(e) => setForm((prev) => ({
+                    ...prev,
+                    applicableMarkets: Array.isArray(e.target.value)
+                      ? e.target.value.join(',')
+                      : e.target.value,
+                  }))}
+                  helperText="Select one or more target markets. Shown because this CC is under the PRODUCT quality system."
+                >
+                  {['US', 'EU', 'JP', 'CN', 'BR', 'MX'].map((m) => (
+                    <MenuItem key={m} value={m}>{m}</MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+            )}
+
+            {/* Stage 15A (Batch-2) — Customer + Regulatory notification
+                toggles. Backend V89 already carries the flag + email
+                columns; when a toggle is on, the matching text field is
+                required. Actual send happens post-approval. */}
+            <SectionLabel>External notifications</SectionLabel>
+            <Grid item xs={12} md={6}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={!!form.customerNotificationRequired}
+                    onChange={(e) => setForm((prev) => ({
+                      ...prev,
+                      customerNotificationRequired: e.target.checked,
+                    }))}
+                  />
+                }
+                label="Notify customer after QA approval"
+              />
+              {form.customerNotificationRequired && (
+                <F {...p} label="Customer email" name="customerNotificationEmail" xs={12}
+                   required helperText="Comma-separate multiple recipients." />
+              )}
+            </Grid>
+            <Grid item xs={12} md={6}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={!!form.regulatoryNotificationRequired}
+                    onChange={(e) => setForm((prev) => ({
+                      ...prev,
+                      regulatoryNotificationRequired: e.target.checked,
+                    }))}
+                  />
+                }
+                label="Notify regulatory authority"
+              />
+              {form.regulatoryNotificationRequired && (
+                <F {...p} label="Regulatory authority" name="regulatoryNotificationAuthority" xs={12}
+                   required helperText="e.g. CDSCO, USFDA, EMA." />
+              )}
+            </Grid>
 
             {/* 7. Line items: Existing | Proposed | Remark/Justification */}
             <SectionLabel>Line Items</SectionLabel>

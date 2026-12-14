@@ -49,6 +49,7 @@ import StageAttachments from './StageAttachments';
 import SafeHtml from '../../components/SafeHtml';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import TargetDateExtensionPanel from './TargetDateExtensionPanel';
+import { getRecordChangeLogApi } from '../../api/auditApi';
 import { useAuth } from '../../store/AuthContext';
 import { formatDate, formatDateTime } from '../../utils/helpers';
 
@@ -120,10 +121,28 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
           <Grid item xs={6}><Field label="CAPA Type" value={record.capaType} /></Grid>
           <Grid item xs={6}><Field label="Source" value={record.source} /></Grid>
           <Grid item xs={12}><Field label="Root Cause" value={record.rootCause} /></Grid>
+          {/* Stage 15A (Batch-6) — multi-select codes from the 6M catalogue. */}
+          {record.rootCauseCategoryCodes && (
+            <Grid item xs={12}>
+              <Field label="Root-cause categories" value={record.rootCauseCategoryCodes} />
+            </Grid>
+          )}
           <Grid item xs={12}><Field label="Corrective Action" value={record.correctiveAction} /></Grid>
           <Grid item xs={12}><Field label="Preventive Action" value={record.preventiveAction} /></Grid>
           <Grid item xs={6}><Field label="Effectiveness Check Date" value={formatDate(record.effectivenessCheckDate)} /></Grid>
           <Grid item xs={6}><Field label="Linked Deviation" value={record.linkedDeviationNumber} /></Grid>
+          {/* Stage 15A (Batch-8) — QRM linkage. */}
+          {(record.qrmRequired || record.qrmReference) && (
+            <>
+              <Grid item xs={6}><Field label="QRM required" value={record.qrmRequired ? 'Yes' : 'No'} /></Grid>
+              {record.qrmReference && (
+                <Grid item xs={6}><Field label="QRM reference" value={record.qrmReference} /></Grid>
+              )}
+              {record.qrmOutcome && (
+                <Grid item xs={12}><Field label="QRM outcome" value={record.qrmOutcome} /></Grid>
+              )}
+            </>
+          )}
         </Grid>
       );
     case 'deviation':
@@ -133,23 +152,86 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
             <Grid item xs={6}><Field label="Deviation Type" value={record.deviationType} /></Grid>
             <Grid item xs={6}><Field label="Product / Batch" value={record.productBatch} /></Grid>
             <Grid item xs={6}><Field label="Process Area" value={record.processArea} /></Grid>
+            {/* Stage 15A (Batch-3) — Phase-1 Deviation fields surfaced
+                from qms_deviation (V86 + V91). */}
+            {record.category && (
+              <Grid item xs={6}><Field label="Category" value={record.category} /></Grid>
+            )}
+            {record.qualitySystemName && (
+              <Grid item xs={6}><Field label="Impact — Quality System" value={record.qualitySystemName} /></Grid>
+            )}
+            {record.impactSubtypeName && (
+              <Grid item xs={6}><Field label="Impact Subtype" value={record.impactSubtypeName} /></Grid>
+            )}
             <Grid item xs={6}><Field label="CAPA Required" value={record.capaRequired ? 'Yes' : 'No'} /></Grid>
             {record.capaReference && <Grid item xs={6}><Field label="CAPA Reference" value={record.capaReference} /></Grid>}
             <Grid item xs={12}><Field label="Impact Assessment" value={record.impactAssessment} /></Grid>
           </Grid>
 
+          {/* Stage 15A (Batch-3) — repeat-of linkage + QRM gate status.
+              Renders only when the Initiator/HOD has flagged a repeat
+              or the Deviation is Critical (qrmRequired = true). */}
+          {(record.isRepeat || record.qrmRequired) && (
+            <>
+              <Typography variant="caption" fontWeight={700} color="primary.main"
+                          textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mt: 1.5, mb: 0.5 }}>
+                Escalation flags
+              </Typography>
+              <Grid container spacing={1}>
+                {record.isRepeat && (
+                  <>
+                    <Grid item xs={6}><Field label="Repetitive" value="Yes" /></Grid>
+                    {record.repeatOfDeviationNumber && (
+                      <Grid item xs={6}><Field label="Repeats" value={record.repeatOfDeviationNumber} /></Grid>
+                    )}
+                  </>
+                )}
+                {record.qrmRequired && (
+                  <>
+                    <Grid item xs={6}><Field label="QRM required" value="Yes" /></Grid>
+                    {record.qrmReference && (
+                      <Grid item xs={6}><Field label="QRM reference" value={record.qrmReference} /></Grid>
+                    )}
+                    {record.qrmOutcome && (
+                      <Grid item xs={12}><Field label="QRM outcome" value={record.qrmOutcome} /></Grid>
+                    )}
+                  </>
+                )}
+              </Grid>
+            </>
+          )}
+
           {/* Investigation — the TRACKQS "Investigation tab" lives inside the
               Deviation record itself. Surface the closure narrative as its own
               block once the originating-dept HOD has written it, so a closed
-              Deviation is self-contained for QA review. */}
-          {record.investigationSummary && (
+              Deviation is self-contained for QA review.
+              Stage 15A (Batch-7) — also surface the stamped INV-number and
+              the technique used. */}
+          {(record.investigationSummary || record.investigationNumber
+            || record.investigationTechniqueCode) && (
             <>
               <Typography variant="caption" fontWeight={700} color="primary.main"
                           textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mt: 1.5, mb: 0.5 }}>
                 Investigation
               </Typography>
               <Grid container spacing={1}>
-                <Grid item xs={12}><Field label="Investigation Summary" value={record.investigationSummary} /></Grid>
+                {record.investigationNumber && (
+                  <Grid item xs={6}>
+                    <Field label="Investigation #" value={record.investigationNumber} />
+                  </Grid>
+                )}
+                {record.investigationTechniqueCode && (
+                  <Grid item xs={6}>
+                    <Field label="Technique" value={record.investigationTechniqueCode} />
+                  </Grid>
+                )}
+                {/* P1 · Batch-3 — list of all batches screened. */}
+                {record.impactedBatches && (
+                  <Grid item xs={12}><Field label="Impacted batches" value={record.impactedBatches} /></Grid>
+                )}
+                {record.investigationSummary && (
+                  <Grid item xs={12}><Field label="Investigation Summary" value={record.investigationSummary} /></Grid>
+                )}
               </Grid>
             </>
           )}
@@ -201,6 +283,15 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
           </Typography>
           <Grid container spacing={1} sx={{ mb: 1.5 }}>
             <Grid item xs={6}><Field label="Change Type" value={record.changeType} /></Grid>
+            {/* Stage 15A (Batch-2) — Phase-1 CC taxonomy + notification
+                flags. Backend fields: qualitySystemName / ccSubtypeName /
+                customerNotification* / regulatoryNotification*. */}
+            {record.qualitySystemName && (
+              <Grid item xs={6}><Field label="Change Sought For" value={record.qualitySystemName} /></Grid>
+            )}
+            {record.ccSubtypeName && (
+              <Grid item xs={6}><Field label="QS Subtype" value={record.ccSubtypeName} /></Grid>
+            )}
             {!isPreQA(status) && record.riskLevel && (
               <Grid item xs={6}><Field label="Risk Level" value={record.riskLevel} /></Grid>
             )}
@@ -212,6 +303,67 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
             )}
             <Grid item xs={12}><Field label="Reason for Change" value={record.changeReason} /></Grid>
           </Grid>
+
+          {/* Stage 15A (Batch-2) — External notification intent captured at
+              Draft time by the Initiator. Only rendered when the Initiator
+              requested one; the send status (sent / sentAt) is surfaced too
+              when the backend has stamped it post-approval. */}
+          {(record.customerNotificationRequired || record.regulatoryNotificationRequired) && (
+            <>
+              <Typography variant="caption" fontWeight={700} color="primary.main"
+                          textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mb: 0.5 }}>
+                External Notifications
+              </Typography>
+              <Grid container spacing={1} sx={{ mb: 1.5 }}>
+                {record.customerNotificationRequired && (
+                  <>
+                    <Grid item xs={6}><Field label="Notify customer" value="Yes" /></Grid>
+                    {record.customerNotificationEmail && (
+                      <Grid item xs={6}><Field label="Customer email" value={record.customerNotificationEmail} /></Grid>
+                    )}
+                    {record.customerNotificationSent && (
+                      <Grid item xs={6}><Field label="Customer notified" value={record.customerNotificationSentAt ? formatDate(record.customerNotificationSentAt) : 'Sent'} /></Grid>
+                    )}
+                  </>
+                )}
+                {record.regulatoryNotificationRequired && (
+                  <>
+                    <Grid item xs={6}><Field label="Notify regulator" value="Yes" /></Grid>
+                    {record.regulatoryNotificationAuthority && (
+                      <Grid item xs={6}><Field label="Authority" value={record.regulatoryNotificationAuthority} /></Grid>
+                    )}
+                    {record.regulatoryNotificationSent && (
+                      <Grid item xs={6}><Field label="Regulator notified" value={record.regulatoryNotificationSentAt ? formatDate(record.regulatoryNotificationSentAt) : 'Sent'} /></Grid>
+                    )}
+                  </>
+                )}
+              </Grid>
+            </>
+          )}
+
+          {/* Stage 15A (Batch-8) — QRM linkage for CC. Same panel as
+              Deviation; surfaces the reference, outcome and completion
+              timestamp when QA has flagged a QRM. */}
+          {(record.qrmRequired || record.qrmReference) && (
+            <>
+              <Typography variant="caption" fontWeight={700} color="primary.main"
+                          textTransform="uppercase" letterSpacing={0.4} display="block" sx={{ mb: 0.5 }}>
+                QRM
+              </Typography>
+              <Grid container spacing={1} sx={{ mb: 1.5 }}>
+                <Grid item xs={6}><Field label="QRM required" value={record.qrmRequired ? 'Yes' : 'No'} /></Grid>
+                {record.qrmReference && (
+                  <Grid item xs={6}><Field label="Reference" value={record.qrmReference} /></Grid>
+                )}
+                {record.qrmCompletedAt && (
+                  <Grid item xs={6}><Field label="Completed" value={formatDate(record.qrmCompletedAt)} /></Grid>
+                )}
+                {record.qrmOutcome && (
+                  <Grid item xs={12}><Field label="Outcome" value={record.qrmOutcome} /></Grid>
+                )}
+              </Grid>
+            </>
+          )}
 
           {/* Approval routing — Round-4 fix: only render when QA has
               actually decided (at least one flag explicitly non-null).
@@ -378,6 +530,108 @@ const StatusHistoryTimeline = ({ history }) => {
         </Box>
       ))}
     </Box>
+  );
+};
+
+// ── Record audit trail accordion (Stage 15A Batch-9) ──────────────────────
+// Lazy-loaded on expand; reads /api/v1/audit/record/{type}/{id}. Each
+// row shows field label + old → new + actor + timestamp + reason, with
+// a chip for the change kind (CREATE / UPDATE / DELETE).
+const AUDIT_RECORD_TYPE = {
+  changeControl:    'CHANGE_CONTROL',
+  capa:             'CAPA',
+  deviation:        'DEVIATION',
+  incident:         'INCIDENT',
+  marketComplaint:  'MARKET_COMPLAINT',
+};
+
+const KIND_COLOR = { CREATE: 'success', UPDATE: 'info', DELETE: 'error' };
+
+const RecordAuditTrailPanel = ({ moduleKey, recordId }) => {
+  const [rows, setRows]         = useState(null);  // null = not yet loaded
+  const [loading, setLoading]   = useState(false);
+  const [error, setError]       = useState(null);
+  const recordType = AUDIT_RECORD_TYPE[moduleKey];
+
+  const load = async () => {
+    if (!recordType || !recordId || rows != null) return;
+    setLoading(true); setError(null);
+    try {
+      const { data } = await getRecordChangeLogApi(recordType, recordId);
+      setRows(data?.data || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load the audit trail.');
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!recordType) return null;
+
+  return (
+    <Accordion
+      sx={{ boxShadow: 'none', border: '1px solid',
+            borderColor: 'divider', borderRadius: 1.5, mb: 1.5 }}
+      onChange={(_, expanded) => { if (expanded) load(); }}
+    >
+      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+        <Typography variant="body2" fontWeight={700}>Audit trail</Typography>
+        {rows != null && (
+          <Chip size="small" sx={{ ml: 1 }} label={`${rows.length} change${rows.length === 1 ? '' : 's'}`} />
+        )}
+      </AccordionSummary>
+      <AccordionDetails sx={{ pt: 0 }}>
+        {loading && <Typography variant="body2" color="text.secondary">Loading…</Typography>}
+        {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
+        {rows && rows.length === 0 && (
+          <Typography variant="body2" color="text.secondary">
+            No field-level changes have been logged on this record yet.
+          </Typography>
+        )}
+        {rows && rows.length > 0 && (
+          <Stack spacing={1}>
+            {rows.map((r) => (
+              <Paper key={r.id} variant="outlined" sx={{ p: 1 }}>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                  <Chip size="small" label={r.changeKind || 'UPDATE'}
+                        color={KIND_COLOR[r.changeKind] || 'default'} />
+                  <Typography variant="body2" fontWeight={600}>
+                    {r.fieldLabel || r.fieldKey}
+                  </Typography>
+                  <Box sx={{ flex: 1 }} />
+                  <Typography variant="caption" color="text.secondary">
+                    {r.changedByName || `#${r.changedById}`} ·{' '}
+                    {r.changedAt ? new Date(r.changedAt).toLocaleString() : ''}
+                  </Typography>
+                </Stack>
+                {(r.oldValue != null || r.newValue != null) && (
+                  <Box sx={{ mt: 0.5, fontSize: '0.8rem',
+                             display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 1, alignItems: 'start' }}>
+                    <Box sx={{ p: 0.75, bgcolor: 'error.50', borderRadius: 0.5,
+                               textDecoration: r.oldValue ? 'line-through' : 'none',
+                               color: 'error.dark', wordBreak: 'break-word' }}>
+                      {r.oldValue || <em>(empty)</em>}
+                    </Box>
+                    <Typography variant="caption" sx={{ pt: 0.5 }}>→</Typography>
+                    <Box sx={{ p: 0.75, bgcolor: 'success.50', borderRadius: 0.5,
+                               color: 'success.dark', wordBreak: 'break-word' }}>
+                      {r.newValue || <em>(empty)</em>}
+                    </Box>
+                  </Box>
+                )}
+                {r.reason && (
+                  <Typography variant="caption" color="text.secondary"
+                              display="block" fontStyle="italic" sx={{ mt: 0.5 }}>
+                    {r.reason}
+                  </Typography>
+                )}
+              </Paper>
+            ))}
+          </Stack>
+        )}
+      </AccordionDetails>
+    </Accordion>
   );
 };
 
@@ -919,10 +1173,27 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) =
                           commonSlug={commonSlug}
                           recordId={recordId}
                           currentTargetDate={record.targetCompletionDate}
+                          /* P1 · Batch-3 — parent summary so the approver
+                             sees what they're extending without leaving the
+                             dialog. */
+                          parentRecord={{
+                            recordNumber: record.recordNumber,
+                            title:        record.title,
+                            status:       record.status,
+                            raisedByName: record.raisedByName || record.initiatorName,
+                            priority:     record.priority,
+                          }}
                         />
                       </AccordionDetails>
                     </Accordion>
                   )}
+
+                  {/* Stage 15A (Batch-9) — Per-record audit trail with
+                      field-level old → new diffs. Backend has shipped
+                      RecordChangeLog since Phase 4 Stage 1E; this panel
+                      finally surfaces it inside the drawer so inspectors
+                      can audit a single record without leaving it. */}
+                  <RecordAuditTrailPanel moduleKey={moduleKey} recordId={recordId} />
                 </>
               )}
 

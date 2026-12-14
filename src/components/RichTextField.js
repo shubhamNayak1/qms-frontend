@@ -51,7 +51,18 @@ const RichTextField = ({
   readOnly,
   error,          // string | undefined — shows red helper line underneath
   helperText,
+  maxChars,       // P2 · Batch-2 — optional soft cap; shows "N / maxChars" in the footer.
 }) => {
+  /* P2 · Batch-2 — word-count helper. Strips the Quill HTML wrapping
+     to count the actual human-readable characters. Browsers already
+     spell-check contenteditable by default — nothing extra needed. */
+  const plainLen = React.useMemo(() => {
+    if (!value) return 0;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = value;
+    return (tmp.textContent || '').trim().length;
+  }, [value]);
+  const overLimit = maxChars != null && plainLen > maxChars;
   const quillRef = useRef(null);
 
   // Image button handler. Opens a file picker, uploads to the DMS
@@ -147,18 +158,34 @@ const RichTextField = ({
         placeholder={placeholder}
         readOnly={!!readOnly}
       />
-      {(error || helperText) && (
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'block',
-            mt: 0.5,
-            color: error ? 'error.main' : 'text.secondary',
-            fontSize: 11,
-          }}
-        >
-          {error || helperText}
-        </Typography>
+      {(error || helperText || maxChars != null) && (
+        <Box sx={{ display: 'flex', alignItems: 'center', mt: 0.5 }}>
+          {(error || helperText) && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: error ? 'error.main' : 'text.secondary',
+                fontSize: 11,
+                flex: 1,
+              }}
+            >
+              {error || helperText}
+            </Typography>
+          )}
+          {maxChars != null && (
+            <Typography
+              variant="caption"
+              sx={{
+                ml: 'auto',
+                fontSize: 11,
+                fontFamily: 'monospace',
+                color: overLimit ? 'error.main' : 'text.secondary',
+              }}
+            >
+              {plainLen} / {maxChars}
+            </Typography>
+          )}
+        </Box>
       )}
     </Box>
   );

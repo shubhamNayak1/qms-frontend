@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Typography, Tooltip, Chip } from '@mui/material';
+import { Box, Typography, Tooltip, Chip, useMediaQuery, useTheme } from '@mui/material';
 import {
   Check as CheckIcon,
   HourglassTop as InProgressIcon,
@@ -33,6 +33,11 @@ const TERMINAL_BANNERS = {
 
 const WorkflowStageStepper = ({ moduleKey, status }) => {
   const stages = getWorkflowStages(moduleKey);
+  const theme  = useTheme();
+  // Stage 15A (Batch-1 #2): 10 microscopic horizontal stages were unreadable
+  // on narrow viewports. Below `lg` we flip to a left-rail vertical stepper
+  // so each stage has room to breathe; horizontal stays on wide desktops.
+  const vertical = useMediaQuery(theme.breakpoints.down('lg'));
   if (!stages.length) return null;
 
   // Special non-canonical states
@@ -48,7 +53,10 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
   const currentIndex = stages.findIndex((s) => s.key === status);
 
   return (
-    <Box sx={{
+    <Box sx={vertical ? {
+        display: 'flex', flexDirection: 'column', alignItems: 'stretch',
+        gap: 0, mb: 2, pr: 1, borderLeft: '1px solid', borderColor: 'divider',
+      } : {
         display: 'flex', alignItems: 'flex-start', overflowX: 'auto', pb: 1,
         gap: 0.5, mb: 2, borderBottom: '1px solid', borderColor: 'divider',
       }}>
@@ -68,6 +76,40 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
                   : current ? InProgressIcon
                   : PendingIcon;
 
+        if (vertical) {
+          return (
+            <Box key={stage.key} sx={{
+                display: 'flex', alignItems: 'center', gap: 1.25, py: 0.6, pl: 1.25,
+                bgcolor: bg, borderRadius: 1, opacity: future && stage.optional ? 0.55 : 1,
+                position: 'relative',
+                '&::before': i === 0 ? {} : {
+                  content: '""', position: 'absolute', left: -1, top: -8, width: 2, height: 8,
+                  bgcolor: past ? 'success.light' : 'divider',
+                },
+              }}>
+              <Box sx={{
+                  width: 26, height: 26, borderRadius: '50%',
+                  bgcolor: past ? 'success.main' : current ? 'primary.main' : 'grey.300',
+                  color: past || current ? 'white' : 'text.secondary',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  flexShrink: 0,
+                }}>
+                <Icon sx={{ fontSize: 16 }} />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2"
+                            fontWeight={current ? 700 : 500}
+                            sx={{ color: tone, lineHeight: 1.2,
+                                  fontStyle: stage.optional ? 'italic' : 'normal' }}>
+                  {stage.label}
+                </Typography>
+                <Typography variant="caption" sx={{ color: 'text.disabled', lineHeight: 1 }}>
+                  {stage.actor}{stage.optional ? ' · optional' : ''}
+                </Typography>
+              </Box>
+            </Box>
+          );
+        }
         return (
           <React.Fragment key={stage.key}>
             <Tooltip title={`${stage.label} · ${stage.actor}${stage.optional ? ' (optional)' : ''}`}

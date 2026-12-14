@@ -7,6 +7,7 @@ import {
 import {
   Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon,
   Delete as DeleteIcon,
+  Replay as ReopenIcon,   // P1 · Batch-5 — Return to Owner
 } from '@mui/icons-material';
 import {
   listDeptCommentsApi, requestDeptCommentApi, fillDeptCommentApi,
@@ -16,6 +17,8 @@ import {
   updateDeptActionItemApi, deleteDeptActionItemApi,
 } from '../../api/qmsCommonApi';
 import { listDepartmentsApi } from '../../api/orgApi';
+// Stage 15A (Batch-10) — CFT group master, shared by CC + Deviation.
+import { getCftGroupsApi } from '../../api/qmsApi';
 import { formatDateTime } from '../../utils/helpers';
 
 /**
@@ -85,6 +88,19 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
 
   const save = async () => {
     if (!form.description.trim()) { setError('Description is required.'); return; }
+    // P1 · Batch-6 — TCD rule. The record's TCD must be the MAX of its
+    // action-plan item target dates (TRackQS convention). If this item's
+    // targetDate exceeds the current record TCD, warn the user: the
+    // record TCD needs a matching extension before the plan is coherent.
+    if (form.targetDate && recordTargetDate && form.targetDate > recordTargetDate) {
+      const ok = window.confirm(
+        `This action item targets ${form.targetDate}, which is after the record's own ` +
+        `target date (${recordTargetDate}). TRackQS convention requires the record TCD ` +
+        `to be >= the latest action-item TCD. Raise a Target Date Extension on the record ` +
+        `before closing this plan. Save this item anyway?`
+      );
+      if (!ok) { return; }
+    }
     setSaving(true); setError(null);
     try {
       const payload = {
@@ -149,6 +165,11 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                   bgcolor: overdue ? 'error.50' : dueSoon ? 'warning.50' : 'background.paper',
                 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.6 }}>
+                  {/* P1 · Batch-2 — harmonised AI-###### number next to each action item. */}
+                  {it.recordNumber && (
+                    <Chip size="small" variant="outlined" label={it.recordNumber}
+                          sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }} />
+                  )}
                   <Typography variant="body2" sx={{ flex: 1, whiteSpace: 'pre-wrap' }}>
                     {it.description}
                   </Typography>
@@ -156,6 +177,28 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                         label={(it.status || 'PENDING').replace('_', ' ')} />
                   {canEdit && (
                     <>
+                      {/* P1 · Batch-5 — "Return to Owner" quick action.
+                          Lets QA/HOD flip a prematurely-completed action
+                          item back to PENDING without opening the full
+                          edit dialog. Visible only for COMPLETED items. */}
+                      {it.status === 'COMPLETED' && (
+                        <Tooltip title="Return to owner — reopen as PENDING">
+                          <IconButton size="small" color="warning" onClick={async () => {
+                            try {
+                              await updateDeptActionItemApi(commonSlug, recordId, deptCommentId, it.id, {
+                                description: it.description,
+                                targetDate:  it.targetDate,
+                                status:      'PENDING',
+                              });
+                              await fetch();
+                            } catch (err) {
+                              setError(err.response?.data?.message || 'Failed to reopen.');
+                            }
+                          }}>
+                            <ReopenIcon fontSize="inherit" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(it)}>
                         <EditIcon fontSize="inherit" />
                       </IconButton></Tooltip>
@@ -245,6 +288,11 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
   const [reqDept, setReqDept]   = useState('');
   const [reqSaving, setReqSaving] = useState(false);
   const [reqError, setReqError] = useState(null);
+  // Stage 15A (Batch-10) — CFT group mode. When mode === 'GROUP' the QA
+  // picks a roster and every member department is invited in one shot.
+  const [reqMode, setReqMode]       = useState('INDIVIDUAL');
+  const [reqGroup, setReqGroup]     = useState('');
+  const [cftGroups, setCftGroups]   = useState([]);
 
   // Fill-comment dialog
   const [fillRow, setFillRow]           = useState(null);
@@ -273,19 +321,49 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
     listDepartmentsApi()
       .then(({ data }) => setDepartments(data?.data || []))
       .catch(() => {});
+    // Stage 15A (Batch-10) — preload CFT groups once per mount so the
+    // GROUP tab in the request dialog opens instantly.
+    getCftGroupsApi()
+      .then(({ data }) => setCftGroups(data?.data || []))
+      .catch(() => {});
   }, []);
 
-  // Request comment
+  // Request comment. Stage 15A (Batch-10) — in GROUP mode we fan out one
+  // request per member department. Each call is independent at the API
+  // layer, so partial failure (one dept already pending) doesn't rollback
+  // the earlier successes; we surface a summary afterwards.
   const handleRequest = async () => {
-    if (!reqDept) return;
     setReqSaving(true); setReqError(null);
     try {
-      await requestDeptCommentApi(commonSlug, recordId, reqDept);
-      setReqOpen(false); setReqDept('');
+      if (reqMode === 'GROUP') {
+        const grp = cftGroups.find((g) => g.code === reqGroup);
+        if (!grp) throw new Error('Pick a CFT group first.');
+        const ids = (grp.memberDepartmentIds || '')
+          .split(',').map((s) => Number(s.trim())).filter(Boolean)
+          // Skip departments already in the pending set so we don't double-invite.
+          .filter((id) => !pendingDeptIds.has(id));
+        if (ids.length === 0) {
+          throw new Error('Every member of this CFT group is already invited.');
+        }
+        const results = await Promise.allSettled(
+          ids.map((id) => requestDeptCommentApi(commonSlug, recordId, id)));
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        if (failed > 0 && failed === ids.length) {
+          throw new Error('Every invite was rejected by the server — ' +
+            (results[0].reason?.response?.data?.message || 'see the audit log.'));
+        }
+        if (failed > 0) {
+          setReqError(`${ids.length - failed} dept(s) invited; ${failed} rejected.`);
+        }
+      } else {
+        if (!reqDept) throw new Error('Pick a department.');
+        await requestDeptCommentApi(commonSlug, recordId, reqDept);
+      }
+      setReqOpen(false); setReqDept(''); setReqGroup(''); setReqMode('INDIVIDUAL');
       fetch();
       onChange?.();
     } catch (err) {
-      setReqError(err.response?.data?.message || 'Failed to request comment.');
+      setReqError(err.response?.data?.message || err.message || 'Failed to request comment.');
     } finally {
       setReqSaving(false);
     }
@@ -503,27 +581,60 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
         </Stack>
       )}
 
-      {/* Request-comment dialog */}
+      {/* Request-comment dialog. Stage 15A (Batch-10) — toggle between a
+          single-department pick and a CFT-group pick that fans out one
+          invite per member in one click. */}
       <Dialog open={reqOpen} onClose={() => setReqOpen(false)} maxWidth="xs" fullWidth
               PaperProps={{ component: 'form', autoComplete: 'off',
                             onSubmit: (e) => { e.preventDefault(); handleRequest(); } }}>
         <DialogTitle>Request department comment</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           {reqError && <Alert severity="error" sx={{ mb: 2 }}>{reqError}</Alert>}
-          <TextField label="Department" select required fullWidth value={reqDept}
-                     onChange={(e) => setReqDept(e.target.value)}
-                     helperText="The HOD of the chosen department will be asked to comment.">
-            {departments.map((d) => (
-              <MenuItem key={d.id} value={d.id} disabled={pendingDeptIds.has(d.id)}>
-                {d.name} ({d.code}) {pendingDeptIds.has(d.id) ? '· already pending' : ''}
-              </MenuItem>
-            ))}
+          <TextField select fullWidth label="Mode" sx={{ mb: 1.5 }}
+                     value={reqMode} onChange={(e) => setReqMode(e.target.value)}
+                     helperText={reqMode === 'GROUP'
+                       ? 'Invites every member of the CFT roster in one click.'
+                       : 'Invite a single department.'}>
+            <MenuItem value="INDIVIDUAL">Single department</MenuItem>
+            <MenuItem value="GROUP" disabled={cftGroups.length === 0}>
+              CFT group {cftGroups.length === 0 ? '(no rosters defined)' : ''}
+            </MenuItem>
           </TextField>
+          {reqMode === 'INDIVIDUAL' ? (
+            <TextField label="Department" select required fullWidth value={reqDept}
+                       onChange={(e) => setReqDept(e.target.value)}
+                       helperText="The HOD of the chosen department will be asked to comment.">
+              {departments.map((d) => (
+                <MenuItem key={d.id} value={d.id} disabled={pendingDeptIds.has(d.id)}>
+                  {d.name} ({d.code}) {pendingDeptIds.has(d.id) ? '· already pending' : ''}
+                </MenuItem>
+              ))}
+            </TextField>
+          ) : (
+            <TextField label="CFT Group" select required fullWidth value={reqGroup}
+                       onChange={(e) => setReqGroup(e.target.value)}
+                       helperText={(() => {
+                         const g = cftGroups.find((x) => x.code === reqGroup);
+                         if (!g) return 'Pick a roster to see its member departments.';
+                         const ids = (g.memberDepartmentIds || '').split(',').map(Number);
+                         const names = departments.filter((d) => ids.includes(d.id)).map((d) => d.code);
+                         return names.length
+                           ? `Members: ${names.join(', ')}`
+                           : 'This group has no member departments configured.';
+                       })()}>
+              {cftGroups.map((g) => (
+                <MenuItem key={g.code} value={g.code}>
+                  {g.name} ({g.code})
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setReqOpen(false)} disabled={reqSaving}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={reqSaving || !reqDept}>
-            {reqSaving ? 'Requesting…' : 'Request'}
+          <Button type="submit" variant="contained"
+                  disabled={reqSaving || (reqMode === 'INDIVIDUAL' ? !reqDept : !reqGroup)}>
+            {reqSaving ? 'Requesting…' : (reqMode === 'GROUP' ? 'Invite roster' : 'Request')}
           </Button>
         </DialogActions>
       </Dialog>

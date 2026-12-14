@@ -101,6 +101,19 @@ const Sidebar = ({ mobileOpen, onMobileClose }) => {
       </List>
 
       <Divider />
+      {/* P1 · Batch-12 — Validated-state badge. Pins the environment\'s
+          last IQ/OQ/PQ qualification date next to the user card so every
+          screen shows regulators the validation state in one glance.
+          REACT_APP_VALIDATED_AS_OF is set at build time per environment. */}
+      {process.env.REACT_APP_VALIDATED_AS_OF && (
+        <Box sx={{ px: 2, pb: 1 }}>
+          <Chip
+            size="small" color="success" variant="outlined"
+            label={`Validated as of ${process.env.REACT_APP_VALIDATED_AS_OF}`}
+            sx={{ height: 20, fontSize: 10, width: '100%' }}
+          />
+        </Box>
+      )}
       <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <Avatar sx={{ width: 36, height: 36, bgcolor: 'secondary.main', fontSize: 14 }}>
           {user?.name?.[0]?.toUpperCase() || 'U'}

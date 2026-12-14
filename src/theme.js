@@ -72,6 +72,22 @@ export const tokens = {
     base: '200ms', // transitions
     slow: '320ms', // drawers / dialogs
   },
+  /* Visual-pass (2026-12-14) — reserved Dark palette per Design System
+     v1.0. Not yet wired to createTheme; a future CssVars switch will
+     flip the whole app to this set by swapping bgApp / bgSurface /
+     textPrimary etc. Keeping it here as the authoritative reference. */
+  dark: {
+    bgApp:         '#0F172A',
+    bgSurface:     '#1E293B',
+    bgSubtle:      '#111827',
+    textPrimary:   '#E5E7EB',
+    textSecondary: '#94A3B8',
+    textDisabled:  '#4B5563',
+    tableHeadBg:   '#1E293B',
+    tableZebraBg:  '#172033',
+    divider:       '#334155',
+    border:        '#475569',
+  },
 };
 
 const theme = createTheme({
@@ -108,6 +124,33 @@ const theme = createTheme({
     borderRadius: tokens.radius.surface,
   },
   components: {
+    /* Visual-pass (2026-12-14) — Design System v1.0 global print rules.
+       Hides chrome (sidebar, header, action buttons, filter bars) and
+       prints the record body full-width on A4. Every list / detail page
+       renders cleanly through the browser's own "Print" command. */
+    MuiCssBaseline: {
+      styleOverrides: {
+        '@media print': {
+          '@page': { size: 'A4', margin: '12mm' },
+          'html, body': {
+            background: '#fff',
+            color: '#000',
+            fontSize: 11,
+          },
+          '.no-print, .MuiAppBar-root, .MuiDrawer-root, aside, nav, [data-no-print]': {
+            display: 'none !important',
+          },
+          '.MuiButton-root, .MuiIconButton-root': { display: 'none !important' },
+          'main, .print-root, .MuiContainer-root': {
+            margin: 0, padding: 0, maxWidth: '100% !important', width: '100% !important',
+          },
+          '.MuiPaper-root': {
+            boxShadow: 'none !important', border: '1px solid #ddd',
+          },
+          'a': { color: '#000', textDecoration: 'none' },
+        },
+      },
+    },
     MuiCard: {
       styleOverrides: {
         root: {
@@ -172,15 +215,26 @@ const theme = createTheme({
       },
     },
     MuiButton: {
+      // Visual-pass (2026-12-14) — Design System v1.0 button tokens.
+      // Desktop height drops from MUI default 40px to 32px with tighter
+      // padding; mobile keeps the WCAG 2.2 AA 44x44 target.
       styleOverrides: {
         root: ({ theme: t }) => ({
           textTransform: 'none',
           fontWeight: tokens.font.weightSemi,
           borderRadius: tokens.radius.control,
+          minHeight: 32,
+          paddingTop: 4,
+          paddingBottom: 4,
+          paddingLeft: 12,
+          paddingRight: 12,
           [t.breakpoints.down('sm')]: {
             minHeight: 44,
+            paddingTop: 8,
+            paddingBottom: 8,
           },
         }),
+        sizeSmall: { minHeight: 28, paddingLeft: 10, paddingRight: 10 },
       },
     },
     MuiTab: {

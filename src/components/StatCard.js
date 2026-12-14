@@ -24,7 +24,8 @@ const Sparkline = ({ data, color = '#1976d2' }) => {
 };
 
 const StatCard = ({ title, value, subtitle, icon, color = 'primary.main',
-                   trend, spark, deltaPct, deltaLabel = 'vs prev 30d' }) => {
+                   trend, spark, deltaPct, deltaLabel = 'vs prev 30d',
+                   onClick }) => {
   // Block #19 — compute delta from a non-empty series if deltaPct not given.
   let computedDelta = deltaPct;
   if (computedDelta == null && Array.isArray(spark) && spark.length >= 2) {
@@ -35,8 +36,20 @@ const StatCard = ({ title, value, subtitle, icon, color = 'primary.main',
       : Math.round(((last - first) / Math.abs(first)) * 100);
   }
 
+  const clickable = typeof onClick === 'function';
   return (
-    <Card>
+    <Card
+      onClick={clickable ? onClick : undefined}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+      sx={clickable ? {
+        cursor: 'pointer',
+        transition: 'transform .12s ease, box-shadow .12s ease',
+        '&:hover':        { transform: 'translateY(-1px)', boxShadow: 4 },
+        '&:focus-visible':{ outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+      } : undefined}
+    >
       <CardContent sx={{ p: 2.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>

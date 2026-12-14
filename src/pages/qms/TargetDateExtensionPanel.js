@@ -37,13 +37,20 @@ const STATUS_COLORS = {
  * TargetDateExtensionPanel — surfaces the extension state on a record and
  * lets the right actor request / decide an extension.
  *
- * Backend gates:
+ * Backend gates (TRACKQS ladder, Stage 15A Batch-4):
  *   - request: any authenticated user (typically the Initiator)
- *   - decide:  HOD of record's dept / QA Reviewer / QA Head / SUPER_ADMIN
+ *   - decide:  level 1 → HOD; levels 2 & 3 → Site Head.
+ *              SUPER_ADMIN always bypasses. Cap per type:
+ *              Deviation = 3 approved; everything else = 2.
  *
  * UX shows both buttons; backend enforces.
  */
-const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) => {
+const TIER_LABEL = {
+  HOD:        'HOD',
+  QA_HEAD:    'QA Head',
+  SITE_HEAD:  'Site Head',
+};
+const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, parentRecord }) => {
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState(null);
@@ -244,6 +251,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
             <Table size="small">
               <TableHead>
                 <TableRow>
+                  <TableCell>Level</TableCell>
                   <TableCell>When</TableCell>
                   <TableCell>Prev → New</TableCell>
                   <TableCell>Reason</TableCell>
@@ -253,6 +261,32 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
               <TableBody>
                 {history.map((h) => (
                   <TableRow key={h.id}>
+                    <TableCell>
+                      {/* Stage 15A (Batch-4) — surface the ladder: level +
+                          the tier that had to approve it. Pre-V91 rows
+                          have no level stamped so we fall back to a dash.
+                          P1 · Batch-2 — add harmonised EXT-###### number. */}
+                      <Stack spacing={0.3}>
+                        {h.recordNumber && (
+                          <Typography variant="caption"
+                                      sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }}
+                                      color="text.secondary">
+                            {h.recordNumber}
+                          </Typography>
+                        )}
+                        {h.approvalLevel != null ? (
+                          <>
+                            <Chip size="small" variant="outlined"
+                                  label={`#${h.approvalLevel}`} />
+                            {h.requiredApproverTier && (
+                              <Typography variant="caption" color="text.secondary">
+                                {TIER_LABEL[h.requiredApproverTier] || h.requiredApproverTier}
+                              </Typography>
+                            )}
+                          </>
+                        ) : <Typography variant="caption">—</Typography>}
+                      </Stack>
+                    </TableCell>
                     <TableCell>
                       <Typography variant="caption" display="block">
                         {formatDateTime(h.requestedAt)}
@@ -297,6 +331,24 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
         <DialogTitle>Request target-date extension</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           {reqError && <Alert severity="error" sx={{ mb: 2 }}>{reqError}</Alert>}
+          {/* P1 · Batch-1 — show the current TCD + a live diff against
+              the proposed date so the requester sees the slip length. */}
+          {currentTargetDate && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              <strong>Current target:</strong> {formatDate(currentTargetDate)}
+              {reqDate && (() => {
+                const curMs = new Date(currentTargetDate + 'T00:00:00').getTime();
+                const newMs = new Date(reqDate          + 'T00:00:00').getTime();
+                const days  = Math.round((newMs - curMs) / 86_400_000);
+                if (Number.isNaN(days) || days === 0) return null;
+                return (
+                  <> · <strong>Proposed:</strong> {formatDate(reqDate)}{' '}
+                    ({days > 0 ? `+${days}` : days} day{Math.abs(days) === 1 ? '' : 's'})
+                  </>
+                );
+              })()}
+            </Alert>
+          )}
           <TextField label="New target date" type="date" required fullWidth sx={{ mb: 2 }}
                      value={reqDate}
                      onChange={(e) => setReqDate(e.target.value)}
@@ -336,6 +388,42 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate }) =
         </DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           {decideError && <Alert severity="error" sx={{ mb: 2 }}>{decideError}</Alert>}
+          {/* P1 · Batch-3 — parent record summary so the approver can
+              decide without leaving the dialog (previously they had to
+              open the record in another tab to see what they were
+              extending). */}
+          {parentRecord?.recordNumber && (
+            <Paper variant="outlined" sx={{ p: 1, mb: 1.5, bgcolor: 'grey.50' }}>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                <Chip size="small" label={parentRecord.recordNumber}
+                      sx={{ fontFamily: 'monospace' }} />
+                {parentRecord.status && <Chip size="small" variant="outlined"
+                      label={parentRecord.status} />}
+                {parentRecord.priority && <Chip size="small" variant="outlined"
+                      label={parentRecord.priority} />}
+              </Stack>
+              {parentRecord.title && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>{parentRecord.title}</Typography>
+              )}
+              {parentRecord.raisedByName && (
+                <Typography variant="caption" color="text.secondary">
+                  Raised by {parentRecord.raisedByName}
+                </Typography>
+              )}
+            </Paper>
+          )}
+          {/* P1 · Batch-1 — approver sees the pair side by side. */}
+          {data?.extensionDate && (
+            <Alert severity={decideOpen === 'approve' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+              <strong>Current:</strong>{' '}
+              {data.previousTargetDate ? formatDate(data.previousTargetDate) : '—'}
+              {' → '}
+              <strong>Proposed:</strong> {formatDate(data.extensionDate)}
+              {data.reason && (
+                <> · <em>{data.reasonCode}</em> — {data.reason}</>
+              )}
+            </Alert>
+          )}
           <TextField label="Remark / Justification" required multiline rows={3} fullWidth
                      value={decideRemark}
                      onChange={(e) => setDecideRemark(e.target.value)}

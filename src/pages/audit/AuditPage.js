@@ -44,7 +44,10 @@ import {
 } from '../../api/auditApi';
 
 // ── Constants ──────────────────────────────────────────────────────────────
-const AUDIT_TYPES = ['INTERNAL', 'EXTERNAL', 'SUPPLIER', 'REGULATORY'];
+// P1 · Batch-11 — TRackQS-aligned audit-type labels. The underlying
+// audit_type VARCHAR(30) already supports every value; we switch the
+// vendor-facing label from SUPPLIER to VENDOR to match the spec.
+const AUDIT_TYPES = ['INTERNAL', 'EXTERNAL', 'VENDOR', 'REGULATORY'];
 
 const AUDIT_STATUS_META = {
   PLANNED:     { label: 'Planned',     color: 'default'  },

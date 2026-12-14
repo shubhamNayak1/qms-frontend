@@ -4,6 +4,7 @@ import {
   IconButton, Tooltip, Grid, Card, CardContent, Typography,
   MenuItem, Select, FormControl, InputLabel,
   LinearProgress, Stack, Paper, Collapse, FormControlLabel, Switch,
+  Link,   // P1 · Batch-6 — clickable record-id in grid
 } from '@mui/material';
 import {
   Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon,
@@ -136,6 +137,14 @@ const normChangeControl = (r) => ({
   priority: r.priority,
   status: r.status,
   implementationDate: r.implementationDate,
+  // Stage 15A (Batch-1 #4) — TRACKQS-requested columns surfaced from the
+  // existing QmsBaseResponse fields (createdAt, targetCompletionDate,
+  // raisedByName, assignedToName, closedDate). No backend change needed.
+  initiatedDate: r.createdAt,
+  tcd:           r.targetCompletionDate,
+  initiator:     r.raisedByName || '—',
+  pendingWith:   ['CLOSED', 'CANCELLED', 'REJECTED'].includes(r.status) ? '—' : (r.assignedToName || '—'),
+  approvedOn:    r.status === 'CLOSED' ? (r.closedDate || r.approvedAt) : null,
   overdue: r.overdue,
   disabled: r.disabled || false,
 });
@@ -152,7 +161,12 @@ const makeColumns = (openDetail) => ({
   // CC (replaced by Risk per R20). Title columns flex; everything else uses
   // tight minWidths.
   capa: [
-    { field: 'refNumber',   headerName: 'CAPA #',      minWidth: 110 },
+    /* P1 · Batch-6 — record-id link. Clicking the record number opens
+       the detail drawer so operators cite + navigate in one motion. */
+    { field: 'refNumber',   headerName: 'CAPA #',      minWidth: 110,
+      renderCell: (r) => <Link component="button" underline="hover"
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        {r.refNumber || '—'}</Link> },
     { field: 'title',       headerName: 'Title',        minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
     { field: 'capaType',    headerName: 'Type',         minWidth: 90 },
@@ -165,7 +179,10 @@ const makeColumns = (openDetail) => ({
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
   ],
   deviation: [
-    { field: 'refNumber',     headerName: 'DEV #',       minWidth: 110 },
+    { field: 'refNumber',     headerName: 'DEV #',       minWidth: 110,
+      renderCell: (r) => <Link component="button" underline="hover"
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        {r.refNumber || '—'}</Link> },
     { field: 'title',         headerName: 'Title',        minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
     { field: 'deviationType', headerName: 'Type',         minWidth: 90 },
@@ -178,7 +195,10 @@ const makeColumns = (openDetail) => ({
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
   ],
   incident: [
-    { field: 'refNumber',      headerName: 'INC #',        minWidth: 110 },
+    { field: 'refNumber',      headerName: 'INC #',        minWidth: 110,
+      renderCell: (r) => <Link component="button" underline="hover"
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        {r.refNumber || '—'}</Link> },
     { field: 'title',          headerName: 'Title',         minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
     { field: 'incidentType',   headerName: 'Type',          minWidth: 90 },
@@ -191,7 +211,10 @@ const makeColumns = (openDetail) => ({
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
   ],
   marketComplaint: [
-    { field: 'refNumber',        headerName: 'MAC #',         minWidth: 110 },
+    { field: 'refNumber',        headerName: 'MAC #',         minWidth: 110,
+      renderCell: (r) => <Link component="button" underline="hover"
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        {r.refNumber || '—'}</Link> },
     { field: 'title',            headerName: 'Complaint',      minWidth: 170,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
     { field: 'customerName',     headerName: 'Customer',       minWidth: 110 },
@@ -206,7 +229,13 @@ const makeColumns = (openDetail) => ({
   changeControl: [
     // Round-3 R1: Impl. Date column dropped (cluttered the row).
     // Round-3 R20: Priority column replaced by Risk (Critical/Major/Minor).
-    { field: 'refNumber',        headerName: 'CC #',           minWidth: 110 },
+    // Stage 15A (Batch-1 #4): TRACKQS-requested columns added — Initiated
+    // Date, TCD, Initiator, Pending With, Approved On. All sourced from
+    // the existing QmsBaseResponse fields.
+    { field: 'refNumber',        headerName: 'CC #',           minWidth: 110,
+      renderCell: (r) => <Link component="button" underline="hover"
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        {r.refNumber || '—'}</Link> },
     { field: 'title',            headerName: 'Change Title',    minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
     { field: 'changeType',       headerName: 'Type',            minWidth: 90 },
@@ -218,7 +247,17 @@ const makeColumns = (openDetail) => ({
                      : r.riskLevel === 'Minor'    ? 'info' : 'default'}
                 variant="outlined" />
         : <Typography variant="caption" color="text.disabled">—</Typography> },
+    { field: 'initiatedDate',    headerName: 'Initiated',       minWidth: 100,
+      renderCell: (r) => formatDate(r.initiatedDate) },
+    { field: 'tcd',              headerName: 'TCD',             minWidth: 100,
+      renderCell: (r) => formatDate(r.tcd) },
+    { field: 'initiator',        headerName: 'Initiator',       minWidth: 130,
+      renderCell: (r) => <Typography variant="body2" noWrap>{r.initiator}</Typography> },
+    { field: 'pendingWith',      headerName: 'Pending With',    minWidth: 130,
+      renderCell: (r) => <Typography variant="body2" noWrap>{r.pendingWith}</Typography> },
     { field: 'status',      headerName: 'Status',       minWidth: 160, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'approvedOn',       headerName: 'Approved On',     minWidth: 100,
+      renderCell: (r) => r.approvedOn ? formatDate(r.approvedOn) : <Typography variant="caption" color="text.disabled">—</Typography> },
     { field: 'actions',          headerName: '',                minWidth: 48,  align: 'right',
       renderCell: (r) => <Tooltip title="View"><IconButton size="small" onClick={() => openDetail(r.id)}><OpenIcon fontSize="small" /></IconButton></Tooltip> },
   ],
@@ -589,6 +628,21 @@ const QmsPage = () => {
       navigate(ROUTES.QMS_CAPA, { replace: true });
     }
   }, [location.pathname, navigate]);
+
+  // Stage 15A (Batch-1 #1): accept /qms/:recordType/:id as the canonical
+  // deep-link form. We normalise it to /qms/:recordType?record=:id so the
+  // existing drawer-sync keeps working — this keeps print, refresh and
+  // browser-back unchanged while giving emails/bookmarks a stable URL.
+  useEffect(() => {
+    const parts = location.pathname.split('/').filter(Boolean); // ['qms', 'change-control', '42']
+    if (parts[0] !== 'qms' || parts.length < 3) return;
+    const trailing = parts[parts.length - 1];
+    if (!/^\d+$/.test(trailing)) return;
+    const tabPath  = '/' + parts.slice(0, 2).join('/');
+    const qs       = new URLSearchParams(location.search);
+    qs.set('record', trailing);
+    navigate({ pathname: tabPath, search: `?${qs.toString()}` }, { replace: true });
+  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load dashboard stats once
   useEffect(() => {

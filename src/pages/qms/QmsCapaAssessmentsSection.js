@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box, Typography, Button, IconButton, Tooltip, Alert, Chip, Stack,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
-  FormControlLabel, Switch,
+  FormControlLabel, Switch, Divider, LinearProgress, MenuItem,
 } from '@mui/material';
 import {
   Edit as EditIcon, Refresh as RefreshIcon,
@@ -10,6 +10,7 @@ import {
 } from '@mui/icons-material';
 import {
   listCapaAssessmentsApi, submitCapaAssessmentApi, reviewCapaAssessmentApi,
+  getEcQuestionsApi, getEcAnswersApi, upsertEcAnswerApi,
 } from '../../api/qmsApi';
 import { formatDateTime } from '../../utils/helpers';
 
@@ -48,6 +49,15 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
   const [reviewDecision, setReviewDecision] = useState('ACCEPTED');
   const [reviewComment, setReviewComment]   = useState('');
   const [reviewSaving, setReviewSaving]     = useState(false);
+
+  // Stage 15A (Batch-5) — 12-point EC questionnaire state. Loaded lazily
+  // once the review dialog opens and keyed by assessment row id. The
+  // "complete" flag drives the Accept button's disabled state so QA
+  // can't accept a cycle without answering all 12 questions.
+  const [ecQuestions, setEcQuestions] = useState([]);
+  const [ecAnswers, setEcAnswers]     = useState({}); // code → {answer, remark}
+  const [ecLoading, setEcLoading]     = useState(false);
+  const [ecSavingCode, setEcSavingCode] = useState(null);
   const [reviewError, setReviewError]       = useState(null);
 
   const fetch = useCallback(async () => {
@@ -97,7 +107,47 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
     setReviewDecision(decision);
     setReviewComment('');
     setReviewError(null);
+    // Stage 15A (Batch-5) — lazy-load questionnaire + any prior answers.
+    setEcLoading(true);
+    Promise.all([getEcQuestionsApi(), getEcAnswersApi(row.id)])
+      .then(([qRes, aRes]) => {
+        setEcQuestions(qRes.data?.data || []);
+        const byCode = {};
+        (aRes.data?.data || []).forEach((a) => {
+          if (a.answer) byCode[a.questionCode] = { answer: a.answer, remark: a.remark || '' };
+        });
+        setEcAnswers(byCode);
+      })
+      .catch(() => {
+        setEcQuestions([]);
+        setEcAnswers({});
+      })
+      .finally(() => setEcLoading(false));
   };
+
+  // Stage 15A (Batch-5) — persist one answer per question. Debounced at
+  // the UI layer (user leaves the field or picks a new option) rather
+  // than per-keystroke to keep the request volume sane.
+  const saveEcAnswer = async (questionCode, next) => {
+    if (!reviewRow) return;
+    setEcSavingCode(questionCode);
+    try {
+      await upsertEcAnswerApi(reviewRow.id, {
+        questionCode,
+        answer: next.answer || null,
+        remark: next.remark || null,
+      });
+    } catch (err) {
+      // Non-fatal — the local state already updated. QA can retry.
+    } finally {
+      setEcSavingCode(null);
+    }
+  };
+
+  // All 12 questions must carry a YES/NO/N_A before Accept is enabled.
+  // Rejection does not need the questionnaire — it sends the cycle back.
+  const ecComplete = ecQuestions.length > 0
+    && ecQuestions.every((q) => ecAnswers[q.code]?.answer);
 
   const handleReview = async () => {
     if (!reviewRow || !reviewComment.trim()) return;
@@ -142,6 +192,25 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
 
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
 
+      {/* P1 · Batch-4 — "Not effective" flag. When any cycle has
+          isEffective = false (dept's own verdict) OR a REJECTED review
+          decision, the CAPA has evidence it didn't close the risk out;
+          TRackQS requires a follow-up CAPA. We surface the prompt here
+          instead of blocking anything — the follow-up is an admin
+          action (Create CAPA with parent linked), not a workflow gate. */}
+      {rows.some((r) => r.isEffective === false || r.reviewStatus === 'REJECTED') && (
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          <Typography variant="body2" fontWeight={600}>
+            At least one cycle was found not effective.
+          </Typography>
+          <Typography variant="caption" color="text.secondary" display="block">
+            Open a follow-up CAPA with this record linked as the parent.
+            The in-record audit trail already captures the "not effective"
+            decision; the new CAPA documents the corrective path.
+          </Typography>
+        </Alert>
+      )}
+
       {loading && rows.length === 0 ? (
         <Typography variant="body2" color="text.secondary">Loading…</Typography>
       ) : rows.length === 0 ? (
@@ -162,6 +231,11 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
                                                     'background.paper',
               }}>
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                {/* P1 · Batch-2 — harmonised EC-###### number. */}
+                {r.recordNumber && (
+                  <Chip size="small" variant="outlined" label={r.recordNumber}
+                        sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }} />
+                )}
                 <Typography variant="body2" fontWeight={600}>
                   Cycle #{r.sequenceNo}
                   {r.dueDate && <Typography component="span" variant="caption"
@@ -263,7 +337,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
       </Dialog>
 
       {/* Review-cycle dialog */}
-      <Dialog open={!!reviewRow} onClose={() => setReviewRow(null)} maxWidth="sm" fullWidth
+      <Dialog open={!!reviewRow} onClose={() => setReviewRow(null)} maxWidth="md" fullWidth
               PaperProps={{ component: 'form', autoComplete: 'off',
                             onSubmit: (e) => { e.preventDefault(); handleReview(); } }}>
         <DialogTitle>
@@ -276,6 +350,66 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
               ? 'Accepting this cycle locks the dept submission. When every cycle is ACCEPTED, the CAPA reaches EFFECTIVENESS_VERIFIED.'
               : 'Rejecting sends the cycle back to the responsible department for re-submission.'}
           </Alert>
+
+          {/* Stage 15A (Batch-5) — 12-point EC questionnaire. Accept is
+              blocked until every row carries YES/NO/N_A per TRACKQS spec.
+              Reject skips the questionnaire since the cycle isn't closing. */}
+          {reviewDecision === 'ACCEPTED' && (
+            <>
+              <Divider sx={{ mb: 1.5 }} />
+              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+                Effectiveness Check — 12-point questionnaire
+              </Typography>
+              {ecLoading ? (
+                <LinearProgress sx={{ mb: 2 }} />
+              ) : (
+                <Stack spacing={1.25} sx={{ mb: 2 }}>
+                  {ecQuestions.map((q) => {
+                    const cur = ecAnswers[q.code] || { answer: '', remark: '' };
+                    const setLocal = (next) => {
+                      setEcAnswers((prev) => ({ ...prev, [q.code]: { ...cur, ...next } }));
+                    };
+                    return (
+                      <Box key={q.code} sx={{ p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                        <Stack direction="row" spacing={1} alignItems="flex-start">
+                          <Chip size="small" label={q.code} variant="outlined" />
+                          <Typography variant="body2" sx={{ flex: 1 }}>{q.question}</Typography>
+                          <TextField
+                            select size="small" sx={{ minWidth: 110 }}
+                            value={cur.answer || ''}
+                            disabled={ecSavingCode === q.code}
+                            onChange={(e) => {
+                              const next = { ...cur, answer: e.target.value };
+                              setLocal({ answer: e.target.value });
+                              saveEcAnswer(q.code, next);
+                            }}
+                          >
+                            <MenuItem value=""><em>— Pick —</em></MenuItem>
+                            <MenuItem value="YES">Yes</MenuItem>
+                            <MenuItem value="NO">No</MenuItem>
+                            <MenuItem value="N_A">N/A</MenuItem>
+                          </TextField>
+                        </Stack>
+                        <TextField
+                          size="small" fullWidth placeholder="Remark (optional)"
+                          sx={{ mt: 0.75 }}
+                          value={cur.remark || ''}
+                          onChange={(e) => setLocal({ remark: e.target.value })}
+                          onBlur={() => cur.answer && saveEcAnswer(q.code, cur)}
+                        />
+                      </Box>
+                    );
+                  })}
+                  {!ecComplete && !ecLoading && (
+                    <Alert severity="warning" sx={{ mt: 1 }}>
+                      Answer every question (Yes / No / N/A) before accepting this cycle.
+                    </Alert>
+                  )}
+                </Stack>
+              )}
+            </>
+          )}
+
           <TextField label="Review Comment" required multiline rows={3} fullWidth
                      value={reviewComment} onChange={(e) => setReviewComment(e.target.value)}
                      inputProps={{ autoComplete: 'off' }} />
@@ -284,7 +418,8 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
           <Button onClick={() => setReviewRow(null)} disabled={reviewSaving}>Cancel</Button>
           <Button type="submit" variant="contained"
                   color={reviewDecision === 'ACCEPTED' ? 'success' : 'error'}
-                  disabled={reviewSaving || !reviewComment.trim()}>
+                  disabled={reviewSaving || !reviewComment.trim()
+                            || (reviewDecision === 'ACCEPTED' && !ecComplete)}>
             {reviewSaving ? 'Saving…' : (reviewDecision === 'ACCEPTED' ? 'Accept' : 'Reject')}
           </Button>
         </DialogActions>

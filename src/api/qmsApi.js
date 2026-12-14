@@ -136,6 +136,41 @@ export const submitCapaAssessmentApi = (rowId, data) =>
 export const reviewCapaAssessmentApi = (rowId, data) =>
   apiClient.post(`/api/v1/qms/capa/assessments/${rowId}/review`, data);
 
+// ── CAPA Effectiveness-Check 12-point questionnaire (Stage 15A Batch-5) ──
+// Backend scaffolding (controller, service, questions, answers) lived idle
+// since Phase 4 Stage 7F / V90 — this FE now consumes it.
+export const getEcQuestionsApi = () =>
+  apiClient.get('/api/v1/qms/capa/ec/questions');
+
+export const getEcAnswersApi = (assessmentId) =>
+  apiClient.get('/api/v1/qms/capa/ec/answers', { params: { assessmentId } });
+
+// CapaEcAnswerRequest: { questionCode, answer: YES|NO|N_A, remark }
+export const upsertEcAnswerApi = (assessmentId, data) =>
+  apiClient.post('/api/v1/qms/capa/ec/answers', data, { params: { assessmentId } });
+
+export const isEcCompleteApi = (assessmentId) =>
+  apiClient.get('/api/v1/qms/capa/ec/complete', { params: { assessmentId } });
+
+// ── Root-cause category catalogue (Stage 15A Batch-6) ────────────────────
+// 32-row canonical list grouped by 6M family; consumed by the CAPA RCA
+// panel for multi-select.
+export const getRootCauseCategoriesApi = () =>
+  apiClient.get('/api/v1/qms/root-cause-categories');
+
+// ── Investigation technique catalogue (Stage 15A Batch-7) ────────────────
+// 10 canonical techniques (5-Why, Fishbone, FTA, FMEA, …); consumed by
+// the Deviation Investigation tab.
+export const getInvestigationTechniquesApi = () =>
+  apiClient.get('/api/v1/qms/investigation-techniques');
+
+// ── CFT group master (Stage 15A Batch-10) ───────────────────────────────
+// Predefined CFT rosters a QA Reviewer can pick when inviting multiple
+// departments at once. memberDepartmentIds is a CSV of qms_departments.id.
+// Shared by CC + Deviation; same endpoint path (Phase 4 Stage 7E).
+export const getCftGroupsApi = () =>
+  apiClient.get('/api/v1/qms/cc/cft/groups');
+
 export const getIncidentByIdApi = (id) =>
   apiClient.get(`/api/v1/qms/incidents/${id}`);
 
@@ -219,6 +254,14 @@ export const transitionComplaintApi = (id, data) =>
 // GET params: status, priority, changeType, riskLevel, assignedTo, department, search, page, size
 export const getChangeControlsApi = (params) =>
   apiClient.get('/api/v1/qms/change-controls', { params });
+
+// Stage 15A (Batch-2) — Phase-1 CC taxonomy: Quality System × Subtype.
+// Backend fixture lives in V85__cc_taxonomy.sql (6 systems × 17 subtypes).
+export const getCcQualitySystemsApi = () =>
+  apiClient.get('/api/v1/qms/cc/taxonomy/quality-systems');
+export const getCcSubtypesApi = (qualitySystemCode) =>
+  apiClient.get('/api/v1/qms/cc/taxonomy/subtypes',
+    qualitySystemCode ? { params: { qualitySystemCode } } : undefined);
 
 export const getChangeControlByIdApi = (id) =>
   apiClient.get(`/api/v1/qms/change-controls/${id}`);
