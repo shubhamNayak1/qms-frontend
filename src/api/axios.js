@@ -8,12 +8,15 @@ import { ROUTES } from '../utils/constants';
 //   response.data.data.content  = array (paginated responses)
 //   response.data.data.totalElements = total count (paginated responses)
 
+// 60s default so a cold-booted backend (Render free tier spin-up, first
+// Hibernate query after warmup) has room to answer before the browser aborts.
+// File uploads override this per-request via FormData calls.
 const apiClient = axios.create({
   baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080',
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 60000,
 });
 
 // Attach JWT to every request
