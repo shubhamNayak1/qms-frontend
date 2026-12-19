@@ -19,8 +19,9 @@ export const generateManagementReviewApi = ({ from, to, kind = 'AD_HOC' }) =>
     params: { from, to, kind },
   });
 
-export const deleteManagementReviewApi = (id) =>
-  apiClient.delete(`/api/v1/reports/management-review/${id}`);
+// Packs are never deleted: they are disabled and can be enabled again.
+export const disableManagementReviewApi = (id) => apiClient.patch(`/api/v1/reports/management-review/${id}/disable`);
+export const enableManagementReviewApi  = (id) => apiClient.patch(`/api/v1/reports/management-review/${id}/enable`);
 
 export const downloadManagementReviewApi = (id) =>
   apiClient.get(`/api/v1/reports/management-review/${id}/download`, {

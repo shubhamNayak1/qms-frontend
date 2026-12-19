@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon, Search as SearchIcon,
-  Edit as EditIcon, Block as DisableIcon, Refresh as RefreshIcon,
+  Edit as EditIcon, Block as DisableIcon, CheckCircleOutline as EnableIcon, Refresh as RefreshIcon,
   LockReset as LockResetIcon,
   CloudUpload as UploadIcon,
   AssignmentInd as AssignLicenseIcon,
@@ -22,7 +22,7 @@ import PasswordPolicyChecklist from '../../components/PasswordPolicyChecklist';
 import PasswordPolicyDialog from './PasswordPolicyDialog';
 import BulkUserUploadDialog from './BulkUserUploadDialog';
 import {
-  getUsersApi, createUserApi, updateUserApi, deleteUserApi,
+  getUsersApi, createUserApi, updateUserApi, activateUserApi, deactivateUserApi,
   assignRolesApi, adminResetPasswordApi, unlockUserApi,
 } from '../../api/userApi';
 import { getAllRolesFlatApi } from '../../api/roleApi';
@@ -63,7 +63,8 @@ const normalizeUser = (u) => {
     hasActiveLicense: !!u.hasActiveLicense,
     licenseCode: u.licenseCode || '',
     status: u.isActive !== undefined ? (u.isActive ? 'ACTIVE' : 'INACTIVE') : (u.status || 'ACTIVE'),
-    disabled: u.disabled || false,
+    // Users are never deleted: "disabled" means switched off (inactive).
+    disabled: u.isActive === false || !!u.disabled,
     createdAt: u.createdAt,
     // Phase 4 Stage 9A — "Last Login" column + Unlock action
     lastLoginAt: u.lastLoginAt || null,
@@ -377,17 +378,19 @@ const UsersPage = () => {
     }
   };
 
-  const handleDelete = (id) => {
-    if (!window.confirm('Disable this user? They will no longer be able to log in.')) return;
+  // Users are never deleted: they are disabled (cannot log in) and can be enabled again.
+  const handleToggle = (row) => {
+    const turnOff = !row.disabled;
+    if (turnOff && !window.confirm('Disable this user? They will no longer be able to log in. You can enable them again later.')) return;
     esign.request({
-      meaning: 'Disable user',
-      recordRef: `User #${id}`,
+      meaning: turnOff ? 'Disable user' : 'Enable user',
+      recordRef: `User #${row.id}`,
       action: async () => {
         try {
-          await deleteUserApi(id);
+          await (turnOff ? deactivateUserApi(row.id) : activateUserApi(row.id));
           fetchUsers();
         } catch (err) {
-          setError(err.response?.data?.message || 'Failed to disable user.');
+          setError(err.response?.data?.message || (turnOff ? 'Failed to disable user.' : 'Failed to enable user.'));
           throw err;
         }
       },
@@ -510,7 +513,12 @@ const UsersPage = () => {
             </Tooltip>
           )}
           <Tooltip title="Reset password"><IconButton size="small" color="warning" onClick={() => openReset(row)}><LockResetIcon fontSize="small" /></IconButton></Tooltip>
-          <Tooltip title="Disable"><IconButton size="small" color="error" onClick={() => handleDelete(row.id)} disabled={row.disabled}><DisableIcon fontSize="small" /></IconButton></Tooltip>
+          <Tooltip title={row.disabled ? 'Enable' : 'Disable'}>
+            <IconButton size="small" color={row.disabled ? 'success' : 'error'} onClick={() => handleToggle(row)}
+                        aria-label={`${row.disabled ? 'Enable' : 'Disable'} ${row.username || 'user'}`}>
+              {row.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
+            </IconButton>
+          </Tooltip>
         </Box>
       ),
     },

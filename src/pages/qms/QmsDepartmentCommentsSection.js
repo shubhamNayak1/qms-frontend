@@ -6,16 +6,17 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon,
-  Delete as DeleteIcon,
+  Block as VoidIcon,
   Replay as ReopenIcon,   // P1 · Batch-5 — Return to Owner
 } from '@mui/icons-material';
 import {
   listDeptCommentsApi, requestDeptCommentApi, fillDeptCommentApi,
-  deleteDeptCommentApi,
+  voidDeptCommentApi,
   // Round-N (2026-07-04) tester CC-Point-2 · Issue 6.
   listDeptActionItemsApi, createDeptActionItemApi,
-  updateDeptActionItemApi, deleteDeptActionItemApi,
+  updateDeptActionItemApi, voidDeptActionItemApi,
 } from '../../api/qmsCommonApi';
+import { useVoidReason, VoidedChip, VoidedNote } from '../../components/VoidReason';
 import { listDepartmentsApi } from '../../api/orgApi';
 // Stage 15A (Batch-10) — CFT group master, shared by CC + Deviation.
 import { getCftGroupsApi } from '../../api/qmsApi';
@@ -59,6 +60,8 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
   const [editing, setEditing] = useState(null); // null = closed; {} = new; row = edit
   const [form, setForm]     = useState({ description: '', targetDate: '', status: 'PENDING' });
   const [saving, setSaving] = useState(false);
+  const [askReason, reasonDialog] = useVoidReason();
+  const liveItems = items.filter((it) => !it.voided);
 
   const fetch = useCallback(async () => {
     try {
@@ -122,13 +125,15 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
     }
   };
 
-  const remove = async (row) => {
-    if (!window.confirm(`Remove action item "${row.description.slice(0, 40)}"?`)) return;
+  // Action items are never deleted: they are voided with a reason and stay listed.
+  const voidItem = async (row) => {
+    const reason = await askReason({ title: `Void action item "${row.description.slice(0, 40)}"` });
+    if (!reason) return;
     try {
-      await deleteDeptActionItemApi(commonSlug, recordId, deptCommentId, row.id);
+      await voidDeptActionItemApi(commonSlug, recordId, deptCommentId, row.id, reason);
       await fetch();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to remove action item.');
+      setError(err.response?.data?.message || 'Failed to void the action item.');
     }
   };
 
@@ -140,7 +145,7 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
         <Typography variant="caption" sx={{
             fontWeight: 700, letterSpacing: 0.4, color: 'text.secondary', flex: 1,
           }}>
-          ACTION ITEMS ({items.length})
+          ACTION ITEMS ({liveItems.length})
         </Typography>
         {canEdit && (
           <Button size="small" startIcon={<AddIcon />} onClick={openNew}>
@@ -156,13 +161,14 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
       ) : (
         <Stack spacing={0.6}>
           {items.map((it) => {
-            const daysLeft = daysUntil(it.targetDate);
+            const daysLeft = it.voided ? null : daysUntil(it.targetDate);
             const overdue = daysLeft != null && daysLeft < 0 && it.status !== 'COMPLETED';
             const dueSoon = daysLeft != null && daysLeft >= 0 && daysLeft <= 7 && it.status !== 'COMPLETED';
             return (
               <Box key={it.id} sx={{
                   p: 0.8, border: '1px solid', borderColor: 'divider', borderRadius: 1,
                   bgcolor: overdue ? 'error.50' : dueSoon ? 'warning.50' : 'background.paper',
+                  ...(it.voided && { opacity: 0.6 }),
                 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.6 }}>
                   {/* P1 · Batch-2 — harmonised AI-###### number next to each action item. */}
@@ -170,12 +176,13 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                     <Chip size="small" variant="outlined" label={it.recordNumber}
                           sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }} />
                   )}
-                  <Typography variant="body2" sx={{ flex: 1, whiteSpace: 'pre-wrap' }}>
+                  <Typography variant="body2" sx={{ flex: 1, whiteSpace: 'pre-wrap', ...(it.voided && { textDecoration: 'line-through' }) }}>
                     {it.description}
                   </Typography>
+                  <VoidedChip row={it} />
                   <Chip size="small" color={STATUS_COLOR[it.status] || 'default'}
                         label={(it.status || 'PENDING').replace('_', ' ')} />
-                  {canEdit && (
+                  {canEdit && !it.voided && (
                     <>
                       {/* P1 · Batch-5 — "Return to Owner" quick action.
                           Lets QA/HOD flip a prematurely-completed action
@@ -202,8 +209,9 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                       <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(it)}>
                         <EditIcon fontSize="inherit" />
                       </IconButton></Tooltip>
-                      <Tooltip title="Remove"><IconButton size="small" color="error" onClick={() => remove(it)}>
-                        <DeleteIcon fontSize="inherit" />
+                      <Tooltip title="Void (reason required)"><IconButton size="small" color="error" onClick={() => voidItem(it)}
+                                                              aria-label="Void action item">
+                        <VoidIcon fontSize="inherit" />
                       </IconButton></Tooltip>
                     </>
                   )}
@@ -268,6 +276,7 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
           </Button>
         </DialogActions>
       </Dialog>
+      {reasonDialog}
     </Box>
   );
 };
@@ -301,6 +310,8 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
   const [fillTargetDate, setFillTargetDate] = useState('');
   const [fillSaving, setFillSaving]     = useState(false);
   const [fillError, setFillError]       = useState(null);
+
+  const [askDeptReason, deptReasonDialog] = useVoidReason();
 
   const fetch = useCallback(async () => {
     if (!commonSlug || !recordId) return;
@@ -416,7 +427,9 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
   };
 
   // Filter dropdown: don't show departments that already have a PENDING row.
-  const pendingDeptIds = new Set(rows.filter(r => r.status === 'PENDING')
+  // Voided requests stay listed (struck through) but no longer count anywhere.
+  const liveRows = rows.filter((r) => !r.voided);
+  const pendingDeptIds = new Set(liveRows.filter(r => r.status === 'PENDING')
                                      .map(r => r.departmentId));
 
   // Round-2 G1 — progress indicator. Tester was confused why the parent
@@ -424,9 +437,9 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
   // submitted their own row. The status correctly stays until ALL depts
   // have responded AND the QA Reviewer forwards — surface the count here
   // so it's not a mystery.
-  const completedCount = rows.filter(r => r.status === 'COMPLETED').length;
-  const pendingCount   = rows.filter(r => r.status === 'PENDING').length;
-  const allDone        = rows.length > 0 && pendingCount === 0;
+  const completedCount = liveRows.filter(r => r.status === 'COMPLETED').length;
+  const pendingCount   = liveRows.filter(r => r.status === 'PENDING').length;
+  const allDone        = liveRows.length > 0 && pendingCount === 0;
 
   // Heuristic: this user can probably FILL a row when the row's department
   // matches their own. Backend still authorises.
@@ -438,16 +451,21 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
   // QA Head / SUPER_ADMIN) — mirroring how canFill is just a heuristic.
   // Round-N (2026-07-04): freeze after the record moves past the QA
   // invite stage so QA cannot swap the dept list mid-review.
-  const canRemove = (row) => !frozen && row.status === 'PENDING';
+  const canRemove = (row) => !frozen && !row.voided && row.status === 'PENDING';
 
+  // Comment requests are never deleted: they are voided with a reason and stay listed.
   const handleRemove = async (row) => {
-    if (!window.confirm(`Remove ${row.departmentName} from the requested departments?`)) return;
+    const reason = await askDeptReason({
+      title: `Void the comment request to ${row.departmentName}`,
+      text: `${row.departmentName} will no longer need to comment. The request stays on the record, struck through, with your name, the time and this reason.`,
+    });
+    if (!reason) return;
     try {
-      await deleteDeptCommentApi(commonSlug, recordId, row.id);
+      await voidDeptCommentApi(commonSlug, recordId, row.id, reason);
       fetch();
       onChange?.();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to remove department row.');
+      setError(err.response?.data?.message || 'Failed to void the comment request.');
     }
   };
 
@@ -521,12 +539,17 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
           {rows.map((r) => (
             <Box key={r.id} sx={{
                 border: '1px solid', borderColor: 'divider', borderRadius: 1.5,
-                p: 1.2, bgcolor: r.status === 'COMPLETED' ? 'success.50' : 'warning.50',
+                p: 1.2, bgcolor: r.voided ? 'action.hover' : r.status === 'COMPLETED' ? 'success.50' : 'warning.50',
+                ...(r.voided && { opacity: 0.7 }),
               }}>
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                <Typography variant="body2" fontWeight={600}>{r.departmentName}</Typography>
-                <Chip size="small" label={r.status}
-                      color={r.status === 'COMPLETED' ? 'success' : 'warning'} />
+                <Typography variant="body2" fontWeight={600} sx={r.voided ? { textDecoration: 'line-through' } : undefined}>
+                  {r.departmentName}
+                </Typography>
+                {r.voided ? <VoidedChip row={r} /> : (
+                  <Chip size="small" label={r.status}
+                        color={r.status === 'COMPLETED' ? 'success' : 'warning'} />
+                )}
                 {r.doneByName && (
                   <Typography variant="caption" color="text.secondary">
                     by <strong>{r.doneByName}</strong>
@@ -534,7 +557,7 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
                   </Typography>
                 )}
                 <Box sx={{ flex: 1 }} />
-                {r.status === 'PENDING' && canFill(r) && (
+                {!r.voided && r.status === 'PENDING' && canFill(r) && (
                   <Tooltip title="Fill in comment">
                     <IconButton size="small" color="primary" onClick={() => openFill(r)}>
                       <EditIcon fontSize="small" />
@@ -544,13 +567,15 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
                 {/* Round-L (2026-06-27): QA can drop a PENDING row in case
                     the wrong dept was invited. */}
                 {canRemove(r) && (
-                  <Tooltip title="Remove department">
-                    <IconButton size="small" color="error" onClick={() => handleRemove(r)}>
-                      <DeleteIcon fontSize="small" />
+                  <Tooltip title="Void this request (reason required)">
+                    <IconButton size="small" color="error" onClick={() => handleRemove(r)}
+                                aria-label={`Void comment request to ${r.departmentName}`}>
+                      <VoidIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                 )}
               </Box>
+              <VoidedNote row={r} />
               {r.comment && (
                 <Typography variant="body2" sx={{ mt: 0.6, whiteSpace: 'pre-wrap' }}>
                   {r.comment}
@@ -569,13 +594,13 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
               {/* Round-N (2026-07-04) tester CC-Point-2 · Issue 6:
                   multi-action-item panel per dept row. Dept HOD adds
                   discrete items with independent target dates. */}
-              <ActionItemsList
+              {!r.voided && <ActionItemsList
                 commonSlug={commonSlug}
                 recordId={recordId}
                 deptCommentId={r.id}
                 canEdit={canFill(r)}
                 recordTargetDate={recordTargetDate}
-              />
+              />}
             </Box>
           ))}
         </Stack>
@@ -719,6 +744,7 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
           </Button>
         </DialogActions>
       </Dialog>
+      {deptReasonDialog}
     </Box>
   );
 };

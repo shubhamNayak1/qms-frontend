@@ -6,11 +6,11 @@ import {
 } from '@mui/material';
 import {
   Star as StarIcon, StarBorder as StarBorderIcon,
-  BookmarkAdd as SaveIcon, Delete as DeleteIcon,
+  BookmarkAdd as SaveIcon, Block as DisableIcon, CheckCircleOutline as EnableIcon,
   MoreVert as MoreIcon,
 } from '@mui/icons-material';
 import {
-  listSavedViewsApi, createSavedViewApi, deleteSavedViewApi,
+  listSavedViewsApi, createSavedViewApi, disableSavedViewApi, enableSavedViewApi,
   setSavedViewDefaultApi,
 } from '../../api/savedViewApi';
 import { useAuth } from '../../store/AuthContext';
@@ -106,13 +106,15 @@ const SavedViewBar = ({ moduleKey, currentFilters, onApply, onDefaultLoaded }) =
     }
   };
 
-  const remove = async (view) => {
-    if (!window.confirm(`Delete saved view "${view.name}"?`)) return;
+  // Saved views are never deleted: a disabled view stays (greyed) for its owner and can be enabled again.
+  const toggle = async (view) => {
+    const turnOff = !view.disabled;
     setBusy(true);
     try {
-      await deleteSavedViewApi(view.id);
-      setViews((prev) => prev.filter((v) => v.id !== view.id));
-      if (activeId === view.id) setActiveId(null);
+      await (turnOff ? disableSavedViewApi(view.id) : enableSavedViewApi(view.id));
+      setViews((prev) => prev.map((v) => (v.id === view.id
+        ? { ...v, disabled: turnOff, isDefault: turnOff ? false : v.isDefault } : v)));
+      if (turnOff && activeId === view.id) setActiveId(null);
     } finally {
       setBusy(false);
       setMenuAnchor(null);
@@ -134,6 +136,8 @@ const SavedViewBar = ({ moduleKey, currentFilters, onApply, onDefaultLoaded }) =
           clickable
           color={activeId === v.id ? 'primary' : 'default'}
           variant={activeId === v.id ? 'filled' : 'outlined'}
+          sx={v.disabled ? { opacity: 0.55, textDecoration: 'line-through' } : undefined}
+          title={v.disabled ? 'Disabled — use ⋮ to enable it again' : undefined}
           icon={v.isDefault ? <StarIcon fontSize="small" sx={{ color: '#F57C00 !important' }} /> : undefined}
           label={
             <Stack direction="row" alignItems="center" gap={0.5} sx={{ pr: 0.25 }}>
@@ -145,7 +149,7 @@ const SavedViewBar = ({ moduleKey, currentFilters, onApply, onDefaultLoaded }) =
               )}
             </Stack>
           }
-          onClick={() => apply(v)}
+          onClick={() => !v.disabled && apply(v)}
           onDelete={canEdit(v) ? (e) => {
             e.stopPropagation();
             setMenuView(v);
@@ -165,12 +169,14 @@ const SavedViewBar = ({ moduleKey, currentFilters, onApply, onDefaultLoaded }) =
         open={!!menuAnchor}
         onClose={() => setMenuAnchor(null)}
       >
-        <MenuItem onClick={() => menuView && setDefault(menuView)} disabled={busy}>
+        <MenuItem onClick={() => menuView && setDefault(menuView)} disabled={busy || !!menuView?.disabled}>
           {menuView?.isDefault ? <StarIcon fontSize="small" sx={{ mr: 1 }} /> : <StarBorderIcon fontSize="small" sx={{ mr: 1 }} />}
           {menuView?.isDefault ? 'Default view' : 'Set as default'}
         </MenuItem>
-        <MenuItem onClick={() => menuView && remove(menuView)} disabled={busy}>
-          <DeleteIcon fontSize="small" sx={{ mr: 1 }} /> Delete
+        <MenuItem onClick={() => menuView && toggle(menuView)} disabled={busy}>
+          {menuView?.disabled
+            ? <><EnableIcon fontSize="small" sx={{ mr: 1 }} /> Enable</>
+            : <><DisableIcon fontSize="small" sx={{ mr: 1 }} /> Disable</>}
         </MenuItem>
       </Menu>
 

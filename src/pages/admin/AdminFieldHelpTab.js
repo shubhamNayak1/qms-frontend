@@ -8,10 +8,11 @@ import {
   Refresh as RefreshIcon,
   AddCircleOutline as AddIcon,
   Edit as EditIcon,
-  DeleteOutline as DeleteIcon,
+  Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
 } from '@mui/icons-material';
 import {
-  listFieldHelpApi, saveFieldHelpApi, deleteFieldHelpApi,
+  listFieldHelpApi, saveFieldHelpApi,
 } from '../../api/fieldHelpApi';
 import { invalidateFieldHelp } from '../../hooks/useFieldHelp';
 import { SkeletonTableRows } from '../../components/ui';
@@ -94,13 +95,15 @@ const AdminFieldHelpTab = () => {
     } finally { setSaving(false); }
   };
 
-  const onDelete = async (row) => {
-    if (!window.confirm(`Delete "${row.module} · ${row.fieldKey}"?`)) return;
+  // Field help is never deleted: it is switched off and can be switched back on.
+  const onToggle = async (row) => {
+    const turnOff = !!row.enabled;
+    if (turnOff && !window.confirm(`Disable "${row.module} · ${row.fieldKey}"? The help text stops showing; you can enable it again later.`)) return;
     try {
-      await deleteFieldHelpApi(row.id);
+      await saveFieldHelpApi({ ...row, enabled: !turnOff });
       invalidateFieldHelp(row.module);
       await refresh();
-    } catch (err) { setError(err.response?.data?.message || 'Delete failed.'); }
+    } catch (err) { setError(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.')); }
   };
 
   return (
@@ -174,9 +177,10 @@ const AdminFieldHelpTab = () => {
                       <EditIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Delete">
-                    <IconButton size="small" color="error" onClick={() => onDelete(r)}>
-                      <DeleteIcon fontSize="small" />
+                  <Tooltip title={r.enabled ? 'Disable' : 'Enable'}>
+                    <IconButton size="small" color={r.enabled ? 'error' : 'success'} onClick={() => onToggle(r)}
+                                aria-label={`${r.enabled ? 'Disable' : 'Enable'} ${r.module} ${r.fieldKey}`}>
+                      {r.enabled ? <DisableIcon fontSize="small" /> : <EnableIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
                 </TableCell>

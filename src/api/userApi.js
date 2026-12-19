@@ -33,8 +33,7 @@ export const createUserApi = (data) =>
 export const updateUserApi = (id, data) =>
   apiClient.put(`/api/v1/users/${id}`, data);
 
-export const deleteUserApi = (id) =>
-  apiClient.delete(`/api/v1/users/${id}`);
+// Users are never deleted: use deactivateUserApi (disable) / activateUserApi (enable).
 
 // AssignRolesRequest: { roleIds: [1,2] }
 export const assignRolesApi = (id, roleIds) =>

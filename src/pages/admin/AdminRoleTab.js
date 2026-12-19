@@ -10,6 +10,7 @@ import {
   AddCircleOutline as AddIcon,
   Edit as EditIcon,
   Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   Refresh as RefreshIcon,
   GridOn as MatrixIcon,
   ContentCopy as CloneIcon,
@@ -17,7 +18,7 @@ import {
 import AdminRoleMatrixDialog from './AdminRoleMatrixDialog';
 import {
   getAllRolesFlatApi, createRoleApi, updateRoleApi,
-  deleteRoleApi, assignPermissionsApi, cloneRoleApi,
+  disableRoleApi, enableRoleApi, assignPermissionsApi, cloneRoleApi,
 } from '../../api/roleApi';
 import { getAllPermissionsFlatApi } from '../../api/permissionApi';
 import useESignGuard from '../../hooks/useESignGuard';
@@ -187,7 +188,7 @@ const AdminRoleTab = () => {
   const fetchAll = async () => {
     setLoading(true); setError(null);
     try {
-      const [r, p] = await Promise.all([getAllRolesFlatApi(), getAllPermissionsFlatApi()]);
+      const [r, p] = await Promise.all([getAllRolesFlatApi(true), getAllPermissionsFlatApi()]);
       setRoles(r.data?.data || []);
       setAllPerms(p.data?.data || []);
     } catch (err) {
@@ -199,17 +200,19 @@ const AdminRoleTab = () => {
 
   useEffect(() => { fetchAll(); }, []);
 
-  const handleDelete = (role) => {
-    if (!window.confirm(`Disable role ${role.name}? Users still carrying it will keep their permissions until reassigned.`)) return;
+  // Roles are never deleted: they are disabled (hidden from role pickers) and can be enabled again.
+  const handleToggle = (role) => {
+    const turnOff = !role.disabled;
+    if (turnOff && !window.confirm(`Disable role ${role.name}? It can no longer be given to users. You can enable it again later.`)) return;
     esign.request({
-      meaning: `Disable role: ${role.name}`,
+      meaning: `${turnOff ? 'Disable' : 'Enable'} role: ${role.name}`,
       recordRef: `Role #${role.id}`,
       action: async () => {
         try {
-          await deleteRoleApi(role.id);
+          await (turnOff ? disableRoleApi(role.id) : enableRoleApi(role.id));
           fetchAll();
         } catch (err) {
-          setError(err.response?.data?.message || 'Failed to disable role.');
+          setError(err.response?.data?.message || (turnOff ? 'Failed to disable role.' : 'Failed to enable role.'));
           throw err;
         }
       },
@@ -256,8 +259,11 @@ const AdminRoleTab = () => {
             </TableHead>
             <TableBody>
               {roles.map((r) => (
-                <TableRow key={r.id} hover>
-                  <TableCell><Typography variant="body2" fontFamily="monospace">{r.name}</Typography></TableCell>
+                <TableRow key={r.id} hover sx={r.disabled ? { '& td': { color: 'text.disabled' } } : undefined}>
+                  <TableCell>
+                    <Typography variant="body2" fontFamily="monospace" component="span">{r.name}</Typography>
+                    {r.disabled && <Chip label="Disabled" size="small" variant="outlined" sx={{ ml: 1, height: 20, fontSize: 11 }} />}
+                  </TableCell>
                   <TableCell>{r.displayName || '—'}</TableCell>
                   <TableCell align="right">
                     <Chip label={r.permissions?.length ?? r.permissionCount ?? 0} size="small" />
@@ -287,12 +293,13 @@ const AdminRoleTab = () => {
                         <CloneIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title={r.isSystemRole ? 'System role cannot be disabled' : 'Disable'}>
+                    <Tooltip title={r.isSystemRole ? 'System role cannot be disabled' : r.disabled ? 'Enable' : 'Disable'}>
                       <span>
-                        <IconButton size="small" color="warning"
+                        <IconButton size="small" color={r.disabled ? 'success' : 'warning'}
                                     disabled={r.isSystemRole}
-                                    onClick={() => handleDelete(r)}>
-                          <DisableIcon fontSize="small" />
+                                    onClick={() => handleToggle(r)}
+                                    aria-label={`${r.disabled ? 'Enable' : 'Disable'} role ${r.name}`}>
+                          {r.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
                         </IconButton>
                       </span>
                     </Tooltip>

@@ -15,5 +15,6 @@ export const updateSavedViewApi = (id, data) =>
 export const setSavedViewDefaultApi = (id) =>
   apiClient.patch(`/api/v1/qms/saved-views/${id}/default`);
 
-export const deleteSavedViewApi = (id) =>
-  apiClient.delete(`/api/v1/qms/saved-views/${id}`);
+// Saved views are never deleted: they are disabled and can be enabled again.
+export const disableSavedViewApi = (id) => apiClient.patch(`/api/v1/qms/saved-views/${id}/disable`);
+export const enableSavedViewApi  = (id) => apiClient.patch(`/api/v1/qms/saved-views/${id}/enable`);

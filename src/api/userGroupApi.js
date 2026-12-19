@@ -21,12 +21,16 @@ export const createUserGroupApi = (body) =>
 export const updateUserGroupApi = (id, body) =>
   apiClient.put(`/api/v1/user-groups/${id}`, body);
 
+// Groups are never deleted: they are disabled (retired) and can be enabled again.
 export const retireUserGroupApi = (id) =>
-  apiClient.delete(`/api/v1/user-groups/${id}`);
+  apiClient.patch(`/api/v1/user-groups/${id}/disable`);
+export const enableUserGroupApi = (id) =>
+  apiClient.patch(`/api/v1/user-groups/${id}/enable`);
 
 // Body: { userId, roleInGroup ("MEMBER" | "LEAD") }
 export const addUserGroupMemberApi = (groupId, body) =>
   apiClient.post(`/api/v1/user-groups/${groupId}/members`, body);
 
+// Ends the membership (kept in history); nothing is deleted.
 export const removeUserGroupMemberApi = (groupId, userId) =>
-  apiClient.delete(`/api/v1/user-groups/${groupId}/members/${userId}`);
+  apiClient.post(`/api/v1/user-groups/${groupId}/members/${userId}/remove`);

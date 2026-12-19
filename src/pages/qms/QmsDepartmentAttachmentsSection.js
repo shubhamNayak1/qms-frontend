@@ -7,16 +7,17 @@ import {
 import {
   Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon,
   CheckCircle as ApproveIcon, Cancel as RejectIcon,
-  DeleteOutline as DeleteIcon, AttachFile as AttachIcon,
+  Block as VoidIcon, AttachFile as AttachIcon,
   History as HistoryIcon,
 } from '@mui/icons-material';
 import {
   listDeptAttachmentsApi, requestDeptAttachmentApi, uploadDeptAttachmentApi,
-  decideDeptAttachmentApi, deleteDeptAttachmentApi,
+  decideDeptAttachmentApi, voidDeptAttachmentApi,
   listActionItemsForDeptApi, recordActionItemExtensionApi,
   getDeptAttachmentVersionsApi,
 } from '../../api/qmsCommonApi';
 import { listDepartmentsApi } from '../../api/orgApi';
+import { useVoidReason, VoidedChip, VoidedNote } from '../../components/VoidReason';
 import { getDocumentsApi } from '../../api/dmsApi';
 import { formatDateTime } from '../../utils/helpers';
 
@@ -90,6 +91,8 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
   const [decideComment, setDecideComment] = useState('');
   const [decideSaving, setDecideSaving]   = useState(false);
   const [decideError, setDecideError]     = useState(null);
+
+  const [askReason, reasonDialog] = useVoidReason();
 
   const fetch = useCallback(async () => {
     if (!commonSlug || !recordId) return;
@@ -245,13 +248,18 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
     }
   };
 
-  const handleDelete = async (row) => {
-    if (!window.confirm(`Remove ${row.departmentName}'s attachment row?`)) return;
+  // Attachment rows are never deleted: they are voided with a reason and stay listed.
+  const handleVoid = async (row) => {
+    const reason = await askReason({
+      title: `Void ${row.departmentName}'s attachment row`,
+      text: `${row.departmentName} will no longer need to upload here. The row stays on the record, struck through, with your name, the time and this reason.`,
+    });
+    if (!reason) return;
     try {
-      await deleteDeptAttachmentApi(commonSlug, recordId, row.id);
+      await voidDeptAttachmentApi(commonSlug, recordId, row.id, reason);
       fetch();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to remove row.');
+      setError(err.response?.data?.message || 'Failed to void the row.');
     }
   };
 
@@ -268,7 +276,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
     !!currentUser?.departmentId && currentUser.departmentId === row.departmentId;
 
   // Pending dept ids — block re-inviting a dept that already has an open row.
-  const openDeptIds = new Set(rows.filter(r => r.status !== 'APPROVED').map(r => r.departmentId));
+  const openDeptIds = new Set(rows.filter(r => !r.voided && r.status !== 'APPROVED').map(r => r.departmentId));
 
   return (
     <Box>
@@ -310,12 +318,16 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
             <Box key={r.id} sx={{
                 border: '1px solid', borderColor: 'divider', borderRadius: 1.5,
                 p: 1.2,
-                bgcolor: r.status === 'APPROVED' ? 'success.50' :
+                bgcolor: r.voided ? 'action.hover' :
+                         r.status === 'APPROVED' ? 'success.50' :
                          r.status === 'REJECTED' ? 'error.50'   : 'warning.50',
+                ...(r.voided && { opacity: 0.7 }),
               }}>
               <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                <Typography variant="body2" fontWeight={600}>{r.departmentName}</Typography>
-                <Chip size="small" label={r.status} color={statusColor(r.status)} />
+                <Typography variant="body2" fontWeight={600} sx={r.voided ? { textDecoration: 'line-through' } : undefined}>
+                  {r.departmentName}
+                </Typography>
+                {r.voided ? <VoidedChip row={r} /> : <Chip size="small" label={r.status} color={statusColor(r.status)} />}
                 {r.dmsDocumentNumber && (
                   <Tooltip title={r.dmsDocumentTitle || ''}>
                     <Chip size="small" icon={<AttachIcon fontSize="small" />}
@@ -333,7 +345,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                 <Box sx={{ flex: 1 }} />
 
                 {/* Dept upload / re-upload */}
-                {(r.status !== 'APPROVED') && canFill(r) && (
+                {!r.voided && (r.status !== 'APPROVED') && canFill(r) && (
                   <Tooltip title={r.attachmentRef ? 'Update upload' : 'Upload attachment'}>
                     <IconButton size="small" color="primary" onClick={() => openUpload(r)}>
                       <EditIcon fontSize="small" />
@@ -342,7 +354,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                 )}
 
                 {/* Head QA decisions — only when there's an attachment to review */}
-                {r.attachmentRef && r.status !== 'APPROVED' && (
+                {!r.voided && r.attachmentRef && r.status !== 'APPROVED' && (
                   <>
                     <Tooltip title="Approve attachment">
                       <IconButton size="small" color="success"
@@ -378,15 +390,17 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                   </Tooltip>
                 )}
 
-                {/* Soft-delete (only on non-APPROVED rows) */}
-                {r.status !== 'APPROVED' && (
-                  <Tooltip title="Remove row">
-                    <IconButton size="small" onClick={() => handleDelete(r)}>
-                      <DeleteIcon fontSize="small" />
+                {/* Void (only on non-APPROVED rows; reason required) */}
+                {!r.voided && r.status !== 'APPROVED' && (
+                  <Tooltip title="Void this row (reason required)">
+                    <IconButton size="small" color="error" onClick={() => handleVoid(r)}
+                                aria-label={`Void ${r.departmentName} attachment row`}>
+                      <VoidIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                 )}
               </Box>
+              <VoidedNote row={r} />
 
               {r.dmsDocumentTitle && (
                 <Typography variant="body2" sx={{ mt: 0.4 }}>
@@ -635,6 +649,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
           <Button onClick={() => setHistoryRow(null)}>Close</Button>
         </DialogActions>
       </Dialog>
+      {reasonDialog}
     </Box>
   );
 };

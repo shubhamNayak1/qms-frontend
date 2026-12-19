@@ -377,7 +377,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       setDeptComments([]); return;
     }
     listDeptCommentsApi('capa', record.id)
-      .then(({ data }) => setDeptComments(data?.data || []))
+      .then(({ data }) => setDeptComments((data?.data || []).filter((r) => !r.voided)))   // voided requests no longer count
       .catch(() => setDeptComments([]));
   }, [record?.id, status]);
   useEffect(() => { refreshDeptComments(); }, [refreshDeptComments]);

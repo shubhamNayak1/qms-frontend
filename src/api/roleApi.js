@@ -3,8 +3,9 @@ import apiClient from './axios';
 export const getRolesApi = (params) =>
   apiClient.get('/api/v1/roles', { params });
 
-export const getAllRolesFlatApi = () =>
-  apiClient.get('/api/v1/roles/all');
+// includeDisabled: the roles admin page lists disabled roles too (pickers do not).
+export const getAllRolesFlatApi = (includeDisabled = false) =>
+  apiClient.get('/api/v1/roles/all', { params: includeDisabled ? { includeDisabled: true } : undefined });
 
 export const getRoleByIdApi = (id) =>
   apiClient.get(`/api/v1/roles/${id}`);
@@ -16,8 +17,9 @@ export const createRoleApi = (data) =>
 export const updateRoleApi = (id, data) =>
   apiClient.put(`/api/v1/roles/${id}`, data);
 
-export const deleteRoleApi = (id) =>
-  apiClient.delete(`/api/v1/roles/${id}`);
+// Roles are never deleted: they are disabled and can be enabled again.
+export const disableRoleApi = (id) => apiClient.patch(`/api/v1/roles/${id}/disable`);
+export const enableRoleApi  = (id) => apiClient.patch(`/api/v1/roles/${id}/enable`);
 
 // AssignPermissionsRequest: { permissionIds: [] }
 export const assignPermissionsApi = (id, permissionIds) =>

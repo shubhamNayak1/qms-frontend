@@ -5,13 +5,13 @@ import {
 } from '@mui/material';
 import {
   UploadFileOutlined as UploadIcon,
-  DeleteOutline as DeleteIcon,
+  Close as ClearIcon,
   PictureAsPdfOutlined as PdfIcon,
   CheckCircleOutline as OwnIcon,
   SubdirectoryArrowRight as InheritIcon,
 } from '@mui/icons-material';
 import {
-  listPdfTemplatesApi, savePdfTemplateApi, deletePdfTemplateApi, samplePdfTemplateApi,
+  listPdfTemplatesApi, savePdfTemplateApi, samplePdfTemplateApi,
 } from '../../api/pdfTemplateApi';
 import { Segmented, SettingsSkeleton, UI } from '../../components/ui';
 import { useAuth } from '../../store/AuthContext';
@@ -286,16 +286,19 @@ const AdminPdfTemplateTab = () => {
     } finally { setBusy(null); }
   };
 
-  const resetToCommon = async () => {
+  // An area's own design is never deleted: it is switched off (the default design then applies)
+  // and can be switched back on with "Use this design".
+  const toggleOwn = async () => {
     if (!own) return;
-    if (!window.confirm(`${areaLabel(area)} PDFs will use the "All documents" design again. Continue?`)) return;
+    const turnOff = !!own.enabled;
+    if (turnOff && !window.confirm(`${areaLabel(area)} PDFs will use the "All documents" design. This design is kept and can be turned back on. Continue?`)) return;
     setBusy('reset'); setError(null);
     try {
-      await deletePdfTemplateApi(own.id);
+      await savePdfTemplateApi({ ...pick(own), module: area, enabled: !turnOff });
       await load();
-      setNotice(`${areaLabel(area)} now uses the "All documents" design.`);
+      setNotice(turnOff ? `${areaLabel(area)} now uses the "All documents" design.` : `${areaLabel(area)} uses its own design again.`);
     } catch (e) {
-      setError(e.response?.data?.message || 'Could not reset.');
+      setError(e.response?.data?.message || 'Could not change the design.');
     } finally { setBusy(null); }
   };
 
@@ -371,7 +374,7 @@ const AdminPdfTemplateTab = () => {
                   {form.logoData ? 'Replace' : 'Upload'}
                 </Button>
                 {form.logoData && (
-                  <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={() => set('logoData')(null)}>Remove</Button>
+                  <Button size="small" color="error" startIcon={<ClearIcon />} onClick={() => set('logoData')(null)}>Clear</Button>
                 )}
                 {!form.logoData && inheritedLogo && <Typography variant="caption" color="text.secondary">Using the default logo</Typography>}
               </Stack>
@@ -506,7 +509,9 @@ const AdminPdfTemplateTab = () => {
             {dirty && <Button onClick={() => setForm(saved)} disabled={busy != null}>Discard changes</Button>}
             <Box sx={{ flex: 1 }} />
             {own && area !== 'COMMON' && (
-              <Button color="error" onClick={resetToCommon} disabled={busy != null}>Use the default design</Button>
+              <Button color={own.enabled ? 'error' : 'success'} onClick={toggleOwn} disabled={busy != null || dirty}>
+                {own.enabled ? 'Disable this design' : 'Enable this design'}
+              </Button>
             )}
           </Stack>
         </Card>

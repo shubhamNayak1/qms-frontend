@@ -18,7 +18,8 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon,
-  Delete as DeleteIcon,
+  Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   Edit as EditIcon,
   Save as SaveIcon,
   ExpandMore as ExpandIcon,
@@ -30,7 +31,7 @@ import {
   updateProgramAssessmentApi,
   addQuestionApi,
   updateQuestionApi,
-  deleteQuestionApi,
+  disableQuestionApi, enableQuestionApi,
 } from '../../api/lmsApi';
 
 const QUESTION_TYPES = [
@@ -275,13 +276,15 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
     }
   };
 
-  const handleDeleteQuestion = async (qId) => {
-    if (!window.confirm('Delete this question?')) return;
+  // Questions are never deleted: a disabled question is kept but not asked or scored.
+  const handleToggleQuestion = async (q) => {
+    const turnOff = !q.disabled;
+    if (turnOff && !window.confirm('Disable this question? Trainees will no longer see it and it will not count toward marks. You can enable it again later.')) return;
     try {
-      await deleteQuestionApi(programId, qId);
+      await (turnOff ? disableQuestionApi(programId, q.id) : enableQuestionApi(programId, q.id));
       await load();
     } catch (e) {
-      setError(e.response?.data?.message || 'Failed to delete question.');
+      setError(e.response?.data?.message || (turnOff ? 'Failed to disable the question.' : 'Failed to enable the question.'));
     }
   };
 
@@ -296,7 +299,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
           <Typography variant="subtitle2" fontWeight={700}>
             Online Exam Setup
             {questions.length > 0 && (
-              <Chip label={`${questions.length} Q`} size="small" sx={{ ml: 1 }} />
+              <Chip label={`${questions.filter((q) => !q.disabled).length} Q`} size="small" sx={{ ml: 1 }} />
             )}
             {assessment?.totalMarks > 0 && (
               <Chip label={`${assessment.totalMarks} marks`} size="small" color="primary" variant="outlined" sx={{ ml: 0.5 }} />
@@ -415,9 +418,10 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
               key={q.id}
               sx={{
                 border: '1px solid', borderColor: 'divider', borderRadius: 1,
-                mb: 0.75, bgcolor: 'background.paper',
+                mb: 0.75, bgcolor: q.disabled ? 'action.hover' : 'background.paper',
                 flexDirection: 'column', alignItems: 'flex-start',
                 pr: 8,
+                ...(q.disabled && { opacity: 0.65 }),
               }}
             >
               <Box sx={{ display: 'flex', width: '100%', alignItems: 'center', gap: 1 }}>
@@ -433,6 +437,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
                   color="primary"
                 />
                 <Chip label={`${q.marks} mark${q.marks !== 1 ? 's' : ''}`} size="small" />
+                {q.disabled && <Chip label="Disabled · not asked" size="small" variant="outlined" />}
                 <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
                   <Tooltip title="Edit">
                     <IconButton
@@ -442,9 +447,10 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
                       <EditIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Delete">
-                    <IconButton size="small" color="error" onClick={() => handleDeleteQuestion(q.id)}>
-                      <DeleteIcon fontSize="small" />
+                  <Tooltip title={q.disabled ? 'Enable' : 'Disable'}>
+                    <IconButton size="small" color={q.disabled ? 'success' : 'error'} onClick={() => handleToggleQuestion(q)}
+                                aria-label={`${q.disabled ? 'Enable' : 'Disable'} question ${i + 1}`}>
+                      {q.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
                 </Box>

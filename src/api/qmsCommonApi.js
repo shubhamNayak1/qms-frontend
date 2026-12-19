@@ -22,8 +22,9 @@ export const createLineItemApi = (recordType, recordId, data) =>
 export const updateLineItemApi = (recordType, recordId, lineItemId, data) =>
   apiClient.put(`${root(recordType, recordId)}/line-items/${lineItemId}`, data);
 
-export const deleteLineItemApi = (recordType, recordId, lineItemId) =>
-  apiClient.delete(`${root(recordType, recordId)}/line-items/${lineItemId}`);
+// Rows inside a record are never deleted: they are voided with a reason and stay on the record.
+export const voidLineItemApi = (recordType, recordId, lineItemId, reason) =>
+  apiClient.post(`${root(recordType, recordId)}/line-items/${lineItemId}/void`, { reason });
 
 // ── Department comments (multi-dept fan-out) ──
 export const listDeptCommentsApi = (recordType, recordId) =>
@@ -40,8 +41,8 @@ export const fillDeptCommentApi = (recordType, recordId, commentRowId, payload) 
 
 // Round-L (2026-06-27): soft-delete a PENDING dept-comment row so QA
 // can fix an accidental invite. Backend rejects COMPLETED rows.
-export const deleteDeptCommentApi = (recordType, recordId, commentRowId) =>
-  apiClient.delete(`${root(recordType, recordId)}/department-comments/${commentRowId}`);
+export const voidDeptCommentApi = (recordType, recordId, commentRowId, reason) =>
+  apiClient.post(`${root(recordType, recordId)}/department-comments/${commentRowId}/void`, { reason });
 
 // ── Round-N (2026-07-04) tester CC-Point-2 · Issue 6 ────────────
 // Department Action Items — each dept-comment row can carry many
@@ -61,8 +62,8 @@ export const createDeptActionItemApi = (recordType, recordId, commentRowId, payl
 export const updateDeptActionItemApi = (recordType, recordId, commentRowId, itemId, payload) =>
   apiClient.put(`${actionRoot(recordType, recordId, commentRowId)}/${itemId}`, payload);
 
-export const deleteDeptActionItemApi = (recordType, recordId, commentRowId, itemId) =>
-  apiClient.delete(`${actionRoot(recordType, recordId, commentRowId)}/${itemId}`);
+export const voidDeptActionItemApi = (recordType, recordId, commentRowId, itemId, reason) =>
+  apiClient.post(`${actionRoot(recordType, recordId, commentRowId)}/${itemId}/void`, { reason });
 
 // ── Department attachments (per-dept file upload + Head QA approval) ──
 //
@@ -114,8 +115,8 @@ export const decideDeptAttachmentApi = (recordType, recordId, rowId, payload) =>
   apiClient.post(`${root(recordType, recordId)}/department-attachments/${rowId}/decide`, payload);
 
 // Soft-delete a non-APPROVED row (e.g. invited the wrong dept).
-export const deleteDeptAttachmentApi = (recordType, recordId, rowId) =>
-  apiClient.delete(`${root(recordType, recordId)}/department-attachments/${rowId}`);
+export const voidDeptAttachmentApi = (recordType, recordId, rowId, reason) =>
+  apiClient.post(`${root(recordType, recordId)}/department-attachments/${rowId}/void`, { reason });
 
 // Upload history for one dept-attachment row — newest first.
 export const getDeptAttachmentVersionsApi = (recordType, recordId, rowId) =>

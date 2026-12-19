@@ -17,8 +17,6 @@ export const getReportSubscriptionApi = (id) =>
 export const saveReportSubscriptionApi = (payload) =>
   apiClient.post('/api/v1/reports/subscriptions', payload);
 
-export const deleteReportSubscriptionApi = (id) =>
-  apiClient.delete(`/api/v1/reports/subscriptions/${id}`);
 
 export const runReportSubscriptionApi = (id) =>
   apiClient.post(`/api/v1/reports/subscriptions/${id}/run-now`);
