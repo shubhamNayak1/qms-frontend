@@ -42,12 +42,30 @@ const STATUS_MAP = {
   REVOKED:                   'rejected',
 };
 
+// Readable stage names — one style everywhere ("Pending QA evaluation"),
+// matching the stage cards and the stepper.
+export const STATUS_TEXT = {
+  DRAFT: 'Draft', REOPENED: 'Reopened', CANCELLED: 'Cancelled', REJECTED: 'Rejected', CLOSED: 'Closed',
+  PENDING_REVIEW: 'Pending peer review', PENDING_HOD: 'Pending HOD assessment',
+  PENDING_QA_REVIEW: 'Pending QA evaluation', PENDING_DEPT_COMMENT: 'Pending dept comments',
+  PENDING_RA_REVIEW: 'Pending RA evaluation', PENDING_CUSTOMER_COMMENT: 'Pending customer comment',
+  PENDING_SITE_HEAD: 'Pending Site Head', PENDING_HEAD_QA: 'Pending Head QA approval',
+  PENDING_INVESTIGATION: 'Pending QA investigation', PENDING_ATTACHMENTS: 'Pending dept attachments',
+  PENDING_VERIFICATION: 'Pending verification', PENDING_VERIFICATION_REVIEW: 'Pending verification review',
+  EFFECTIVENESS_PENDING: 'Effectiveness check due', EFFECTIVENESS_REVIEW: 'Effectiveness review',
+  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', IN_PROGRESS: 'In progress',
+};
+export const statusText = (status) => {
+  const k = String(status || '').toUpperCase();
+  return STATUS_TEXT[k] || (k ? k.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()) : '—');
+};
+
 const StatusChip = ({ status, label, overdue, size = 'small' }) => {
   // If `overdue` is true, override whatever the status says — the
   // audit-urgency signal beats the lifecycle one.
   const key  = overdue ? 'overdue' : STATUS_MAP[String(status || '').toUpperCase()] || 'draft';
   const tok  = tokens.status[key];
-  const text = label || tok.label || status || '—';
+  const text = label || (overdue ? tok.label : statusText(status));
 
   const dense = size === 'small';
   return (
