@@ -26,6 +26,7 @@ import {
   getDocumentVersionsApi,
   getDocumentApprovalsApi,
   downloadDocumentApi,
+  saveDocumentDownload,
   acknowledgeDocumentApi,
   submitDocumentApi,
   approveDocumentApi,
@@ -214,20 +215,10 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
     setDlError(null);
     try {
       const res = await downloadDocumentApi(doc.id);
-      const s3Url = res.headers?.['x-download-url'];
-      if (s3Url) {
-        window.open(s3Url, '_blank');
-        const logId = res.headers?.['x-download-log-id'];
-        if (doc.isControlled && logId) {
-          await acknowledgeDocumentApi(logId).catch(() => {});
-        }
-      } else {
-        const url = URL.createObjectURL(new Blob([res.data]));
-        const a   = document.createElement('a');
-        a.href    = url;
-        a.download = doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
+      const fromS3 = saveDocumentDownload(res, doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`);
+      const logId = res.headers?.['x-download-log-id'];
+      if (fromS3 && doc.isControlled && logId) {
+        await acknowledgeDocumentApi(logId).catch(() => {});
       }
     } catch (_) {
       setDlError('Download failed. Please try again.');

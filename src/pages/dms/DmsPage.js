@@ -14,7 +14,7 @@ import { Segmented, EmptyState, UI, PageSkeleton } from '../../components/ui';
 import { ROUTES }           from '../../utils/constants';
 import apiClient            from '../../api/axios';
 import {
-  getDocumentsApi, downloadDocumentApi, acknowledgeDocumentApi,
+  getDocumentsApi, downloadDocumentApi, acknowledgeDocumentApi, saveDocumentDownload,
 } from '../../api/dmsApi';
 import UploadDocumentDialog, { DOC_CATEGORIES } from './UploadDocumentDialog';
 import DocumentDetailDrawer from './DocumentDetailDrawer';
@@ -47,13 +47,6 @@ const normDoc = (d) => ({
   fileName:       d.originalFilename,
   downloads:      d.downloadCount ?? 0,
 });
-
-const triggerBlobDownload = (data, fileName) => {
-  const url = URL.createObjectURL(new Blob([data]));
-  const a   = document.createElement('a');
-  a.href = url; a.download = fileName; a.click();
-  URL.revokeObjectURL(url);
-};
 
 const VIEWS = {
   desk:    { label: 'Control desk', subtitle: 'Approvals, publishing and periodic reviews across the document set.' },
@@ -137,15 +130,11 @@ const DmsPage = () => {
   const handleDownload = async (row) => {
     setDlBusy((p) => ({ ...p, [row.id]: true }));
     try {
-      const res   = await downloadDocumentApi(row.id);
-      const s3Url = res.headers?.['x-download-url'];
-      if (s3Url) {
-        window.open(s3Url, '_blank');
-        const logId = res.headers?.['x-download-log-id'];
-        if (row.isControlled && logId) await acknowledgeDocumentApi(logId).catch(() => {});
-      } else {
-        triggerBlobDownload(res.data, row.fileName || `${row.documentNumber || row.docNumber}-v${row.version}.pdf`);
-      }
+      const res = await downloadDocumentApi(row.id);
+      const fromS3 = saveDocumentDownload(res,
+        row.fileName || `${row.documentNumber || row.docNumber}-v${row.version}.pdf`);
+      const logId = res.headers?.['x-download-log-id'];
+      if (fromS3 && row.isControlled && logId) await acknowledgeDocumentApi(logId).catch(() => {});
     } catch (_) {
       showToast('Download failed.', 'error');
     } finally {
