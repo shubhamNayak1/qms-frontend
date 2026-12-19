@@ -18,6 +18,7 @@ import { getQmsDashboardApi, getEffectivenessStatsApi } from '../../api/qmsApi';
 import { getMyHiddenTilesApi, getDashboardInsightsApi, getMyCalendarApi } from '../../api/dashboardTileApi';
 import QmsInsightsSection, { DashboardHero } from './QmsInsightsSection';
 import PersonalCalendar from './PersonalCalendar';
+import ModuleSummary from './ModuleSummary';
 import { getUsersApi } from '../../api/userApi';
 import { getDocumentStatsApi } from '../../api/dmsApi';
 import { getLmsComplianceDashboardApi } from '../../api/lmsApi';
@@ -156,7 +157,16 @@ const DashboardPage = () => {
         </Box>
       )}
 
-      {grouped.filter(({ group }) => !(insights && group === 'QMS')).map(({ group, cards }) => (
+      {/* With the insights section, the rest of the system is one row of
+          matching cards; without it (no QMS access) the older layout stays. */}
+      {insights && (
+        <ModuleSummary dms={hasDMS ? dms : null} lms={hasLMS ? lms : null}
+                       auditStats={hasAudit ? auditStats : null} users={hasUsers ? users : null}
+                       reports={hasReport ? reports : null} hiddenTiles={hiddenTiles}
+                       navigate={navigate} routes={ROUTES} />
+      )}
+
+      {!insights && grouped.map(({ group, cards }) => (
         <Box key={group} sx={{ mb: 2.5 }}>
           <Typography
             variant="overline"
@@ -189,6 +199,7 @@ const DashboardPage = () => {
       )}
 
       {/* ── ROW 1: Primary module overview + Action Required ── */}
+      {!insights && (
       <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
 
         {/* QMS Overview — full-featured module card */}
@@ -340,9 +351,10 @@ const DashboardPage = () => {
           </Card>
         </Grid>
       </Grid>
+      )}
 
       {/* ── ROW 2: DMS (if QMS shown) · Training & Compliance · Audit Trail ── */}
-      {(() => {
+      {!insights && (() => {
         const row2 = [
           hasQMS && hasDMS && dms   && 'dms',
           hasLMS && lms             && 'lms',

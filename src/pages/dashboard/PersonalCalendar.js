@@ -72,7 +72,7 @@ const AgendaRow = ({ e, today, onOpen }) => (
   </Box>
 );
 
-const PersonalCalendar = ({ data, view: viewProp, onViewChange }) => {
+const PersonalCalendar = ({ data, view: viewProp, onViewChange, wide }) => {
   const navigate = useNavigate();
   const today = iso(new Date());
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -127,7 +127,11 @@ const PersonalCalendar = ({ data, view: viewProp, onViewChange }) => {
   const overdueN = events.filter((e) => e.overdue).length;
 
   return (
-    <Card sx={{ overflow: 'hidden' }}>
+    // `wide`: when the card spans the page (below lg), month and agenda sit
+    // side by side instead of a very wide month above a long list.
+    <Card sx={{ overflow: 'hidden', display: 'grid',
+                gridTemplateColumns: wide ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)', lg: 'minmax(0, 1fr)' }
+                                          : 'minmax(0, 1fr)' }}>
       <Box sx={{ px: 2.5, pt: 2.25, pb: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
           <Box sx={{ flex: 1 }}>
@@ -244,14 +248,16 @@ const PersonalCalendar = ({ data, view: viewProp, onViewChange }) => {
       </Box>
 
       {/* Agenda */}
-      <Box sx={{ borderTop: '1px solid', borderColor: 'divider', bgcolor: '#FBFCFE' }}>
+      <Box sx={{ borderTop: wide ? { xs: '1px solid', md: 'none', lg: '1px solid' } : '1px solid',
+                 borderLeft: wide ? { xs: 'none', md: '1px solid', lg: 'none' } : 'none',
+                 borderColor: 'divider', bgcolor: '#FBFCFE', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, pt: 1.5, pb: 0.5 }}>
           <Typography variant="overline" sx={{ flex: 1, fontWeight: 700, color: 'text.secondary', letterSpacing: '.08em' }}>
             {selected ? fmtLong(selected) : 'Up next'} · {list.length}
           </Typography>
           {selected && <Button size="small" onClick={() => setSelected(null)}>All dates</Button>}
         </Box>
-        <Box sx={{ maxHeight: 360, overflowY: 'auto', px: 1.5, pb: 1.5 }}>
+        <Box sx={{ maxHeight: wide ? { xs: 360, md: 470, lg: 360 } : 360, overflowY: 'auto', px: 1.5, pb: 1.5 }}>
           {list.length === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
               {selected ? 'Nothing due on this day.' : 'Nothing scheduled. You’re all caught up.'}

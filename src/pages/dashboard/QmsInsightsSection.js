@@ -185,16 +185,20 @@ const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) =>
       </Grid>
 
       <Grid item xs={12} lg={4} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, '& > *': { flexShrink: 0 }, '& > .MuiCard-root': { height: 'auto' } }}>
-        {calendar && <Box id="my-schedule" sx={{ scrollMarginTop: 80 }}><PersonalCalendar data={calendar} view={scheduleView} onViewChange={onScheduleView} /></Box>}
+        {calendar && <Box id="my-schedule" sx={{ scrollMarginTop: 80 }}><PersonalCalendar data={calendar} view={scheduleView} onViewChange={onScheduleView} wide /></Box>}
+        {/* Below lg this column spans the page: put the two small charts side by side. */}
         {data && (
-          <Panel title="Age of open records" subtitle="Days since raised">
-            <ColumnChart rows={aging} height={140} />
-          </Panel>
-        )}
-        {data && depts.length > 1 && (
-          <Panel title="Load by department" subtitle="Open records · red share overdue">
-            <BarList rows={depts} />
-          </Panel>
+          <Box sx={{ display: 'grid', gap: 2.5, alignItems: 'stretch',
+                     gridTemplateColumns: { xs: '1fr', md: depts.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr', lg: '1fr' } }}>
+            <Panel title="Age of open records" subtitle="Days since raised">
+              <ColumnChart rows={aging} height={140} />
+            </Panel>
+            {depts.length > 1 && (
+              <Panel title="Load by department" subtitle="Open records · red share overdue">
+                <BarList rows={depts} />
+              </Panel>
+            )}
+          </Box>
         )}
       </Grid>
     </Grid>
