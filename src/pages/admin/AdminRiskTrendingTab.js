@@ -8,6 +8,7 @@ import {
   Timeline as TrendIcon,
 } from '@mui/icons-material';
 import { getRiskTrendingApi } from '../../api/managementReviewApi';
+import { SkeletonTableRows } from '../../components/ui';
 
 /**
  * Phase 4 Stage 10C / 10G — longitudinal risk trending.
@@ -171,9 +172,7 @@ const AdminRiskTrendingTab = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {loading && (
-              <TableRow><TableCell colSpan={7} align="center">Loading…</TableCell></TableRow>
-            )}
+            {loading && <SkeletonTableRows rows={5} cols={7} />}
             {!loading && months.length === 0 && (
               <TableRow><TableCell colSpan={7} align="center" sx={{ color: 'text.secondary', py: 3 }}>
                 No open risks yet.

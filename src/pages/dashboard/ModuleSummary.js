@@ -63,11 +63,42 @@ const ModuleSummary = ({ dms, lms, auditStats, users, reports, hiddenTiles = [],
                      { label: 'Drafts', value: dms.draftCount ?? 0 },
                      { label: 'Expiring', value: expiring, tone: expiring ? UI.critical : undefined },
                    ].filter(shown)}>
-        {(dms.dueForReview || []).length > 0 && (
-          <Typography variant="caption" color="text.secondary">
-            {dms.dueForReview.length} due for periodic review soon
-          </Typography>
-        )}
+        {(() => {
+          // What's coming up: periodic reviews and expiries, soonest first.
+          const items = [
+            ...(dms.dueForReview || []).map((d) => ({ ...d, what: 'Review', on: d.reviewDate })),
+            ...(dms.expiringSoon || []).map((d) => ({ ...d, what: 'Expires', on: d.expiryDate })),
+          ].filter((d) => d.on).sort((a, b) => String(a.on).localeCompare(String(b.on)));
+          if (items.length === 0) {
+            return <Typography variant="caption" color="text.secondary">No reviews or expiries coming up.</Typography>;
+          }
+          return (
+            <Box>
+              <Typography variant="caption" fontWeight={700} color="text.secondary"
+                          sx={{ textTransform: 'uppercase', letterSpacing: '.04em' }}>
+                Coming up · {items.length}
+              </Typography>
+              {items.slice(0, 3).map((d) => (
+                <Box key={`${d.what}-${d.id}`} sx={{ display: 'flex', alignItems: 'baseline', gap: 1, py: 0.5,
+                                                     borderBottom: `1px solid ${UI.hairline}` }}>
+                  <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }} title={`${d.docNumber} — ${d.title}`}>
+                    {d.title}
+                    <Box component="span" sx={{ color: 'text.secondary' }}> · {d.what.toLowerCase()}</Box>
+                  </Typography>
+                  <Typography variant="caption" fontWeight={700}
+                              sx={{ color: d.what === 'Expires' ? UI.critical : UI.warning, flexShrink: 0 }}>
+                    {fmtDue(d.on)}
+                  </Typography>
+                </Box>
+              ))}
+              {items.length > 3 && (
+                <Typography variant="caption" color="text.secondary" component="div" sx={{ pt: 0.5 }}>
+                  and {items.length - 3} more
+                </Typography>
+              )}
+            </Box>
+          );
+        })()}
       </SummaryCard>,
     );
   }
@@ -126,6 +157,11 @@ const ModuleSummary = ({ dms, lms, auditStats, users, reports, hiddenTiles = [],
                      auditStats && { label: 'Events', value: auditStats.totalEvents ?? 0, tile: 'totalActions' },
                      auditStats && { label: 'Failed logins', value: auditStats.loginFailures ?? 0, tile: 'failedLogins',
                                      tone: auditStats.loginFailures ? UI.critical : undefined },
+                     auditStats && { label: 'Sign-ins', value: auditStats.loginEvents ?? 0 },
+                     auditStats && { label: 'Failed actions', value: auditStats.failureEvents ?? 0,
+                                     tone: auditStats.failureEvents ? UI.warning : undefined },
+                     auditStats?.totalEvents > 0 && !reports?.overallComplianceRate && {
+                       label: 'Success rate', value: pct((auditStats.successEvents / auditStats.totalEvents) * 100) },
                    ].filter(Boolean).filter(shown)} />,
     );
   }

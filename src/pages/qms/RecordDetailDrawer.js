@@ -706,7 +706,48 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
 };
 
 // ══════════════════════════════════════════════════════════════════════════════
-const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) => {
+
+// Key facts strip under the record title: who raised it, where, when, the
+// target date (same rule as the dashboard), age, and who acts next.
+const RecordFacts = ({ record, meta }) => {
+  const fmt = (v) => (v ? new Date(String(v).length <= 10 ? `${v}T00:00:00` : v)
+    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+  const items = [
+    { label: 'Raised by', value: record.raisedByName || record.initiatorName || record.createdBy || '—' },
+    { label: 'Department', value: record.department || '—' },
+    { label: 'Raised on', value: fmt(record.createdAt) },
+  ];
+  if (meta?.deadline) {
+    const d = meta.daysLeft;
+    items.push({
+      label: meta.open ? 'Target date' : 'Target was',
+      value: fmt(meta.deadline),
+      note: !meta.open ? null : meta.overdue ? `${-d} day${d === -1 ? '' : 's'} late` : d === 0 ? 'due today' : `in ${d} days`,
+      tone: meta.overdue ? '#B91C1C' : meta.open && d <= 7 ? '#B45309' : null,
+    });
+  }
+  if (meta?.ageDays != null) items.push({ label: meta.open ? 'Open for' : 'Took', value: `${meta.ageDays} days` });
+  if (meta?.open) items.push({ label: 'Waiting on', value: meta.myAction ? 'You' : meta.waitingOn, highlight: meta.myAction });
+  return (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', mt: 1.5, border: '1px solid #EEF0F4', borderRadius: '10px',
+               bgcolor: '#FAFBFD', overflow: 'hidden' }}>
+      {items.map((it) => (
+        <Box key={it.label} sx={{ px: 1.75, py: 1, minWidth: 120, flex: '1 1 auto', borderRight: '1px solid #EEF0F4' }}>
+          <Typography sx={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: 'text.secondary' }}>
+            {it.label}
+          </Typography>
+          <Typography variant="body2" fontWeight={700} noWrap
+                      sx={{ color: it.tone || (it.highlight ? '#1565C0' : 'text.primary'), textTransform: it.label === 'Waiting on' ? 'capitalize' : 'none' }}>
+            {it.value}
+            {it.note && <Typography component="span" variant="caption" sx={{ ml: 0.75, fontWeight: 700, color: it.tone || 'text.secondary' }}>{it.note}</Typography>}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+};
+
+const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, meta }) => {
   const { user: currentUser } = useAuth();
   const dlg = useResponsiveDialog();
   const [record, setRecord]   = useState(null);
@@ -824,7 +865,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) =
           : wfTargetStatus === 'REJECTED' ? 'REJECTION' : 'RESPONSIBILITY',
       });
     } else {
-      await fn(recordId, comment);
+      await fn(recordId, comment, { signaturePassword: extras.signaturePassword });
     }
     await fetchRecord();   // refresh record in drawer
     onUpdated?.();         // refresh parent list
@@ -885,8 +926,9 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) =
                     <Chip size="small" variant="outlined" color="primary"
                           label={`${attachmentCount} attachment${attachmentCount !== 1 ? 's' : ''}`} />
                   )}
-                  {record.overdue && <Chip label="Overdue" size="small" color="error" icon={<WarnIcon />} />}
+                  {!meta && record.overdue && <Chip label="Overdue" size="small" color="error" icon={<WarnIcon />} />}
                 </Box>
+                <RecordFacts record={record} meta={meta} />
               </>
             )}
             {!record && !loading && <Typography variant="h6" fontWeight={700}>Record Detail</Typography>}
@@ -920,7 +962,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated }) =
           {record && !loading && (
             <>
               {/* Workflow stage pipeline — visual position in the approval flow */}
-              <WorkflowStageStepper moduleKey={moduleKey} status={record.status} />
+              <WorkflowStageStepper moduleKey={moduleKey} status={record.status} record={record} />
 
               {/* Stage-aware action panel — Change Control only.
                   Renders the right inputs for the current status, then

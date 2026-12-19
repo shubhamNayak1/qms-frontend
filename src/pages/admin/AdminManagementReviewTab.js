@@ -15,6 +15,8 @@ import {
   listManagementReviewsApi, generateManagementReviewApi,
   deleteManagementReviewApi, downloadManagementReviewApi,
 } from '../../api/managementReviewApi';
+import { useAuth } from '../../store/AuthContext';
+import { SkeletonTableRows } from '../../components/ui';
 
 /**
  * Phase 4 Stage 10B — Admin Management Review tab.
@@ -54,6 +56,9 @@ const monthAgo  = () => {
 };
 
 const AdminManagementReviewTab = () => {
+  // Generate / delete are limited server-side to SUPER_ADMIN, QA_HEAD, QA_MANAGER.
+  const { hasRole } = useAuth();
+  const canGenerate = ['SUPER_ADMIN', 'QA_HEAD', 'QA_MANAGER'].some((r) => hasRole(r));
   const [rows, setRows]       = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState(null);
@@ -135,14 +140,16 @@ const AdminManagementReviewTab = () => {
             <RefreshIcon fontSize="small" />
           </IconButton>
         </Tooltip>
-        <Button
-          size="small"
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={openGenerate}
-        >
-          Generate now
-        </Button>
+        {canGenerate && (
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={openGenerate}
+          >
+            Generate now
+          </Button>
+        )}
       </Stack>
 
       <Alert severity="info" sx={{ mb: 2 }}>
@@ -166,9 +173,7 @@ const AdminManagementReviewTab = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {loading && (
-              <TableRow><TableCell colSpan={6} align="center">Loading…</TableCell></TableRow>
-            )}
+            {loading && <SkeletonTableRows rows={5} cols={6} />}
             {!loading && sorted.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} align="center" sx={{ color: 'text.secondary', py: 3 }}>
@@ -217,14 +222,14 @@ const AdminManagementReviewTab = () => {
                         </IconButton>
                       </span>
                     </Tooltip>
-                    <Tooltip title="Delete">
+                    {canGenerate && <Tooltip title="Delete">
                       <IconButton
                         size="small"
                         onClick={() => handleDelete(row)}
                       >
                         <DeleteIcon fontSize="small" />
                       </IconButton>
-                    </Tooltip>
+                    </Tooltip>}
                   </TableCell>
                 </TableRow>
               );

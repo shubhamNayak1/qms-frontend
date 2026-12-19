@@ -14,6 +14,7 @@ import {
   listFieldHelpApi, saveFieldHelpApi, deleteFieldHelpApi,
 } from '../../api/fieldHelpApi';
 import { invalidateFieldHelp } from '../../hooks/useFieldHelp';
+import { SkeletonTableRows } from '../../components/ui';
 
 /**
  * Phase 4 Stage 9F — Admin tab for field help text.
@@ -142,11 +143,7 @@ const AdminFieldHelpTab = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {loading && (
-              <TableRow><TableCell colSpan={6}>
-                <Typography variant="body2" color="text.secondary">Loading…</Typography>
-              </TableCell></TableRow>
-            )}
+            {loading && <SkeletonTableRows rows={5} cols={6} />}
             {!loading && filtered.length === 0 && (
               <TableRow><TableCell colSpan={6} align="center">
                 <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>

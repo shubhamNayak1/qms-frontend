@@ -8,7 +8,7 @@ const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, loading, bootstrapping, mustChangePassword } = useAuth();
   const location = useLocation();
 
-  if (loading || bootstrapping) return <Loader />;
+  if (loading || bootstrapping) return <Loader compact />;
 
   if (!isAuthenticated) {
     return <Navigate to={ROUTES.LOGIN} state={{ from: location }} replace />;

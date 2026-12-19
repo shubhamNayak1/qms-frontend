@@ -5,7 +5,7 @@ import {
   TaskAlt as DoneIcon, ReportProblemOutlined as FindingIcon, Login as LoginIcon, GppMaybeOutlined as FailIcon,
   EditNoteOutlined as ChangeIcon, HowToRegOutlined as SignIcon, Timeline as EventsIcon, CheckCircleOutline as SuccessIcon,
 } from '@mui/icons-material';
-import { Kpi, KpiStrip, Panel, EmptyState, UI } from '../../components/ui';
+import { Kpi, KpiStrip, Panel, EmptyState, UI, KpiSkeleton, BarsSkeleton } from '../../components/ui';
 import { BarList } from '../dashboard/charts';
 
 /*
@@ -73,6 +73,23 @@ const CalendarRow = ({ a, onOpen, note, accent }) => {
 /* ── Audit programme overview ────────────────────────────────────────── */
 
 export const AuditProgramme = ({ audits, onFilter, onOpen }) => {
+  // null = still loading: show the programme's shape, not zeros.
+  if (audits == null) {
+    return (
+      <>
+        <Box sx={{ mb: 2.5 }}><KpiStrip title="Audit programme" loading loadingCount={5} /></Box>
+        <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
+          <Grid item xs={12} lg={7}><Panel title="Audit calendar" loading loadingRows={6} /></Grid>
+          <Grid item xs={12} lg={5}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+              <Panel title="Audits by type" loading loadingRows={3} sx={{ height: 'auto' }} />
+              <Panel title="What audits found" loading loadingRows={3} sx={{ height: 'auto' }} />
+            </Box>
+          </Grid>
+        </Grid>
+      </>
+    );
+  }
   const live = (audits || []).filter((a) => !a.disabled && a.status !== 'CANCELLED');
   const year = todayIso().slice(0, 4);
   const startLate = live.filter((a) => a.status === 'PLANNED' && daysFrom(a.scheduledDate) < 0);
@@ -191,6 +208,22 @@ export const AuditProgramme = ({ audits, onFilter, onOpen }) => {
 /* ── Activity trail summary ──────────────────────────────────────────── */
 
 export const TrailSummary = ({ stats }) => {
+  // null = still loading (placeholder); false = stats unavailable (hide).
+  if (stats === null) {
+    return (
+      <Card sx={{ mb: 2.5 }} aria-busy="true">
+        <Box sx={{ px: 2.5, pt: 2, pb: 0.5 }}><Typography variant="h6">Last 30 days</Typography></Box>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(0, 2fr)' } }}>
+          <Box sx={{ p: 0.75, display: 'grid', gap: 0.5, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))' } }}>
+            {Array.from({ length: 6 }).map((_, i) => <KpiSkeleton key={i} />)}
+          </Box>
+          <Box sx={{ px: 2.5, py: 2, borderLeft: { md: 1 }, borderTop: { xs: 1, md: 0 }, borderColor: 'divider' }}>
+            <BarsSkeleton rows={5} />
+          </Box>
+        </Box>
+      </Card>
+    );
+  }
   if (!stats) return null;
   const a = stats.actionBreakdown || {};
   const changes = (a.CREATE || 0) + (a.UPDATE || 0) + (a.DELETE || 0) + (a.UPLOAD || 0);

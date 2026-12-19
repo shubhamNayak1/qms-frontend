@@ -169,16 +169,30 @@ const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) =>
         )}
 
         {data && (
-          <Grid container spacing={2.5}>
+          <Grid container spacing={2.5} sx={{ flex: { lg: 1 } }}>
             <Grid item xs={12} md={6}>
-              <Panel title="Where work is waiting" subtitle="Open records by current stage">
-                <BarList rows={stages} emptyText="No open records." />
+              {/* Stretched to match the column beside it: spread the bars
+                  evenly down the card rather than leave space at the bottom. */}
+              <Panel title="Where work is waiting" subtitle="Open records by current stage"
+                     sx={{ display: 'flex', flexDirection: 'column' }}
+                     bodySx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column',
+                           '& > ul': { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' } }}>
+                  <BarList rows={stages} emptyText="No open records." />
+                </Box>
               </Panel>
             </Grid>
-            <Grid item xs={12} md={6}>
-              <Panel title="Open records by module" subtitle="Red share is past its target date">
+            {/* Module and department load share a column so it ends level
+                with "Where work is waiting" instead of leaving a gap. */}
+            <Grid item xs={12} md={6} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+              <Panel title="Open records by module" subtitle="Red share is past its target date" sx={{ height: 'auto' }}>
                 <BarList rows={modules} onClick={(r) => navigate(MODULE_ROUTE[r.module])} emptyText="No records yet." />
               </Panel>
+              {depts.length > 1 && (
+                <Panel title="Load by department" subtitle="Open records · red share overdue" sx={{ height: 'auto', flex: 1 }}>
+                  <BarList rows={depts} />
+                </Panel>
+              )}
             </Grid>
           </Grid>
         )}
@@ -186,19 +200,10 @@ const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) =>
 
       <Grid item xs={12} lg={4} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, '& > *': { flexShrink: 0 }, '& > .MuiCard-root': { height: 'auto' } }}>
         {calendar && <Box id="my-schedule" sx={{ scrollMarginTop: 80 }}><PersonalCalendar data={calendar} view={scheduleView} onViewChange={onScheduleView} wide /></Box>}
-        {/* Below lg this column spans the page: put the two small charts side by side. */}
         {data && (
-          <Box sx={{ display: 'grid', gap: 2.5, alignItems: 'stretch',
-                     gridTemplateColumns: { xs: '1fr', md: depts.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr', lg: '1fr' } }}>
-            <Panel title="Age of open records" subtitle="Days since raised">
-              <ColumnChart rows={aging} height={140} />
-            </Panel>
-            {depts.length > 1 && (
-              <Panel title="Load by department" subtitle="Open records · red share overdue">
-                <BarList rows={depts} />
-              </Panel>
-            )}
-          </Box>
+          <Panel title="Age of open records" subtitle="Days since raised" sx={{ height: 'auto', flex: { lg: 1 } }}>
+            <ColumnChart rows={aging} height={140} />
+          </Panel>
         )}
       </Grid>
     </Grid>

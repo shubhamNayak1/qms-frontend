@@ -165,6 +165,7 @@ const ActionAssignedAlerter = () => {
     <>
       <Snackbar
         open={snackOpen && count > 0}
+        autoHideDuration={8000}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         onClose={(_e, reason) => { if (reason !== 'clickaway') setSnackOpen(false); }}
       >

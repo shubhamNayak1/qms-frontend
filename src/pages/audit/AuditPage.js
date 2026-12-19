@@ -4,7 +4,7 @@ import {
   IconButton, Tooltip, Grid, Card, Typography,
   Dialog, DialogTitle, DialogContent, DialogActions, MenuItem,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  Paper, TablePagination, Avatar, Stack, Collapse, CircularProgress,
+  Paper, TablePagination, Avatar, Stack, Collapse, CircularProgress, Skeleton,
   Alert, Snackbar, FormControlLabel, Switch,
 } from '@mui/material';
 import {
@@ -451,14 +451,14 @@ const AuditPage = () => {
   const { hasRole, isSuperAdmin } = useAuth();
   const canSchedule = isSuperAdmin || hasRole('QA_HEAD') || hasRole('QA_MANAGER');
   const canRun = canSchedule || hasRole('AUDITOR');
-  const [allAudits, setAllAudits] = useState([]);
+  const [allAudits, setAllAudits] = useState(null);   // null until the first load answers
 
   // ── Audit Schedule state ────────────────────────────────────────────────
   const [auditRows,    setAuditRows]    = useState([]);
   const [auditTotal,   setAuditTotal]   = useState(0);
   const [auditPage,    setAuditPage]    = useState(0);
   const [auditRpp,     setAuditRpp]     = useState(15);
-  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(true);
   const [auditError,   setAuditError]   = useState(null);
   const [auditSearch,  setAuditSearch]  = useState('');
   const [statusFilter,   setStatusFilter]   = useState('');
@@ -476,7 +476,7 @@ const AuditPage = () => {
   // ── Activity Trail state ────────────────────────────────────────────────
   const [trailRows,     setTrailRows]     = useState([]);
   const [totalTrail,    setTotalTrail]    = useState(0);
-  const [trailLoading,  setTrailLoading]  = useState(false);
+  const [trailLoading,  setTrailLoading]  = useState(true);
   const [trailError,    setTrailError]    = useState(null);
   const [trailSearch,   setTrailSearch]   = useState('');
   const [moduleFilter,  setModuleFilter]  = useState('ALL');
@@ -565,7 +565,7 @@ const AuditPage = () => {
   }, [tab, fetchTrail]);
 
   useEffect(() => {
-    getAuditStatsApi().then(({ data }) => setStats(data?.data || null)).catch(() => {});
+    getAuditStatsApi().then(({ data }) => setStats(data?.data || false)).catch(() => setStats(false));   // false = no stats (null = still loading)
   }, []);
 
   const toggleExpand = (id) => {
@@ -684,7 +684,7 @@ const AuditPage = () => {
         <Segmented ariaLabel="Audit view" value={tab}
                    onChange={(v) => { setTab(v); setAuditSearch(''); setTrailSearch(''); setAuditPage(0); setTrailPage(0); }}
                    options={[
-                     { value: 0, label: 'Audit programme', count: allAudits.filter((x) => x.status === 'PLANNED' && x.overdue).length || undefined, tone: 'alert' },
+                     { value: 0, label: 'Audit programme', count: (allAudits || []).filter((x) => x.status === 'PLANNED' && x.overdue).length || undefined, tone: 'alert' },
                      { value: 1, label: 'Activity trail' },
                    ]} />
       </Box>
@@ -983,7 +983,7 @@ const AuditPage = () => {
           </Stack>
 
           <Typography variant="caption" color="text.secondary" sx={{ px: 2.5, pb: 1.5, display: 'block', borderBottom: '1px solid', borderColor: UI.hairline }}>
-            {totalTrail} total records · {expandedRows.size > 0 ? `${expandedRows.size} expanded` : 'Click ▶ to expand a row and view change details'}
+            {trailLoading ? 'Loading records…' : `${totalTrail} total records`} · {expandedRows.size > 0 ? `${expandedRows.size} expanded` : 'Click ▶ to expand a row and view change details'}
           </Typography>
 
           {trailError && <Box sx={{ p: 2 }}><ErrorAlert message={trailError} onRetry={fetchTrail} /></Box>}
@@ -1110,6 +1110,13 @@ const AuditPage = () => {
                     );
                   })}
 
+                  {trailLoading && trailRows.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+                    <TableRow key={`sk-${i}`}>
+                      <TableCell colSpan={TRAIL_COL_SPAN}>
+                        <Skeleton variant="rounded" animation="wave" height={18} width={`${60 + ((i * 13) % 35)}%`} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
                   {!trailLoading && trailRows.length === 0 && (
                     <TableRow>
                       <TableCell colSpan={TRAIL_COL_SPAN} align="center" sx={{ py: 4, color: 'text.secondary' }}>

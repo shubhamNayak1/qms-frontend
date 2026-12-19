@@ -31,13 +31,17 @@ const TERMINAL_BANNERS = {
   REOPENED:  { label: 'Reopened — back at Draft',           color: 'warning', icon: <InProgressIcon /> },
 };
 
-const WorkflowStageStepper = ({ moduleKey, status }) => {
+// Statuses after closure (CAPA effectiveness checks) count as "closed".
+const POST_CLOSURE = new Set(['EFFECTIVENESS_PENDING', 'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED']);
+
+const WorkflowStageStepper = ({ moduleKey, status, record }) => {
   const stages = getWorkflowStages(moduleKey);
   const theme  = useTheme();
   // Stage 15A (Batch-1 #2): 10 microscopic horizontal stages were unreadable
   // on narrow viewports. Below `lg` we flip to a left-rail vertical stepper
   // so each stage has room to breathe; horizontal stays on wide desktops.
   const vertical = useMediaQuery(theme.breakpoints.down('lg'));
+  const phone    = useMediaQuery(theme.breakpoints.down('sm'));
   if (!stages.length) return null;
 
   // Special non-canonical states
@@ -50,7 +54,29 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
     );
   }
 
-  const currentIndex = stages.findIndex((s) => s.key === status);
+  const closedIndex  = stages.findIndex((s) => s.key === 'CLOSED');
+  let currentIndex   = stages.findIndex((s) => s.key === status);
+  if (currentIndex < 0 && POST_CLOSURE.has(status)) currentIndex = closedIndex + 1;
+  const isDone = currentIndex > closedIndex || status === 'CLOSED';
+
+  // Phones: a one-line progress summary instead of a tall list.
+  if (phone) {
+    const total = stages.length;
+    const pos   = Math.min(Math.max(currentIndex, 0), total - 1);
+    const label = isDone ? 'Closed' : (stages[pos]?.label || status);
+    const pct   = isDone ? 100 : Math.round((pos / Math.max(total - 1, 1)) * 100);
+    return (
+      <Box sx={{ mb: 2 }} aria-label={`Workflow step ${pos + 1} of ${total}: ${label}`}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+          <Typography variant="body2" fontWeight={700}>{label}</Typography>
+          <Typography variant="caption" color="text.secondary">Step {Math.min(pos + 1, total)} of {total}</Typography>
+        </Box>
+        <Box sx={{ height: 6, borderRadius: 3, bgcolor: 'grey.200', overflow: 'hidden' }}>
+          <Box sx={{ width: `${pct}%`, height: '100%', bgcolor: isDone ? 'success.main' : 'primary.main' }} />
+        </Box>
+      </Box>
+    );
+  }
 
   return (
     <Box sx={vertical ? {
@@ -61,11 +87,18 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
         gap: 0.5, mb: 2, borderBottom: '1px solid', borderColor: 'divider',
       }}>
       {stages.map((stage, i) => {
-        const past    = i < currentIndex;
-        const current = i === currentIndex;
-        const future  = i > currentIndex;
+        // An optional stage is "skipped" when the record moved past it
+        // without visiting it, or when its routing flag says it won't apply.
+        const flaggedOff = stage.flag && record && record[stage.flag] === false;
+        const visited = (record?.statusHistory || []).some((h) =>
+                (h.toStatus || h.newStatus || h.status) === stage.key);
+        const skipped = stage.optional && i < currentIndex && (flaggedOff || !visited);
+        const past    = !skipped && (i < currentIndex || (isDone && stage.key === 'CLOSED'));
+        const current = !skipped && !isDone && i === currentIndex;
+        const future  = !skipped && !past && !current;
 
-        const tone = past    ? 'success.main'
+        const tone = skipped ? 'text.disabled'
+                  : past    ? 'success.main'
                   : current ? 'primary.main'
                   : 'text.disabled';
         const bg   = past    ? 'success.50'
@@ -80,7 +113,8 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
           return (
             <Box key={stage.key} sx={{
                 display: 'flex', alignItems: 'center', gap: 1.25, py: 0.6, pl: 1.25,
-                bgcolor: bg, borderRadius: 1, opacity: future && stage.optional ? 0.55 : 1,
+                bgcolor: bg, borderRadius: 1, opacity: skipped || (future && stage.optional) ? 0.55 : 1,
+                textDecoration: skipped ? 'line-through' : 'none',
                 position: 'relative',
                 '&::before': i === 0 ? {} : {
                   content: '""', position: 'absolute', left: -1, top: -8, width: 2, height: 8,
@@ -104,7 +138,7 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
                   {stage.label}
                 </Typography>
                 <Typography variant="caption" sx={{ color: 'text.disabled', lineHeight: 1 }}>
-                  {stage.actor}{stage.optional ? ' · optional' : ''}
+                  {skipped ? 'Skipped' : `${stage.actor}${stage.optional ? ' · optional' : ''}`}
                 </Typography>
               </Box>
             </Box>
@@ -117,7 +151,7 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
               <Box sx={{
                   display: 'flex', flexDirection: 'column', alignItems: 'center',
                   minWidth: 88, py: 0.6, px: 0.4, borderRadius: 1.5,
-                  bgcolor: bg, opacity: future && stage.optional ? 0.55 : 1,
+                  bgcolor: bg, opacity: skipped || (future && stage.optional) ? 0.55 : 1,
                   flexShrink: 0,
                 }}>
                 <Box sx={{
@@ -136,7 +170,7 @@ const WorkflowStageStepper = ({ moduleKey, status }) => {
                 </Typography>
                 <Typography variant="caption"
                             sx={{ fontSize: 9, color: 'text.disabled', lineHeight: 1 }}>
-                  {stage.actor}
+                  {skipped ? 'Skipped' : stage.actor}
                 </Typography>
               </Box>
             </Tooltip>

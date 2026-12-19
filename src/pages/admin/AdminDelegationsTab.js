@@ -13,6 +13,7 @@ import {
 } from '../../api/delegationApi';
 import { getUsersApi, getAllUsersApi } from '../../api/userApi';
 import { useAuth } from '../../store/AuthContext';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7N — Delegation (Out-of-Office) UI.
@@ -256,7 +257,7 @@ const AdminDelegationsTab = () => {
   const [sub, setSub] = useState(0);
   const [outgoing, setOutgoing] = useState([]);
   const [incoming, setIncoming] = useState([]);
-  const [loading, setLoading]   = useState(false);
+  const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState(null);
   const [newOpen, setNewOpen]   = useState(false);
 
@@ -315,7 +316,7 @@ const AdminDelegationsTab = () => {
           <Tab label={`Incoming (${incoming.length})`} />
         </Tabs>
         <Box sx={{ p: 2 }}>
-          {loading && <CircularProgress size={20} />}
+          {loading && <RowsSkeleton rows={4} />}
           {!loading && sub === 0 && (
             <DelegationTable rows={outgoing} userMap={userMap}
                              onRevoke={handleRevoke} showGrantor={false} />

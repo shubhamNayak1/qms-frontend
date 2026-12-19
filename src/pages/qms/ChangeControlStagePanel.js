@@ -949,7 +949,7 @@ const RoCustomerView = ({ record }) => (
 const RoHeadQaView = ({ record }) => (
   record.approvalComments
     ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Approval Comment</Typography><SafeHtml html={record.approvalComments} /></Box>
-    : <Typography variant="caption" color="text.secondary">No approval comment recorded.</Typography>
+    : null   // the signed Head QA remark is shown under the stage card
 );
 
 const RoVerificationView = ({ record }) => (
@@ -1224,8 +1224,9 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     }
 
     // Stash the action and open the e-sign dialog.
-    setPendingAction(action);
-    setESignOpen(true);
+    // The e-signature is collected by the workflow API helper (qmsApi.js),
+    // once per action, so go straight to the save + transition.
+    doSubmit(action);
   };
 
   // doSubmit — the original network-call body. Runs only after e-sign succeeds.
@@ -1918,7 +1919,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
 
         <Tooltip title={blockForward
             ? `Cannot forward — ${deptPending} department comment(s) still pending`
-            : `POST .../${desc.primary}?comment=…`}>
+            : ''}>
           <span>
             <Button
               variant="contained"
@@ -1964,7 +1965,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         )}
 
         {status === 'PENDING_HOD' && (
-          <Tooltip title="POST .../reject?comment=…  (terminal — Initiator must re-raise)">
+          <Tooltip title="Rejecting ends this record. The initiator must raise a new one.">
             <span>
               <Button
                 variant="outlined" color="error"
@@ -2066,7 +2067,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         meaning={pendingAction
           ? `${pendingAction === 'approve' ? 'Approve / Forward'
               : pendingAction === 'reject'  ? 'Reject record'
-              : pendingAction === 'resend'  ? 'Resend to Initiator'
+              : pendingAction === 'resend'  ? 'Send back to initiator'
               : pendingAction === 'close'   ? 'Close record'
               : 'Workflow transition'} — ${record?.recordNumber || record?.title || ''}`
           : ''}

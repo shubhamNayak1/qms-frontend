@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Box, TextField, MenuItem, Button, Alert, Skeleton, Typography,
+  Box, TextField, MenuItem, Button, Alert, Typography,
 } from '@mui/material';
 import { Save as SaveIcon, LocationCity as SiteIcon, HowToReg as HeadIcon } from '@mui/icons-material';
 import PageHeader from '../../components/PageHeader';
 import { SettingsSection, SettingRow } from '../../components/SettingsSection';
+import { SettingsSkeleton } from '../../components/ui';
 import ErrorAlert from '../../components/ErrorAlert';
 import { getSiteApi, updateSiteApi } from '../../api/orgApi';
 import { getAllUsersApi } from '../../api/userApi';
@@ -95,7 +96,7 @@ const SiteProfilePage = () => {
       {success && <Alert severity="success" sx={{ mb: 2 }}>Site profile updated.</Alert>}
 
       {(loading || !form) && !error ? (
-        <Skeleton height={300} variant="rounded" />
+        <SettingsSkeleton sections={2} rows={2} />
       ) : (
         <Box component="form" onSubmit={handleSave} autoComplete="off">
           <SettingsSection

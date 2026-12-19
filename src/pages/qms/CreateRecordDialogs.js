@@ -142,12 +142,15 @@ const DeptField = ({ form, setForm, xs = 6, required, locked }) => {
             department:   matched ? matched.name : p.department,
           }));
         }}
-        helperText={locked ? 'Auto-filled from your profile.' : undefined}
+        helperText={locked
+          ? (form.departmentId ? 'Taken from your profile.' : 'No department on your profile. Ask an admin to set one.')
+          : undefined}
+        error={!!locked && !form.departmentId}
       >
         {list.length === 0 && <MenuItem value=""><em>Loading…</em></MenuItem>}
         {list.map(d => (
           <MenuItem key={d.id} value={d.id}>
-            {d.name} ({d.code})
+            {d.name}{d.code && !String(d.name).includes(d.code) ? ` (${d.code})` : ''}
             {d.deptType !== 'STANDARD' ? ` · ${d.deptType}` : ''}
           </MenuItem>
         ))}
@@ -212,13 +215,13 @@ const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, ski
   };
 
   // Stage 2: e-sign succeeded (or skipESign was set) — actually persist.
-  const handlePersist = async () => {
+  const handlePersist = async (signaturePassword) => {
     if (inFlight.current) return; // synchronous guard
     inFlight.current = true;
     setSaving(true);
     setError(null);
     try {
-      await onSubmit(form);
+      await onSubmit(form, signaturePassword);
       setESignOpen(false);
       onClose();
     } catch (err) {
@@ -254,7 +257,7 @@ const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, ski
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
         <Button variant="contained" onClick={handleSave} disabled={saving || !form.title?.trim()}>
-          {saving ? 'Creating…' : skipESign ? 'Create (Draft)' : 'Sign & Create (Draft)'}
+          {saving ? 'Saving…' : 'Sign & submit for review'}
         </Button>
       </DialogActions>
 
@@ -263,8 +266,8 @@ const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, ski
         open={eSignOpen}
         onClose={() => !saving && setESignOpen(false)}
         onSigned={handlePersist}
-        meaning={`Create draft — ${title}`}
-        actionLabel={saving ? 'Saving…' : 'Sign & create draft'}
+        meaning={`Create and submit for review — ${title}`}
+        actionLabel={saving ? 'Saving…' : 'Sign & submit'}
       />
     </Dialog>
   );
@@ -363,7 +366,7 @@ const CreateCapaDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Create CAPA"
       initialForm={initialForm}
-      onSubmit={async (form) => {
+      onSubmit={async (form, signaturePassword) => {
         if (form.capaOrigin === 'EXISTING' && !form.parentRecordId) {
           throw new FormValidationError(
               'Pick a parent record (Incident / Deviation / CC / Market Complaint) for an Existing CAPA.');
@@ -373,7 +376,7 @@ const CreateCapaDialogInner = ({ open, onClose, onCreated }) => {
         // Round-L (2026-06-27): auto-submit straight to PENDING_REVIEW.
         if (newId) {
           await submitCapaApi(newId,
-            'Draft created via Initiate dialog and auto-submitted for peer review.')
+            'Draft created via Initiate dialog and auto-submitted for peer review.', { signaturePassword, signatureMeaning: 'AUTHORSHIP' })
             .catch(() => null);
         }
         onCreated?.();
@@ -472,7 +475,7 @@ const CapaDialogBody = ({ p, form, setForm, isExisting, user }) => {
     <Grid item xs={12}>
       <Alert severity="info" sx={{ mt: 1 }}>
         <strong>Initial Remedial Action + Preventive Action</strong> are
-        filled by the HOD at <em>Proposed CAPA by HOD</em>. Site Head Required is set during the 2nd QA Evaluation pass. Closure must
+        filled by the HOD at <em>Proposed CAPA by HOD</em>. Closure must
         happen within <strong>30 days</strong>; Head QA selects the
         effectiveness-assessment frequency at closure.
       </Alert>
@@ -596,7 +599,7 @@ const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Report Deviation"
       initialForm={initialForm}
-      onSubmit={async (form) => {
+      onSubmit={async (form, signaturePassword) => {
         if (!form.parentIncidentId) {
           throw new FormValidationError(
               'Parent Incident is required — every Deviation must descend from an Incident.');
@@ -630,7 +633,7 @@ const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
         // Round-L (2026-06-27): auto-submit straight to PENDING_REVIEW.
         if (newId) {
           await submitDeviationApi(newId,
-            'Draft created via Initiate dialog and auto-submitted for peer review.')
+            'Draft created via Initiate dialog and auto-submitted for peer review.', { signaturePassword, signatureMeaning: 'AUTHORSHIP' })
             .catch(() => null);
         }
         onCreated?.();
@@ -720,7 +723,7 @@ const DeviationDialogBody = ({ p, form, setForm, user,
           qualitySystemCode: e.target.value,
           impactSubtypeCode: '',
         }))}
-        helperText="Same TRackQS taxonomy as Change Control."
+        helperText="Same categories as Change Control."
       >
         <MenuItem value=""><em>— None —</em></MenuItem>
         {qSystems.map((q) => (
@@ -818,13 +821,7 @@ const DeviationDialogBody = ({ p, form, setForm, user,
 
     <Grid item xs={12}>
       <Alert severity="info" sx={{ mt: 1 }}>
-        <strong>Risk / Impact Assessment</strong> and <strong>CAPA Required + #</strong>
-        {' '}are filled by the HOD at <em>HOD Assessment</em>. Priority,
-        Site Head Required and Customer Comment Required are set by
-        the QA Reviewer during the 2nd QA Evaluation.
-        Closure must happen within <strong>30 days</strong> — beyond that, an
-        approved target-date extension is required.
-        {' '}When Category is <strong>Critical</strong>, closure is blocked until a QRM reference is stamped.
+        The HOD adds the risk and impact assessment next. Close within <strong>30 days</strong>, or request a target-date extension.
       </Alert>
     </Grid>
   </>);
@@ -859,13 +856,13 @@ const CreateIncidentDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Report Incident"
       initialForm={initialForm}
-      onSubmit={async (form) => {
+      onSubmit={async (form, signaturePassword) => {
         const { data } = await createIncidentApi(form);
         const newId = (data?.data || data)?.id;
         // Round-L (2026-06-27): auto-submit straight to PENDING_REVIEW.
         if (newId) {
           await submitIncidentApi(newId,
-            'Draft created via Initiate dialog and auto-submitted for peer review.')
+            'Draft created via Initiate dialog and auto-submitted for peer review.', { signaturePassword, signatureMeaning: 'AUTHORSHIP' })
             .catch(() => null);
         }
         onCreated?.();
@@ -910,15 +907,7 @@ const CreateIncidentDialogInner = ({ open, onClose, onCreated }) => {
 
           <Grid item xs={12}>
             <Alert severity="info" sx={{ mt: 1 }}>
-              <strong>Sub-Type drives the workflow:</strong>
-              {' '}<em>LABORATORY</em> routes through QA → (optional Site Head) → Head QA →
-              Attachments → Verification → Closed; the HOD picks Retesting Required
-              at HOD Assessment.{' '}<em>GENERAL</em> goes through QA → Dept Comments → QA →
-              (optional Site Head) → Head QA → Attachments → Verification → Closed,
-              unless the HOD ticks Deviation Required — in which case the Incident
-              terminates after QA confirmation and a fresh Deviation is spawned.
-              {' '}<strong>Risk Assessment, CAPA flag/#, and Abnormality narrative</strong>
-              {' '}are filled at HOD Assessment / Assessment by QA.
+              The sub-type decides the review route: <em>Laboratory</em> incidents can need a retest; <em>General</em> incidents can be raised as a Deviation by the HOD.
             </Alert>
           </Grid>
         </>);
@@ -1070,7 +1059,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
    * After the Change Control is saved, fire-and-forget the line-item POSTs.
    * Proposed Date is stamped to today's date for every row.
    */
-  const persist = async (form) => {
+  const persist = async (form, signaturePassword) => {
     const today = todayIso();
     const {
       lineItems = [], _attachmentDoc, _localFile, _localAttachmentRef, ...payload
@@ -1102,7 +1091,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
     // the auto-transition for the audit trail.
     if (newId) {
       await submitChangeControlApi(newId,
-        'Draft created via Initiate dialog and auto-submitted for peer review.')
+        'Draft created via Initiate dialog and auto-submitted for peer review.', { signaturePassword, signatureMeaning: 'AUTHORSHIP' })
         .catch(() => null);
     }
     onCreated?.();
@@ -1130,13 +1119,13 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
     setESignOpen(true);
   };
 
-  const handleESignedSave = async () => {
+  const handleESignedSave = async (signaturePassword) => {
     if (!pendingForm) return;
     if (confirmInFlight.current) return; // double-click guard
     confirmInFlight.current = true;
     setConfirmSaving(true);
     try {
-      await persist(pendingForm);
+      await persist(pendingForm, signaturePassword);
       setESignOpen(false);
       setPendingForm(null);
       onClose();
@@ -1155,7 +1144,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
         open={open} onClose={onClose} title="Initiate Change Control"
         skipESign={/* CC has its own confirm + e-sign sequence below */ true}
         initialForm={initialForm}
-        onSubmit={async (form) => {
+        onSubmit={async (form, signaturePassword) => {
           try {
             await handleSubmitRequest(form);
           } catch (err) {
@@ -1238,7 +1227,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                   ccSubtypeCode: '',
     applicableMarkets: '',   // P1 · Batch-5
                 }))}
-                helperText="Six-category TRackQS taxonomy — picks the Subtype list."
+                helperText="Pick a category to see its subtypes."
               >
                 <MenuItem value=""><em>— None —</em></MenuItem>
                 {ccQualitySystems.map((q) => (
@@ -1563,8 +1552,8 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
         open={eSignOpen}
         onClose={() => !confirmSaving && setESignOpen(false)}
         onSigned={handleESignedSave}
-        meaning="Create Change Control draft"
-        actionLabel={confirmSaving ? 'Saving…' : 'Sign & create draft'}
+        meaning="Create Change Control and submit for review"
+        actionLabel={confirmSaving ? 'Saving…' : 'Sign & submit'}
       />
     </>
   );
@@ -1628,13 +1617,13 @@ const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Log Market Complaint"
       initialForm={initialForm}
-      onSubmit={async (form) => {
+      onSubmit={async (form, signaturePassword) => {
         const { data } = await createComplaintApi(form);
         const newId = (data?.data || data)?.id;
         // Round-L (2026-06-27): auto-submit straight to PENDING_REVIEW.
         if (newId) {
           await submitComplaintApi(newId,
-            'Draft created via Initiate dialog and auto-submitted for peer review.')
+            'Draft created via Initiate dialog and auto-submitted for peer review.', { signaturePassword, signatureMeaning: 'AUTHORSHIP' })
             .catch(() => null);
         }
         onCreated?.();

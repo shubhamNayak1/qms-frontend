@@ -17,23 +17,8 @@ export const STATUS_COLORS = {
   REOPENED:                 'warning',
 };
 
-export const STATUS_LABELS = {
-  DRAFT:                    'Draft',
-  PENDING_HOD:              'HOD Assessment Pending',
-  PENDING_QA_REVIEW:        'QA Review',
-  PENDING_DEPT_COMMENT:     'Pending Dept Comment',
-  PENDING_RA_REVIEW:        'RA Review',
-  PENDING_SITE_HEAD:        'Pending Site Head',
-  PENDING_CUSTOMER_COMMENT: 'Customer Comment',
-  PENDING_HEAD_QA:          'Head QA Review',
-  PENDING_INVESTIGATION:    'Under Investigation',
-  PENDING_ATTACHMENTS:      'Pending Attachments',
-  PENDING_VERIFICATION:     'Pending Verification',
-  REJECTED:                 'Rejected',
-  CLOSED:                   'Closed',
-  CANCELLED:                'Cancelled',
-  REOPENED:                 'Reopened',
-};
+// Same wording as StatusChip so lists, chips and dialogs agree.
+export { STATUS_TEXT as STATUS_LABELS } from '../../components/StatusChip';
 
 // ── Priority ──────────────────────────────────────────────────────────────────
 export const PRIORITY_COLORS = {
@@ -106,58 +91,69 @@ export const DANGER_TRANSITIONS   = new Set(['REJECTED', 'CANCELLED']);
 //   actor     : who acts at this stage (UX hint)
 //   optional  : true if this stage is conditional / branch
 export const WORKFLOW_STAGES = {
+  // Kept in step with each module's StagePanel stage list so the stepper
+  // and the stage cards always name the same steps.
   capa: [
-    { key: 'DRAFT',                    label: 'Draft',                 actor: 'Initiator' },
-    { key: 'PENDING_HOD',              label: 'HOD Assessment',            actor: 'Dept HOD' },
-    { key: 'PENDING_QA_REVIEW',        label: 'QA Review',             actor: 'QA Reviewer' },
-    { key: 'PENDING_DEPT_COMMENT',     label: 'Dept Comment',          actor: 'Targeted HOD',  optional: true },
-    { key: 'PENDING_HEAD_QA',          label: 'Head QA',               actor: 'QA Head' },
-    { key: 'CLOSED',                   label: 'Closed',                actor: 'QA Head' },
+    { key: 'DRAFT',                       label: 'Initiation',          actor: 'Initiator' },
+    { key: 'PENDING_REVIEW',              label: 'Peer Review',         actor: 'Dept Reviewer' },
+    { key: 'PENDING_HOD',                 label: 'HOD Assessment',      actor: 'Dept HOD' },
+    { key: 'PENDING_QA_REVIEW',           label: 'QA Evaluation',       actor: 'QA Reviewer' },
+    { key: 'PENDING_DEPT_COMMENT',        label: 'Dept Comments',       actor: 'Invited HODs',  optional: true },
+    { key: 'PENDING_SITE_HEAD',           label: 'Site Head',           actor: 'Site Head',     optional: true, flag: 'siteHeadRequired' },
+    { key: 'PENDING_HEAD_QA',             label: 'Head QA Approval',    actor: 'Head QA' },
+    { key: 'PENDING_ATTACHMENTS',         label: 'Dept Attachments',    actor: 'Responsible depts', optional: true },
+    { key: 'PENDING_VERIFICATION',        label: 'Verification',        actor: 'Dept HOD' },
+    { key: 'PENDING_VERIFICATION_REVIEW', label: 'Verification Review', actor: 'QA Reviewer' },
+    { key: 'CLOSED',                      label: 'Closed',              actor: 'Head QA' },
   ],
   deviation: [
-    { key: 'DRAFT',                    label: 'Draft',                 actor: 'Initiator' },
-    { key: 'PENDING_HOD',              label: 'HOD Assessment',            actor: 'Dept HOD' },
-    { key: 'PENDING_QA_REVIEW',        label: 'QA Review',             actor: 'QA Reviewer' },
-    { key: 'PENDING_RA_REVIEW',        label: 'RA Review',             actor: 'RA Head' },
-    { key: 'PENDING_SITE_HEAD',        label: 'Site Head',             actor: 'Site Head',     optional: true },
-    { key: 'PENDING_INVESTIGATION',    label: 'Investigation',         actor: 'Assignee' },
-    { key: 'PENDING_VERIFICATION',     label: 'Verification',          actor: 'QA Reviewer' },
-    { key: 'CLOSED',                   label: 'Closed',                actor: 'QA Head' },
+    { key: 'DRAFT',                    label: 'Initiation',        actor: 'Initiator' },
+    { key: 'PENDING_REVIEW',           label: 'Peer Review',       actor: 'Dept Reviewer' },
+    { key: 'PENDING_HOD',              label: 'HOD Assessment',    actor: 'Dept HOD' },
+    { key: 'PENDING_QA_REVIEW',        label: 'QA Evaluation',     actor: 'QA Reviewer' },
+    { key: 'PENDING_DEPT_COMMENT',     label: 'Dept Comments',     actor: 'Invited HODs',  optional: true },
+    { key: 'PENDING_RA_REVIEW',        label: 'RA Evaluation',     actor: 'RA' },
+    { key: 'PENDING_CUSTOMER_COMMENT', label: 'Customer Comment',  actor: 'Customer Rep',  optional: true, flag: 'customerCommentRequired' },
+    { key: 'PENDING_SITE_HEAD',        label: 'Site Head',         actor: 'Site Head',     optional: true, flag: 'siteHeadRequired' },
+    { key: 'PENDING_HEAD_QA',          label: 'Head QA Approval',  actor: 'Head QA' },
+    { key: 'PENDING_ATTACHMENTS',      label: 'Dept Attachments',  actor: 'Responsible depts', optional: true },
+    { key: 'PENDING_VERIFICATION',     label: 'Investigation Summary', actor: 'Dept HOD' },
+    { key: 'CLOSED',                   label: 'Closed',            actor: 'Head QA' },
   ],
   incident: [
-    { key: 'DRAFT',                    label: 'Draft',                 actor: 'Initiator' },
-    { key: 'PENDING_HOD',              label: 'HOD Assessment',            actor: 'Dept HOD' },
-    { key: 'PENDING_INVESTIGATION',    label: 'Investigation',         actor: 'Assignee' },
-    { key: 'PENDING_ATTACHMENTS',      label: 'Attachments',           actor: 'Initiator',     optional: true },
-    { key: 'PENDING_VERIFICATION',     label: 'Verification',          actor: 'QA Reviewer' },
-    { key: 'PENDING_HEAD_QA',          label: 'Head QA',               actor: 'QA Head' },
-    { key: 'CLOSED',                   label: 'Closed',                actor: 'QA Head' },
+    { key: 'DRAFT',                label: 'Initiation',        actor: 'Initiator' },
+    { key: 'PENDING_REVIEW',       label: 'Peer Review',       actor: 'Dept Reviewer' },
+    { key: 'PENDING_HOD',          label: 'HOD Assessment',    actor: 'Dept HOD' },
+    { key: 'PENDING_QA_REVIEW',    label: 'QA Evaluation',     actor: 'QA Reviewer' },
+    { key: 'PENDING_DEPT_COMMENT', label: 'Dept Comments',     actor: 'Invited HODs',  optional: true },
+    { key: 'PENDING_SITE_HEAD',    label: 'Site Head',         actor: 'Site Head',     optional: true, flag: 'siteHeadRequired' },
+    { key: 'PENDING_HEAD_QA',      label: 'Head QA Approval',  actor: 'Head QA' },
+    { key: 'PENDING_ATTACHMENTS',  label: 'Dept Attachments',  actor: 'Responsible depts', optional: true },
+    { key: 'PENDING_VERIFICATION', label: 'Verification',      actor: 'Dept HOD' },
+    { key: 'CLOSED',               label: 'Closed',            actor: 'Head QA' },
   ],
   marketComplaint: [
-    { key: 'DRAFT',                    label: 'Draft',                 actor: 'Initiator' },
-    { key: 'PENDING_HOD',              label: 'HOD Assessment',            actor: 'Dept HOD' },
-    { key: 'PENDING_INVESTIGATION',    label: 'Investigation',         actor: 'Assignee' },
-    { key: 'PENDING_ATTACHMENTS',      label: 'Attachments',           actor: 'Initiator' },
-    { key: 'PENDING_VERIFICATION',     label: 'Verification',          actor: 'QA Reviewer' },
-    { key: 'CLOSED',                   label: 'Closed',                actor: 'QA Head' },
+    { key: 'DRAFT',                 label: 'Initiation',        actor: 'Initiator' },
+    { key: 'PENDING_REVIEW',        label: 'Peer Review',       actor: 'Dept Reviewer' },
+    { key: 'PENDING_HOD',           label: 'HOD Assessment',    actor: 'Dept HOD' },
+    { key: 'PENDING_INVESTIGATION', label: 'QA Investigation',  actor: 'QA Reviewer' },
+    { key: 'PENDING_DEPT_COMMENT',  label: 'Dept Comments',     actor: 'Invited HODs',  optional: true },
+    { key: 'PENDING_HEAD_QA',       label: 'Head QA Approval',  actor: 'Head QA' },
+    { key: 'CLOSED',                label: 'Closed',            actor: 'Head QA' },
   ],
-  // Change Control follows the printed VI-Pharma form most closely, so it has
-  // the longest pipeline. PENDING_SITE_HEAD and PENDING_CUSTOMER_COMMENT are
-  // optional branches taken only when siteHeadRequired / customerCommunicationRequired.
   changeControl: [
-    { key: 'DRAFT',                    label: 'Initiation',            actor: 'Initiator' },
-    { key: 'PENDING_HOD',              label: 'HOD Assessment',            actor: 'Dept HOD' },
-    { key: 'PENDING_QA_REVIEW',        label: 'QA Evaluation',         actor: 'QA Reviewer' },
-    { key: 'PENDING_DEPT_COMMENT',     label: 'Dept Comments',         actor: 'Targeted HODs' },
-    { key: 'PENDING_RA_REVIEW',        label: 'RA Evaluation',         actor: 'RA Head' },
-    { key: 'PENDING_SITE_HEAD',        label: 'Site Head',             actor: 'Site Head',     optional: true },
-    { key: 'PENDING_CUSTOMER_COMMENT', label: 'Customer Comment',      actor: 'Customer Rep',  optional: true },
-    { key: 'PENDING_HEAD_QA',          label: 'Head QA Approval',      actor: 'QA Head' },
-    // Round-3 R28: dept attachment upload step inserted between Head QA and
-    // Verification (auto-created for depts that flagged Action Required).
-    { key: 'PENDING_ATTACHMENTS',      label: 'Dept Attachments',      actor: 'Action-Req Dept HODs', optional: true },
-    { key: 'PENDING_VERIFICATION',     label: 'Verification',          actor: 'QA Reviewer' },
-    { key: 'CLOSED',                   label: 'Closed',                actor: 'QA Head' },
+    { key: 'DRAFT',                    label: 'Initiation',        actor: 'Initiator' },
+    { key: 'PENDING_REVIEW',           label: 'Peer Review',       actor: 'Dept Reviewer' },
+    { key: 'PENDING_HOD',              label: 'HOD Assessment',    actor: 'Dept HOD' },
+    { key: 'PENDING_QA_REVIEW',        label: 'QA Evaluation',     actor: 'QA Reviewer' },
+    { key: 'PENDING_DEPT_COMMENT',     label: 'Dept Comments',     actor: 'Invited HODs',  optional: true },
+    { key: 'PENDING_RA_REVIEW',        label: 'RA Evaluation',     actor: 'RA' },
+    { key: 'PENDING_SITE_HEAD',        label: 'Site Head',         actor: 'Site Head',     optional: true, flag: 'siteHeadRequired' },
+    { key: 'PENDING_CUSTOMER_COMMENT', label: 'Customer Comment',  actor: 'Customer Rep',  optional: true, flag: 'customerCommunicationRequired' },
+    { key: 'PENDING_HEAD_QA',          label: 'Head QA Approval',  actor: 'Head QA' },
+    { key: 'PENDING_ATTACHMENTS',      label: 'Dept Attachments',  actor: 'Responsible depts', optional: true },
+    { key: 'PENDING_VERIFICATION',     label: 'Verification',      actor: 'QA Reviewer' },
+    { key: 'CLOSED',                   label: 'Closed',            actor: 'Head QA' },
   ],
 };
 

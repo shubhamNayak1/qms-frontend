@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Box, Typography, Button, Alert, Chip, Stack, Table, TableHead,
-  TableRow, TableCell, TableBody, IconButton, Tooltip, CircularProgress,
+  TableRow, TableCell, TableBody, IconButton, Tooltip,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControlLabel, Switch,
 } from '@mui/material';
 import {
@@ -15,6 +15,7 @@ import { getActivePolicyApi } from '../../api/passwordPolicyApi';
 import { SettingsSection, SettingRow, SettingValue } from '../../components/SettingsSection';
 import { listTcdPolicyApi, updateTcdPolicyApi } from '../../api/tcdPolicyApi';
 import useESignGuard from '../../hooks/useESignGuard';
+import { RowsSkeleton } from '../../components/ui';
 
 /*
  * AdminPolicyTab — Policy tab for the unified /admin page.
@@ -220,7 +221,7 @@ const AdminPolicyTab = () => {
         }
       >
         {pwState === 'loading' && (
-          <Box sx={{ display: 'grid', placeItems: 'center', py: 4 }}><CircularProgress size={24} /></Box>
+          <Box sx={{ px: 3 }}><RowsSkeleton rows={6} /></Box>
         )}
         {pwState === 'error' && (
           <Box sx={{ p: 2 }}><Alert severity="error" action={<Button size="small" onClick={fetchPw}>Retry</Button>}>
@@ -244,9 +245,7 @@ const AdminPolicyTab = () => {
         }
       >
         {tcdLoading ? (
-          <Box sx={{ display: 'grid', placeItems: 'center', py: 4 }}>
-            <CircularProgress size={24} />
-          </Box>
+          <Box sx={{ px: 3 }}><RowsSkeleton rows={5} /></Box>
         ) : tcdError ? (
           <Box sx={{ p: 2 }}><Alert severity="error">{tcdError}</Alert></Box>
         ) : (

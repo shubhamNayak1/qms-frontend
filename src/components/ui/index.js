@@ -7,7 +7,7 @@
  * Panels for charts and side content, and the DataTable for lists.
  */
 import React from 'react';
-import { Box, Card, Typography, ButtonBase, Tooltip } from '@mui/material';
+import { Box, Card, Typography, ButtonBase, Tooltip, Skeleton, CircularProgress, TableRow, TableCell } from '@mui/material';
 import { ArrowUpward, ArrowDownward, ErrorOutline } from '@mui/icons-material';
 
 export const UI = {
@@ -23,7 +23,7 @@ export const UI = {
 };
 
 /** Titled content card used for charts, lists and side content. */
-export const Panel = ({ title, subtitle, action, children, sx, bodySx }) => (
+export const Panel = ({ title, subtitle, action, children, sx, bodySx, loading, loadingRows = 4 }) => (
   <Card sx={{ height: '100%', ...sx }}>
     <Box sx={{ px: 2.5, pt: 2.25, pb: 2.25, ...bodySx }}>
       {(title || action) && (
@@ -37,7 +37,7 @@ export const Panel = ({ title, subtitle, action, children, sx, bodySx }) => (
           {action}
         </Box>
       )}
-      {children}
+      {loading ? <BarsSkeleton rows={loadingRows} /> : children}
     </Box>
   </Card>
 );
@@ -95,8 +95,8 @@ export const Kpi = ({ icon, label, value, note, delta, goodWhen = 'up', spark, s
  * A card holding a row of Kpis separated by hairlines. `columns` is the
  * number per row on desktop (2 per row on phones).
  */
-export const KpiStrip = ({ title, caption, action, items = [], columns }) => {
-  const cols = columns || Math.min(items.length, 6) || 1;
+export const KpiStrip = ({ title, caption, action, items = [], columns, loading, loadingCount }) => {
+  const cols = columns || Math.min(items.length || loadingCount || 5, 6) || 1;
   return (
     <Card>
       {(title || action) && (
@@ -111,7 +111,9 @@ export const KpiStrip = ({ title, caption, action, items = [], columns }) => {
         gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${cols}, minmax(0, 1fr))` },
         gap: 0.5,
       }}>
-        {items.map(({ key, ...k }) => <Kpi key={key || k.label} {...k} />)}
+        {loading
+          ? Array.from({ length: loadingCount || items.length || cols }).map((_, i) => <KpiSkeleton key={i} />)
+          : items.map(({ key, ...k }) => <Kpi key={key || k.label} {...k} />)}
       </Box>
     </Card>
   );
@@ -188,4 +190,135 @@ export const EmptyState = ({ icon, title, text, action }) => (
     {text && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 420, mx: 'auto' }}>{text}</Typography>}
     {action && <Box sx={{ mt: 2 }}>{action}</Box>}
   </Box>
+);
+
+/* ── Loading placeholders (page-shaped skeletons) ──────────────────────
+ * Shown until a page's data has arrived, so the layout is visible at once
+ * and nothing reads as "0" or "No records" while it is still loading. */
+
+const Bone = ({ h, w = '100%', r = 1, sx }) => (
+  <Skeleton variant="rounded" animation="wave" height={h} width={w} sx={{ borderRadius: r, ...sx }} />
+);
+
+export const KpiSkeleton = () => (
+  <Box sx={{ p: { xs: 1.5, sm: 2.25 } }} aria-hidden="true">
+    <Bone h={12} w="55%" sx={{ mb: 1 }} />
+    <Bone h={28} w="35%" sx={{ mb: 0.75 }} />
+    <Bone h={10} w="70%" />
+  </Box>
+);
+
+export const BarsSkeleton = ({ rows = 4 }) => (
+  <Box aria-hidden="true">
+    {Array.from({ length: rows }).map((_, i) => (
+      <Box key={i} sx={{ mb: 1.4 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+          <Bone h={10} w={`${35 + ((i * 17) % 30)}%`} />
+          <Bone h={10} w={22} />
+        </Box>
+        <Bone h={10} w={`${92 - i * 13}%`} r={5} />
+      </Box>
+    ))}
+  </Box>
+);
+
+/** Table-shaped placeholder: header row plus `rows` rows of `cols` cells. */
+export const TableSkeleton = ({ rows = 6, cols = 5 }) => (
+  <Card aria-hidden="true">
+    <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 2, px: 2, py: 1.5,
+               bgcolor: UI.subtle, borderBottom: `1px solid ${UI.hairline}` }}>
+      {Array.from({ length: cols }).map((_, i) => <Bone key={i} h={10} w="60%" />)}
+    </Box>
+    {Array.from({ length: rows }).map((_, r) => (
+      <Box key={r} sx={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 2, px: 2, py: 1.6,
+                         borderBottom: r < rows - 1 ? `1px solid ${UI.hairline}` : 'none' }}>
+        {Array.from({ length: cols }).map((_, c) => <Bone key={c} h={12} w={`${50 + ((r * 7 + c * 13) % 45)}%`} />)}
+      </Box>
+    ))}
+  </Card>
+);
+
+/** Settings-page placeholder: label on the left, control on the right. */
+export const SettingsSkeleton = ({ sections = 2, rows = 3 }) => (
+  <Box aria-hidden="true">
+    {Array.from({ length: sections }).map((_, s) => (
+      <Card key={s} sx={{ mb: 2.5 }}>
+        <Box sx={{ px: 3, py: 2.25, borderBottom: `1px solid ${UI.hairline}` }}>
+          <Bone h={18} w="30%" sx={{ mb: 0.75 }} />
+          <Bone h={10} w="55%" />
+        </Box>
+        {Array.from({ length: rows }).map((_, r) => (
+          <Box key={r} sx={{ display: 'grid', gap: 3, px: 3, py: 2,
+                             gridTemplateColumns: { xs: '1fr', md: 'minmax(220px, 320px) 1fr' } }}>
+            <Box><Bone h={12} w="50%" sx={{ mb: 0.5 }} /><Bone h={10} w="80%" /></Box>
+            <Bone h={36} w="70%" />
+          </Box>
+        ))}
+      </Card>
+    ))}
+  </Box>
+);
+
+/** Small "Loading…" line with a spinner, placed above a skeleton. */
+export const LoadingNote = ({ text = 'Loading…' }) => (
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'text.secondary' }} role="status">
+    <CircularProgress size={16} thickness={5} />
+    <Typography variant="caption" fontWeight={600}>{text}</Typography>
+  </Box>
+);
+
+/**
+ * Generic page placeholder: title, a strip of numbers and a table. Used
+ * while a page's code or its first data is loading.
+ */
+export const PageSkeleton = ({ text = 'Loading…', kpis = 4, table = true, cols = 5, header = true }) => (
+  <Box aria-busy="true">
+    <LoadingNote text={text} />
+    {header && (
+      <>
+        <Bone h={14} w={160} sx={{ mb: 1 }} />
+        <Bone h={28} w={260} sx={{ mb: 0.75 }} />
+        <Bone h={12} w={380} sx={{ mb: 3, maxWidth: '90%' }} />
+      </>
+    )}
+    {kpis > 0 && (
+      <Card sx={{ mb: 2.5 }}>
+        <Box sx={{ display: 'grid', p: 0.75, gap: 0.5,
+                   gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${kpis}, minmax(0, 1fr))` } }}>
+          {Array.from({ length: kpis }).map((_, i) => <KpiSkeleton key={i} />)}
+        </Box>
+      </Card>
+    )}
+    {table && <TableSkeleton cols={cols} />}
+  </Box>
+);
+
+/** Placeholder list rows (no card) — for inside an existing card or panel. */
+export const RowsSkeleton = ({ rows = 4, avatar = false }) => (
+  <Box aria-busy="true" sx={{ py: 1 }}>
+    {Array.from({ length: rows }).map((_, i) => (
+      <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1.1,
+                         borderBottom: i < rows - 1 ? `1px solid ${UI.hairline}` : 'none' }}>
+        {avatar && <Skeleton variant="circular" animation="wave" width={28} height={28} />}
+        <Box sx={{ flex: 1 }}>
+          <Bone h={12} w={`${55 + ((i * 13) % 35)}%`} sx={{ mb: 0.6 }} />
+          <Bone h={10} w={`${30 + ((i * 7) % 25)}%`} />
+        </Box>
+        <Bone h={22} w={64} r={3} />
+      </Box>
+    ))}
+  </Box>
+);
+
+/** Placeholder rows to drop inside an existing <TableBody>. */
+export const SkeletonTableRows = ({ rows = 5, cols = 4 }) => (
+  <>
+    {Array.from({ length: rows }).map((_, r) => (
+      <TableRow key={`sk-${r}`} aria-hidden="true">
+        {Array.from({ length: cols }).map((__, c) => (
+          <TableCell key={c}><Bone h={12} w={`${50 + ((r * 7 + c * 13) % 45)}%`} /></TableCell>
+        ))}
+      </TableRow>
+    ))}
+  </>
 );

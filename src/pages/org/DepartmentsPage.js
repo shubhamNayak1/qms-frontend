@@ -30,7 +30,7 @@ const DepartmentsPage = () => {
   const [rows, setRows]     = useState([]);
   const [users, setUsers]   = useState([]);
   const [siteId, setSiteId] = useState(null);
-  const [loading, setLoad]  = useState(false);
+  const [loading, setLoad]  = useState(true);
   const [error, setError]   = useState(null);
 
   const [dialogOpen, setDialogOpen] = useState(false);

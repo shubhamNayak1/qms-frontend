@@ -17,12 +17,12 @@ const PageHeader = ({ title, subtitle, breadcrumbs = [], action }) => (
         )}
       </Breadcrumbs>
     )}
-    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+    <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
       <Box>
-        <Typography variant="h5" fontWeight={700}>{title}</Typography>
-        {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>{subtitle}</Typography>}
+        <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</Typography>
+        {subtitle && <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.4 }}>{subtitle}</Typography>}
       </Box>
-      {action && <Box>{action}</Box>}
+      {action && <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>{action}</Box>}
     </Box>
   </Box>
 );

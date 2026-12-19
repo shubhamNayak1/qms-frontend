@@ -13,6 +13,7 @@ import {
   executeTransferApi, listRecentTransfersApi, listTransferLinesApi,
   previewTransferApi,
 } from '../../api/recordTransferApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7L — Transfer-Records wizard.
@@ -112,7 +113,7 @@ const LinesDialog = ({ transferId, open, onClose }) => {
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        {loading && <CircularProgress size={22} />}
+        {loading && <RowsSkeleton rows={4} />}
         {error   && <Alert severity="error">{error}</Alert>}
         {!loading && !error && lines.length === 0 && (
           <Typography color="text.secondary">No records touched by this transfer.</Typography>
@@ -151,7 +152,7 @@ const LinesDialog = ({ transferId, open, onClose }) => {
 // ── Recent transfers panel ───────────────────────────────────────────
 const RecentTransfersPanel = ({ onInspect, refreshKey }) => {
   const [rows, setRows]     = useState([]);
-  const [loading, setLoad]  = useState(false);
+  const [loading, setLoad]  = useState(true);
   const [error, setError]   = useState(null);
   const reload = useCallback(() => {
     setLoad(true);
@@ -171,7 +172,7 @@ const RecentTransfersPanel = ({ onInspect, refreshKey }) => {
           <IconButton size="small" onClick={reload}><RefreshIcon fontSize="small" /></IconButton>
         </Tooltip>
       </Stack>
-      {loading && <CircularProgress size={18} />}
+      {loading && <RowsSkeleton rows={4} />}
       {error   && <Alert severity="error">{error}</Alert>}
       {!loading && !error && rows.length === 0 && (
         <Typography color="text.secondary">No transfers recorded yet.</Typography>

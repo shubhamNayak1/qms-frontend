@@ -97,7 +97,7 @@ const formatLastLogin = (iso) => {
 const UsersPage = () => {
   const esign = useESignGuard();
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -473,7 +473,7 @@ const UsersPage = () => {
     )},
     { field: 'status', headerName: 'Status', minWidth: 130, renderCell: (row) => (
       <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-        <Chip label={row.status} size="small" color={getStatusColor(row.status)} />
+        <Chip label={String(row.status || "").replace(/_/g, " ")} size="small" color={getStatusColor(row.status)} />
         {row.disabled && <Chip label="Disabled" size="small" color="default" variant="outlined" sx={{ fontSize: '0.65rem', height: 20, opacity: 0.8 }} />}
         {row.isLocked && (
           <Tooltip title={`Locked until ${new Date(row.lockedUntil).toLocaleString()} — ${row.failedLoginAttempts} failed login(s)`}>

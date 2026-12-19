@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Paper, Typography, Button, Alert, Chip, Stack, Table, TableHead,
-  TableRow, TableCell, TableBody, IconButton, Tooltip, CircularProgress,
+  TableRow, TableCell, TableBody, IconButton, Tooltip,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
   FormControlLabel, Switch, Divider, Autocomplete, MenuItem, Select,
   InputLabel, FormControl,
@@ -16,6 +16,7 @@ import {
   retireUserGroupApi, addUserGroupMemberApi, removeUserGroupMemberApi,
 } from '../../api/userGroupApi';
 import { getAllUsersApi } from '../../api/userApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /*
  * AdminUserGroupsTab — Phase 4 Stage 8J frontend for Stage 8I (CFT).
@@ -31,7 +32,7 @@ const PURPOSES = ['CFT', 'REVIEW_BOARD', 'TRAINING', 'APPROVAL', 'OTHER'];
 
 const AdminUserGroupsTab = () => {
   const [groups, setGroups]       = useState([]);
-  const [loading, setLoading]     = useState(false);
+  const [loading, setLoading]     = useState(true);
   const [activeOnly, setActiveOnly] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail]       = useState(null);
@@ -177,7 +178,7 @@ const AdminUserGroupsTab = () => {
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
         <Paper variant="outlined" sx={{ flex: 1, minWidth: 300 }}>
           {loading ? (
-            <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
+            <Box sx={{ px: 2 }}><RowsSkeleton rows={5} /></Box>
           ) : groups.length === 0 ? (
             <Typography variant="body2" sx={{ p: 2 }} color="text.secondary">No user groups yet.</Typography>
           ) : (

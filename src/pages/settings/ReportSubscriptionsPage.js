@@ -20,6 +20,7 @@ import {
   runReportSubscriptionApi, listReportSubscriptionRunsApi,
   downloadReportSubscriptionRunApi,
 } from '../../api/reportSubscriptionApi';
+import { SkeletonTableRows } from '../../components/ui';
 
 /**
  * Phase 4 Stage 10D — /settings/report-subscriptions.
@@ -212,9 +213,7 @@ const ReportSubscriptionsPage = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {loading && (
-              <TableRow><TableCell colSpan={8} align="center">Loading…</TableCell></TableRow>
-            )}
+            {loading && <SkeletonTableRows rows={5} cols={8} />}
             {!loading && sorted.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} align="center" sx={{ color: 'text.secondary', py: 3 }}>

@@ -82,11 +82,13 @@ const Header = ({ onMobileMenuToggle }) => {
         }}
       >
         <Toolbar>
-          <IconButton edge="start" onClick={onMobileMenuToggle} sx={{ mr: 1, display: { md: 'none' } }}>
+          <IconButton edge="start" onClick={onMobileMenuToggle} aria-label="Open menu" sx={{ mr: 1, display: { md: 'none' } }}>
             <MenuIcon />
           </IconButton>
 
-          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600, fontSize: 16 }}>
+          {/* The sidebar already shows the product name on desktop. */}
+          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600, fontSize: 16,
+                                         visibility: { xs: 'visible', md: 'hidden' } }}>
             {process.env.REACT_APP_APP_NAME || 'Baseras QMS'}
           </Typography>
 

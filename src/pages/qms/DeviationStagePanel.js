@@ -191,7 +191,7 @@ const FieldEditor = ({ name, form, setForm }) => {
             label="Investigation phase"
             value={v || ''}
             onChange={(e) => set(e.target.value || null)}
-            helperText="TRackQS three-phase investigation: I preliminary, II root-cause, III impact + CAPA."
+            helperText="Phase I preliminary, Phase II root cause, Phase III impact and CAPA."
           >
             <MenuItem value=""><em>— Not yet marked —</em></MenuItem>
             <MenuItem value="PHASE_I">Phase I — Preliminary / fact-finding</MenuItem>
@@ -415,9 +415,26 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   const extApproved = (record?.targetDateExtensionStatus || '').toUpperCase() === 'APPROVED';
   const showSlaWarning = isLate && status !== 'CLOSED' && status !== 'CANCELLED' && !extApproved;
 
+  // Fields this stage must fill before it can forward (mirrors the
+  // backend StageRequiredFields check).
+  const FORWARD_REQUIRED = {
+    PENDING_HOD: [['riskAssessment', 'Risk Assessment'], ['impactAssessment', 'Impact Assessment']],
+    PENDING_VERIFICATION: [['investigationSummary', 'Investigation Summary']],
+  };
+  const missingRequired = (FORWARD_REQUIRED[status] || [])
+    .filter(([k]) => {
+      const v = form[k] !== undefined ? form[k] : record?.[k];
+      return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
+    })
+    .map(([, label]) => label);
+
   const submit = async (action) => {
     if (!record) return;
     setError(null);
+    if (action === 'approve' && missingRequired.length > 0) {
+      setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
+      return;
+    }
 
     // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: Save Draft
     // skips the remark requirement; Submit-for-Review still needs one.
@@ -525,6 +542,14 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     if (stage.key === 'CLOSED') return { actor: record?.approvedByName, when: record?.closedDate || record?.approvedAt };
     return flowFindStageActor(record?.statusHistory, [stage.key]);
   };
+  const roHtml = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
+    <Box key={label} sx={{ mb: 1 }}>
+      <Typography variant="caption" fontWeight={700} color="text.secondary"
+                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
+      <SafeHtml html={String(html)} />
+    </Box>
+  ) : null;
+
   const devRoBody = (key) => {
     switch (key) {
       case 'DRAFT': return (
@@ -535,24 +560,16 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           {record.impactAssessment && <Grid item xs={12}><Typography variant="body2"><strong>Impact:</strong> {record.impactAssessment}</Typography></Grid>}
         </Grid>
       );
-      case 'PENDING_HOD': return record?.initialAssessment
-        ? <SafeHtml html={record.initialAssessment} />
-        : <Typography variant="caption" color="text.secondary">No HOD assessment.</Typography>;
-      case 'PENDING_QA_REVIEW': return record?.comments
-        ? <SafeHtml html={record.comments} />
-        : <Typography variant="caption" color="text.secondary">No QA narrative.</Typography>;
+      case 'PENDING_HOD': return <>{roHtml('Risk Assessment', record.riskAssessment)}{roHtml('Impact Assessment', record.impactAssessment)}</>;
+      case 'PENDING_QA_REVIEW': return null;
       case 'PENDING_RA_REVIEW': return (
         <Typography variant="body2">
           Regulatory Submission Required: <strong>{record.regulatorySubmissionRequired ? 'Yes' : 'No'}</strong>
           {record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
         </Typography>
       );
-      case 'PENDING_HEAD_QA': return record?.approvalComments
-        ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Approval Comment</Typography><SafeHtml html={record.approvalComments} /></Box>
-        : <Typography variant="caption" color="text.secondary">No approval comment.</Typography>;
-      case 'PENDING_VERIFICATION': return record?.verificationActionTaken
-        ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Action Taken</Typography><SafeHtml html={record.verificationActionTaken} /></Box>
-        : <Typography variant="caption" color="text.secondary">No verification narrative.</Typography>;
+      case 'PENDING_HEAD_QA': return null;
+      case 'PENDING_VERIFICATION': return roHtml('Investigation Summary', record.investigationSummary);
       case 'CLOSED': return (
         <Typography variant="body2" color="success.main">
           Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
@@ -723,7 +740,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
 
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
-            : `POST .../${desc.primary}?comment=…`}>
+            : ''}>
           <span>
             <Button
               variant="contained"
@@ -750,7 +767,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
               <Button variant="outlined" color="warning"
                       onClick={() => submit('resend')}
                       disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
-                Resend to Initiator
+                Send back to initiator
               </Button>
             </span>
           </Tooltip>
@@ -761,7 +778,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             TRACKQS doesn't offer it either. Use Cancel instead to kill
             a DRAFT record. */}
         {status !== 'DRAFT' && (
-          <Tooltip title="POST .../reject?comment=…">
+          <Tooltip title="Reject this record">
             <span>
               <Button
                 variant="outlined" color="error"

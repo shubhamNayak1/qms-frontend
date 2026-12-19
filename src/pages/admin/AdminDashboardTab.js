@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Box, Typography, Table, TableBody, TableCell,
-  TableHead, TableRow, Checkbox, Alert, CircularProgress,
+  TableHead, TableRow, Checkbox, Alert,
 } from '@mui/material';
 import { Dashboard as TilesIcon, CheckCircle as SavedIcon } from '@mui/icons-material';
 import { SettingsSection } from '../../components/SettingsSection';
@@ -9,6 +9,7 @@ import { getAllRolesFlatApi } from '../../api/roleApi';
 import {
   getDashboardTileMatrixApi, setDashboardTileHiddenApi,
 } from '../../api/dashboardTileApi';
+import { TableSkeleton } from '../../components/ui';
 
 // Must match the `key` values set on each StatCard in DashboardPage.js.
 // Adding a tile there means adding one row here; forgetting leaves the
@@ -73,11 +74,7 @@ const AdminDashboardTab = () => {
     }
   };
 
-  if (loading) return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-      <CircularProgress />
-    </Box>
-  );
+  if (loading) return <TableSkeleton rows={12} cols={8} />;
 
   const shownCount = (tileKey) => roleNames.filter((n) => !isHidden(n, tileKey)).length;
 

@@ -95,8 +95,8 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
     if (form.targetDate && recordTargetDate && form.targetDate > recordTargetDate) {
       const ok = window.confirm(
         `This action item targets ${form.targetDate}, which is after the record's own ` +
-        `target date (${recordTargetDate}). TRackQS convention requires the record TCD ` +
-        `to be >= the latest action-item TCD. Raise a Target Date Extension on the record ` +
+        `target date (${recordTargetDate}). The record's target date must be on or after` +
+        ` the latest action-item target date. Raise a Target Date Extension on the record ` +
         `before closing this plan. Save this item anyway?`
       );
       if (!ok) { return; }
@@ -480,7 +480,7 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
           Keep the language explicit so the two are unmistakable. */}
       <Alert severity="info" icon={false} sx={{ mb: 1, py: 0.5 }}>
         <Typography variant="caption" sx={{ display: 'block' }}>
-          <strong>This section captures each department&apos;s feedback on the change.</strong>
+          <strong>This section captures each department&apos;s feedback on this record.</strong>
           {' '}Use <em>Request comment</em> to add a department, then that department&apos;s
           HOD writes their response in the row below. The
           <em> &ldquo;Comment for audit trail&rdquo;</em> field on the stage panel above

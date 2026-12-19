@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useMemo } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import {
-  Autocomplete, Box, ButtonBase, Card, InputAdornment, ListSubheader, MenuItem, TextField, Typography,
+  Autocomplete, Box, Button, ButtonBase, Card, InputAdornment, ListSubheader, MenuItem, TextField, Typography,
 } from '@mui/material';
 import {
   Business as DeptIcon,
@@ -35,6 +35,7 @@ import {
   Tune as ConfigGroupIcon,
   Insights as InsightsGroupIcon,
   Settings as SystemGroupIcon,
+  HomeOutlined as HomeIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -107,6 +108,8 @@ const AdminErpTab              = lazy(() => import('./AdminErpTab'));
 const AdminManagementReviewTab = lazy(() => import('./AdminManagementReviewTab'));
 // Phase 4 Stage 10C / 10G — Longitudinal risk trending.
 const AdminRiskTrendingTab     = lazy(() => import('./AdminRiskTrendingTab'));
+// Admin home: what needs attention + what each section is for.
+const AdminOverview            = lazy(() => import('./AdminOverview'));
 
 // Sections are grouped so the page reads as a settings hub rather than one
 // long strip of tabs. Keys are unchanged, so existing ?tab= links still work.
@@ -115,13 +118,48 @@ const AdminRiskTrendingTab     = lazy(() => import('./AdminRiskTrendingTab'));
 // SYSTEM_OVERRIDE bypasses every gate (handled inside hasPermission).
 // Server-side checks stay authoritative; these only decide what is shown.
 const GROUPS = [
-  { key: 'org',        label: 'Organisation',          icon: <OrgGroupIcon /> },
-  { key: 'people',     label: 'People & access',       icon: <PeopleGroupIcon /> },
-  { key: 'compliance', label: 'Security & compliance', icon: <ComplianceGroupIcon /> },
-  { key: 'config',     label: 'Configuration',         icon: <ConfigGroupIcon /> },
-  { key: 'insights',   label: 'Insights',              icon: <InsightsGroupIcon /> },
-  { key: 'system',     label: 'System',                icon: <SystemGroupIcon /> },
+  { key: 'org',        label: 'Organisation',          icon: <OrgGroupIcon />,
+    blurb: 'How the company is set up: departments, the site and licence seats.' },
+  { key: 'people',     label: 'People & access',       icon: <PeopleGroupIcon />,
+    blurb: 'Who can sign in and what each person is allowed to do.' },
+  { key: 'compliance', label: 'Security & compliance', icon: <ComplianceGroupIcon />,
+    blurb: 'Password and sign-in rules, record retention, data-privacy requests and data-integrity checks.' },
+  { key: 'config',     label: 'Configuration',         icon: <ConfigGroupIcon />,
+    blurb: 'How the system behaves: approval workflows, forms, PDFs, the dashboard, email and ERP links.' },
+  { key: 'insights',   label: 'Insights',              icon: <InsightsGroupIcon />,
+    blurb: 'Packs and trends for management review.' },
+  { key: 'system',     label: 'System',                icon: <SystemGroupIcon />,
+    blurb: 'Details of this installation.' },
 ];
+
+// Plain-language "what is this for" per section, shown on the Admin home
+// and at the top of each section.
+const EXPLAIN = {
+  department: 'Create departments and choose each one\u2019s head (HOD). The HOD approves their department\u2019s records.',
+  site: 'The site\u2019s name, address and site head. The name appears on every exported record.',
+  licence: 'Each user needs a licence seat to work in the modules. Assign, free up or add seats here.',
+  user: 'Add people, reset passwords, switch accounts off, and set each person\u2019s department and roles.',
+  groups: 'Named groups of people (for example a change-control team) that can be assigned work together.',
+  role: 'A role is a bundle of permissions, like \u201cQA Head\u201d. Create roles and choose what each can do.',
+  permission: 'The full list of permissions, and exceptions for a single person (allow or block one thing).',
+  'access-review': 'Periodically ask managers to confirm that each person still needs the access they have.',
+  delegations: 'When someone is away, let a colleague approve on their behalf for a set period.',
+  transfer: 'When someone leaves or changes job, move their open records to another person in one go.',
+  policy: 'Password rules (length, expiry, re-use) and how many days each type of record may stay open.',
+  security: 'When to show a CAPTCHA, when to lock an account after failed sign-ins, and for how long.',
+  retention: 'How long each kind of record is kept before it may be archived, and legal holds.',
+  dsar: 'Requests from a person to see or remove their personal data (GDPR / DPDP).',
+  alcoa: 'Run a self-check that records are attributable, legible, contemporaneous, original and accurate.',
+  workflow: 'The approval steps each type of record goes through, and who signs at each step.',
+  'field-help': 'The help text people see next to form fields. Edit it to match your procedures.',
+  'pdf-templates': 'How every PDF looks: company logo, header, footer, page numbers and watermark, with a default design and optional designs per area.',
+  dashboard: 'Choose which dashboard tiles each role sees.',
+  smtp: 'The mail server the system uses to send notifications, reminders and password resets.',
+  erp: 'Links to ERP systems such as SAP, for batch and material look-ups.',
+  'mgmt-review': 'The KPI pack for the periodic management review meeting.',
+  'risk-trending': 'How the number and level of open risks has changed over time.',
+  version: 'Which version is installed and whether the server is healthy. Useful when contacting support.',
+};
 
 const TABS = [
   // ── Organisation ──
@@ -233,11 +271,13 @@ const AdminPage = () => {
   );
   const allowed = visibleTabs.length > 0;
 
+  // No ?tab (or ?tab=overview) opens the Admin home.
   const activeKey = useMemo(() => {
     const q = params.get('tab');
     if (visibleTabs.some((t) => t.key === q)) return q;
-    return visibleTabs[0]?.key || 'department';
+    return 'overview';
   }, [params, visibleTabs]);
+  const isOverview = activeKey === 'overview';
 
   if (bootstrapping) return <Loader />;
   if (!allowed)      return <Navigate to={ROUTES.DASHBOARD} replace />;
@@ -249,18 +289,18 @@ const AdminPage = () => {
   };
 
   const active = visibleTabs.find((t) => t.key === activeKey);
-  const activeGroup = visibleGroups.find((g) => g.key === active?.group) || visibleGroups[0];
+  const activeGroup = isOverview ? null : (visibleGroups.find((g) => g.key === active?.group) || visibleGroups[0]);
   const groupLabel = (key) => GROUPS.find((g) => g.key === key)?.label;
 
   return (
     <Box>
       <PageHeader
         title="Admin"
-        subtitle="Organisation, people and access, compliance and system settings."
+        subtitle="Set up the organisation, manage who can do what, and keep the system compliant. Start with anything under Needs attention."
 
         breadcrumbs={[
           { label: 'Dashboard', href: ROUTES.DASHBOARD },
-          { label: 'Admin' },
+          { label: 'Admin', href: isOverview ? undefined : `${ROUTES.ADMIN}?tab=overview` },
           ...(activeGroup ? [{ label: activeGroup.label }] : []),
           ...(active ? [{ label: active.label }] : []),
         ]}
@@ -304,10 +344,12 @@ const AdminPage = () => {
         onChange={(e) => open(e.target.value)}
         sx={{ display: { xs: 'flex', sm: 'none' }, mb: 2, bgcolor: 'background.paper' }}
         SelectProps={{ renderValue: (k) => {
+          if (k === 'overview') return 'Overview';
           const t = visibleTabs.find((x) => x.key === k);
           return t ? `${groupLabel(t.group)} · ${t.label}` : '';
         } }}
       >
+        <MenuItem value="overview" sx={{ gap: 1.25 }}><HomeIcon sx={{ fontSize: 18, color: 'text.secondary' }} />Overview</MenuItem>
         {visibleGroups.flatMap((g) => [
           <ListSubheader key={`h-${g.key}`}>{g.label}</ListSubheader>,
           ...g.items.map((t) => (
@@ -326,14 +368,30 @@ const AdminPage = () => {
                      '& [role="tablist"]': { flexWrap: 'wrap', overflowX: 'visible' } }}>
             <Segmented
               ariaLabel="Admin areas"
-              value={activeGroup?.key}
-              onChange={(g) => open(visibleGroups.find((x) => x.key === g).items[0].key)}
-              options={visibleGroups.map((g) => ({ value: g.key, label: g.label, icon: g.icon }))}
+              value={isOverview ? 'overview' : activeGroup?.key}
+              onChange={(g) => open(g === 'overview' ? 'overview' : visibleGroups.find((x) => x.key === g).items[0].key)}
+              options={[{ value: 'overview', label: 'Overview', icon: <HomeIcon /> },
+                        ...visibleGroups.map((g) => ({ value: g.key, label: g.label, icon: g.icon }))]}
             />
           </Box>
         )}
         {activeGroup && <SectionNav items={activeGroup.items} value={activeKey} onChange={open} />}
       </Card>
+
+      {/* What this section is for, in plain words. */}
+      {!isOverview && active && EXPLAIN[active.key] && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2.5, px: 2, py: 1.25, borderRadius: 2.5,
+                   bgcolor: '#F3F7FE', border: '1px solid #DCE7FB' }}>
+          <Box sx={{ width: 32, height: 32, borderRadius: 2, flexShrink: 0, display: 'grid', placeItems: 'center',
+                     bgcolor: '#fff', color: 'primary.main', '& svg': { fontSize: 18 } }}>{active.icon}</Box>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+            <Box component="span" sx={{ fontWeight: 700 }}>{active.label}: </Box>{EXPLAIN[active.key]}
+          </Typography>
+          <Button size="small" startIcon={<HomeIcon />} onClick={() => open('overview')} sx={{ flexShrink: 0, display: { xs: 'none', md: 'inline-flex' } }}>
+            Overview
+          </Button>
+        </Box>
+      )}
 
       {/* Some sections pad their own root (p: 2.5 / 3) and some don't; reset
           the root's padding so every section lines up with the header. */}
@@ -342,7 +400,11 @@ const AdminPage = () => {
                  // breadcrumbs; the Admin header already shows the path.
                  '& > .MuiBox-root > .MuiBox-root:first-of-type > .MuiBreadcrumbs-root': { display: 'none' } }}>
         <Suspense fallback={<Loader />}>
-          {active && <active.Component key={active.key} />}
+          {isOverview && (
+            <AdminOverview onOpen={open}
+                           groups={visibleGroups.map((g) => ({ ...g, items: g.items.map((t) => ({ ...t, explain: EXPLAIN[t.key] })) }))} />
+          )}
+          {!isOverview && active && <active.Component key={active.key} />}
         </Suspense>
       </Box>
     </Box>

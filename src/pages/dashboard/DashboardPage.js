@@ -19,6 +19,7 @@ import { getMyHiddenTilesApi, getDashboardInsightsApi, getMyCalendarApi } from '
 import QmsInsightsSection, { DashboardHero } from './QmsInsightsSection';
 import PersonalCalendar from './PersonalCalendar';
 import ModuleSummary from './ModuleSummary';
+import DashboardSkeleton from './DashboardSkeleton';
 import { getUsersApi } from '../../api/userApi';
 import { getDocumentStatsApi } from '../../api/dmsApi';
 import { getLmsComplianceDashboardApi } from '../../api/lmsApi';
@@ -132,6 +133,10 @@ const DashboardPage = () => {
   const roleLabel = roleName.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   const subtitleText = user?.designation || user?.department || 'Welcome back';
   const showRoleChip = !!roleName && !subtitleText.toLowerCase().includes(roleLabel.toLowerCase());
+
+  // Every dashboard call runs in one Promise.all; show the page's shape
+  // until all of them have answered instead of empty numbers that jump.
+  if (loading) return <DashboardSkeleton />;
 
   return (
     <Box>

@@ -17,6 +17,7 @@ const RecordNumber = ({ value, sx }) => (
       fontSize:       tokens.font.size.body,
       fontVariantNumeric: 'tabular-nums',
       color:          tokens.color.textPrimary,
+      whiteSpace:     'nowrap',
       ...sx,
     }}
   >

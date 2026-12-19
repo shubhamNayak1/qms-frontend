@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Box, Paper, Typography, Chip, Alert, Button, Stack,
-  Table, TableHead, TableRow, TableCell, TableBody, Tooltip, CircularProgress,
+  Table, TableHead, TableRow, TableCell, TableBody, Tooltip,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, IconButton,
   FormControlLabel, Checkbox, Divider,
 } from '@mui/material';
@@ -21,6 +21,7 @@ import {
 } from '../../api/roleApi';
 import { getAllPermissionsFlatApi } from '../../api/permissionApi';
 import useESignGuard from '../../hooks/useESignGuard';
+import { TableSkeleton } from '../../components/ui';
 
 /*
  * AdminRoleTab — Phase 2 (live).
@@ -237,9 +238,7 @@ const AdminRoleTab = () => {
       </Stack>
 
       {loading ? (
-        <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}>
-          <CircularProgress size={28} />
-        </Box>
+        <TableSkeleton rows={8} cols={5} />
       ) : error ? (
         <Alert severity="error">{error}</Alert>
       ) : (

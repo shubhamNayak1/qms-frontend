@@ -31,7 +31,7 @@ const ReportSubscriptionsPage     = lazy(() => import('../pages/settings/ReportS
 const CustomReportsPage           = lazy(() => import('../pages/reports/CustomReportsPage'));
 
 const AppRoutes = () => (
-  <Suspense fallback={<Loader />}>
+  <Suspense fallback={<Loader compact />}>
     <Routes>
       {/* 2026-10-08 — root splash at /. Click-anywhere → /login. */}
       <Route path={ROUTES.WELCOME} element={<WelcomePage />} />

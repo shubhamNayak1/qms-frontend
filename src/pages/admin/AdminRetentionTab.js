@@ -12,6 +12,7 @@ import {
   listRetentionPoliciesApi, retentionLogApi, runRetentionSweepApi,
   saveRetentionPolicyApi,
 } from '../../api/complianceApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7O — Retention Policy UI.
@@ -108,7 +109,7 @@ const PolicyDialog = ({ open, onClose, initial, onSaved }) => {
 
 const PoliciesPanel = () => {
   const [rows, setRows]   = useState([]);
-  const [loading, setLoad]= useState(false);
+  const [loading, setLoad]= useState(true);
   const [error, setError] = useState(null);
   const [dlgOpen, setDlg] = useState(false);
   const [editRow, setEdit] = useState(null);
@@ -157,7 +158,7 @@ const PoliciesPanel = () => {
           Sweep complete: {Object.entries(sweepResult).map(([k, v]) => `${k}=${v}`).join(' · ')}
         </Alert>
       )}
-      {loading && <CircularProgress size={18} />}
+      {loading && <RowsSkeleton rows={4} />}
       {error   && <Alert severity="error">{error}</Alert>}
       {!loading && rows.length === 0 && (
         <Typography color="text.secondary">No retention policies defined yet.</Typography>
@@ -211,7 +212,7 @@ const PoliciesPanel = () => {
 
 const RetentionLogPanel = () => {
   const [rows, setRows]    = useState([]);
-  const [loading, setLoad] = useState(false);
+  const [loading, setLoad] = useState(true);
   const [error, setError]  = useState(null);
   const reload = useCallback(() => {
     setLoad(true);
@@ -231,7 +232,7 @@ const RetentionLogPanel = () => {
           <IconButton size="small" onClick={reload}><RefreshIcon fontSize="small" /></IconButton>
         </Tooltip>
       </Stack>
-      {loading && <CircularProgress size={18} />}
+      {loading && <RowsSkeleton rows={4} />}
       {error   && <Alert severity="error">{error}</Alert>}
       {!loading && rows.length === 0 && (
         <Typography color="text.secondary">No retention actions recorded yet.</Typography>
