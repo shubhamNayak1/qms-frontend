@@ -15,7 +15,7 @@ import {
   listUserGroupsApi, getUserGroupApi, createUserGroupApi, updateUserGroupApi,
   retireUserGroupApi, addUserGroupMemberApi, removeUserGroupMemberApi,
 } from '../../api/userGroupApi';
-import { getUsersApi } from '../../api/userApi';
+import { getAllUsersApi } from '../../api/userApi';
 
 /*
  * AdminUserGroupsTab — Phase 4 Stage 8J frontend for Stage 8I (CFT).
@@ -69,9 +69,7 @@ const AdminUserGroupsTab = () => {
 
   const loadUsers = useCallback(async () => {
     try {
-      const resp = await getUsersApi({ page: 0, size: 500 });
-      const list = resp?.data?.data?.content || resp?.data?.content || resp?.data?.data || [];
-      setUsers(list);
+      setUsers(await getAllUsersApi());
     } catch { /* non-fatal; member picker just stays empty */ }
   }, []);
 

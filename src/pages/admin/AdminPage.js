@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useMemo } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import {
-  Box, Paper, Tab, Tabs, Typography,
+  Autocomplete, Box, ButtonBase, Card, InputAdornment, ListSubheader, MenuItem, TextField, Typography,
 } from '@mui/material';
 import {
   Business as DeptIcon,
@@ -28,10 +28,19 @@ import {
   SettingsEthernet as ErpIcon,
   Assessment as MgmtReviewIcon,
   Timeline as RiskTrendIcon,
+  Search as SearchIcon,
+  Apartment as OrgGroupIcon,
+  ManageAccounts as PeopleGroupIcon,
+  VerifiedUser as ComplianceGroupIcon,
+  Tune as ConfigGroupIcon,
+  Insights as InsightsGroupIcon,
+  Settings as SystemGroupIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
 import Loader from '../../components/Loader';
+import PageHeader from '../../components/PageHeader';
+import { Segmented, UI } from '../../components/ui';
 
 /*
  * AdminPage — Phase 1 of the Admin module consolidation.
@@ -99,67 +108,115 @@ const AdminManagementReviewTab = lazy(() => import('./AdminManagementReviewTab')
 // Phase 4 Stage 10C / 10G — Longitudinal risk trending.
 const AdminRiskTrendingTab     = lazy(() => import('./AdminRiskTrendingTab'));
 
-// Each tab's `perms` array is "any-of" — matches hasAnyPermission.
-// SYSTEM_OVERRIDE bypasses every tab gate (handled inside hasPermission).
-const TABS = [
-  { key: 'department', label: 'Department', icon: <DeptIcon fontSize="small" />,    perms: ['DEPT_VIEW','DEPT_MANAGE'],                                 Component: DepartmentsPage },
-  { key: 'policy',     label: 'Policy',     icon: <PolicyIcon fontSize="small" />,  perms: ['PASSWORD_POLICY_MANAGE','TCD_POLICY_MANAGE'],              Component: AdminPolicyTab },
-  { key: 'role',       label: 'Role',       icon: <RoleIcon fontSize="small" />,    perms: ['ROLE_VIEW','ROLE_MANAGE'],                                 Component: AdminRoleTab },
-  { key: 'user',       label: 'User',       icon: <UserIcon fontSize="small" />,    perms: ['USER_VIEW','USER_CREATE','USER_UPDATE','USER_DELETE'],     Component: UsersPage },
-  { key: 'permission', label: 'Permission', icon: <PermIcon fontSize="small" />,    perms: ['PERM_VIEW','PERM_MANAGE'],                                 Component: AdminPermissionTab },
-  { key: 'licence',    label: 'Licence',    icon: <LicenceIcon fontSize="small" />, perms: ['LICENSE_VIEW','LICENSE_MANAGE','LICENSE_ASSIGN'],          Component: LicensesPage },
-  { key: 'site',       label: 'Site',       icon: <SiteIcon fontSize="small" />,    perms: ['SITE_VIEW','SITE_MANAGE'],                                 Component: SiteProfilePage },
-  { key: 'dashboard',  label: 'Dashboard',  icon: <DashboardIcon fontSize="small" />, perms: ['ROLE_MANAGE'],                                            Component: AdminDashboardTab },
-  // Phase 4 Stage 7L — SUPER_ADMIN only (backend enforces too).
-  // Visible to any admin with USER_MANAGE so QA managers can review history
-  // via the recent-transfers panel without executing.
-  { key: 'transfer',   label: 'Transfer records', icon: <TransferIcon fontSize="small" />, perms: ['USER_MANAGE','ROLE_MANAGE'],                         Component: AdminTransferRecordsTab },
-  // Phase 4 Stage 7M — any authenticated user needs "My queue" visibility;
-  // cycles tab inside the page gates create/open/close with its own role checks server-side.
-  { key: 'access-review', label: 'Access review', icon: <AccessReviewIcon fontSize="small" />, perms: ['USER_MANAGE','ROLE_MANAGE','PERM_MANAGE','PERM_VIEW'], Component: AdminAccessReviewTab },
-  // Phase 4 Stage 7N — self-service OOO. Empty perms = visible to anyone
-  // who already reached the Admin page (fallback allows it); the API itself
-  // is isAuthenticated so each user only sees their own in/out lists.
-  { key: 'delegations', label: 'Delegations', icon: <DelegationIcon fontSize="small" />, perms: [],                                                           Component: AdminDelegationsTab },
-  // Phase 4 Stage 7O — Compliance trio (Retention / DSAR / ALCOA+).
-  // Server-side RBAC: Retention + ALCOA+ allow SUPER_ADMIN or QA_MANAGER;
-  // DSAR requires SUPER_ADMIN or DPO authority.
-  { key: 'retention',   label: 'Retention',   icon: <RetentionIcon fontSize="small" />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'],           Component: AdminRetentionTab },
-  { key: 'dsar',        label: 'DSAR',        icon: <DsarIcon fontSize="small" />,      perms: ['DSAR_MANAGE','DPO'],                                         Component: AdminDsarTab },
-  { key: 'alcoa',       label: 'ALCOA+',      icon: <AlcoaIcon fontSize="small" />,     perms: ['ALCOA_VIEW','ALCOA_MANAGE','ROLE_MANAGE'],                   Component: AdminAlcoaTab },
-  // Phase 4 Stage 8J — admin-tunable security thresholds (CAPTCHA, lockout, password expiry).
-  { key: 'security',    label: 'Security',    icon: <SecurityIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminSecuritySettingsTab },
-  // Phase 4 Stage 8I — Cross-Functional Teams / user groups.
-  { key: 'groups',      label: 'User groups', icon: <GroupsIcon fontSize="small" />,    perms: ['USER_MANAGE','ROLE_MANAGE'],                                 Component: AdminUserGroupsTab },
-  // Phase 4 Stage 8L — SMTP relay (SUPER_ADMIN only; server enforces).
-  { key: 'smtp',        label: 'SMTP',        icon: <SmtpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminSmtpTab },
-  // Phase 4 Stage 9D — Workflow designer (SUPER_ADMIN only; server enforces).
-  { key: 'workflow',    label: 'Workflow',    icon: <WorkflowIcon fontSize="small" />,  perms: ['ROLE_MANAGE'],                                              Component: AdminWorkflowTab },
-  // Phase 4 Stage 9F — Field help text editor (QA_MANAGER or above; server enforces).
-  { key: 'field-help',  label: 'Field help',  icon: <HelpIcon fontSize="small" />,      perms: ['ROLE_MANAGE'],                                              Component: AdminFieldHelpTab },
-  // Phase 4 Stage 9G — PDF template editor (QA_MANAGER or above; server enforces).
-  { key: 'pdf-templates', label: 'PDF templates', icon: <PdfIcon fontSize="small" />,   perms: ['ROLE_MANAGE'],                                              Component: AdminPdfTemplateTab },
-  // Phase 4 Stage 9H — ERP connectors (SUPER_ADMIN only; server enforces).
-  { key: 'erp',           label: 'ERP',           icon: <ErpIcon fontSize="small" />,    perms: ['ROLE_MANAGE'],                                              Component: AdminErpTab },
-  // Phase 4 Stage 10B — Management Review KPI pack (QA_MANAGER+; server enforces).
-  { key: 'mgmt-review',   label: 'Mgmt review',   icon: <MgmtReviewIcon fontSize="small" />, perms: ['ROLE_MANAGE'],                                           Component: AdminManagementReviewTab },
-  // Phase 4 Stage 10C / 10G — Longitudinal risk trending (any authenticated admin; backend read-only).
-  { key: 'risk-trending', label: 'Risk trend',    icon: <RiskTrendIcon fontSize="small" />, perms: [],                                                         Component: AdminRiskTrendingTab },
-  // No perms needed — build / version info is safe to show to any
-  // user that can reach the Admin page; downstream guards still hide
-  // the tab for users without an admin role.
-  { key: 'version',    label: 'Version',    icon: <VersionIcon fontSize="small" />, perms: [],                                                           Component: AdminVersionTab },
+// Sections are grouped so the page reads as a settings hub rather than one
+// long strip of tabs. Keys are unchanged, so existing ?tab= links still work.
+//
+// Each section's `perms` array is "any-of" — matches hasAnyPermission.
+// SYSTEM_OVERRIDE bypasses every gate (handled inside hasPermission).
+// Server-side checks stay authoritative; these only decide what is shown.
+const GROUPS = [
+  { key: 'org',        label: 'Organisation',          icon: <OrgGroupIcon /> },
+  { key: 'people',     label: 'People & access',       icon: <PeopleGroupIcon /> },
+  { key: 'compliance', label: 'Security & compliance', icon: <ComplianceGroupIcon /> },
+  { key: 'config',     label: 'Configuration',         icon: <ConfigGroupIcon /> },
+  { key: 'insights',   label: 'Insights',              icon: <InsightsGroupIcon /> },
+  { key: 'system',     label: 'System',                icon: <SystemGroupIcon /> },
 ];
+
+const TABS = [
+  // ── Organisation ──
+  { key: 'department', group: 'org', label: 'Departments', icon: <DeptIcon />, perms: ['DEPT_VIEW','DEPT_MANAGE'], Component: DepartmentsPage,
+    description: 'Departments, their type and head of department.' },
+  { key: 'site', group: 'org', label: 'Site', icon: <SiteIcon />, perms: ['SITE_VIEW','SITE_MANAGE'], Component: SiteProfilePage,
+    description: 'Site profile and registered details.' },
+  { key: 'licence', group: 'org', label: 'Licences', icon: <LicenceIcon />, perms: ['LICENSE_VIEW','LICENSE_MANAGE','LICENSE_ASSIGN'], Component: LicensesPage,
+    description: 'Seats per module and who holds them.' },
+
+  // ── People & access ──
+  { key: 'user', group: 'people', label: 'Users', icon: <UserIcon />, perms: ['USER_VIEW','USER_CREATE','USER_UPDATE','USER_DELETE'], Component: UsersPage,
+    description: 'Accounts, roles, departments and sign-in status.' },
+  { key: 'groups', group: 'people', label: 'User groups', icon: <GroupsIcon />, perms: ['USER_MANAGE','ROLE_MANAGE'], Component: AdminUserGroupsTab,
+    description: 'Cross-functional teams that can be assigned as a group.' },
+  { key: 'role', group: 'people', label: 'Roles', icon: <RoleIcon />, perms: ['ROLE_VIEW','ROLE_MANAGE'], Component: AdminRoleTab,
+    description: 'Roles and the permissions each one grants.' },
+  { key: 'permission', group: 'people', label: 'Permissions', icon: <PermIcon />, perms: ['PERM_VIEW','PERM_MANAGE'], Component: AdminPermissionTab,
+    description: 'Permission catalogue and per-user overrides.' },
+  // Any admin can review history; cycles gate create/open/close server-side.
+  { key: 'access-review', group: 'people', label: 'Access review', icon: <AccessReviewIcon />, perms: ['USER_MANAGE','ROLE_MANAGE','PERM_MANAGE','PERM_VIEW'], Component: AdminAccessReviewTab,
+    description: 'Periodic review of who has access to what.' },
+  // Self-service out-of-office; each user sees only their own lists.
+  { key: 'delegations', group: 'people', label: 'Delegations', icon: <DelegationIcon />, perms: [], Component: AdminDelegationsTab,
+    description: 'Out-of-office cover: who acts for whom, and when.' },
+  // SUPER_ADMIN executes (backend enforces); others see recent transfers.
+  { key: 'transfer', group: 'people', label: 'Transfer records', icon: <TransferIcon />, perms: ['USER_MANAGE','ROLE_MANAGE'], Component: AdminTransferRecordsTab,
+    description: 'Hand open records from one user to another.' },
+
+  // ── Security & compliance ──
+  { key: 'policy', group: 'compliance', label: 'Policies', icon: <PolicyIcon />, perms: ['PASSWORD_POLICY_MANAGE','TCD_POLICY_MANAGE'], Component: AdminPolicyTab,
+    description: 'Password and target-closure-date policies.' },
+  { key: 'security', group: 'compliance', label: 'Security', icon: <SecurityIcon />, perms: ['ROLE_MANAGE'], Component: AdminSecuritySettingsTab,
+    description: 'CAPTCHA threshold, account lockout and password expiry.' },
+  // Retention + ALCOA+: SUPER_ADMIN or QA_MANAGER; DSAR: SUPER_ADMIN or DPO (server-side).
+  { key: 'retention', group: 'compliance', label: 'Retention', icon: <RetentionIcon />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'], Component: AdminRetentionTab,
+    description: 'How long each record type is kept, and legal holds.' },
+  { key: 'dsar', group: 'compliance', label: 'DSAR', icon: <DsarIcon />, perms: ['DSAR_MANAGE','DPO'], Component: AdminDsarTab,
+    description: 'Data subject access requests.' },
+  { key: 'alcoa', group: 'compliance', label: 'ALCOA+', icon: <AlcoaIcon />, perms: ['ALCOA_VIEW','ALCOA_MANAGE','ROLE_MANAGE'], Component: AdminAlcoaTab,
+    description: 'Data-integrity self-audit against ALCOA+ principles.' },
+
+  // ── Configuration ──
+  { key: 'workflow', group: 'config', label: 'Workflows', icon: <WorkflowIcon />, perms: ['ROLE_MANAGE'], Component: AdminWorkflowTab,
+    description: 'Stages and approvers for each QMS record type.' },
+  { key: 'field-help', group: 'config', label: 'Field help', icon: <HelpIcon />, perms: ['ROLE_MANAGE'], Component: AdminFieldHelpTab,
+    description: 'Help text shown next to form fields.' },
+  { key: 'pdf-templates', group: 'config', label: 'PDF templates', icon: <PdfIcon />, perms: ['ROLE_MANAGE'], Component: AdminPdfTemplateTab,
+    description: 'Layouts used when records are exported to PDF.' },
+  { key: 'dashboard', group: 'config', label: 'Dashboard tiles', icon: <DashboardIcon />, perms: ['ROLE_MANAGE'], Component: AdminDashboardTab,
+    description: 'Which dashboard tiles each role sees.' },
+  { key: 'smtp', group: 'config', label: 'Email (SMTP)', icon: <SmtpIcon />, perms: ['ROLE_MANAGE'], Component: AdminSmtpTab,
+    description: 'Outgoing mail relay for notifications.' },
+  { key: 'erp', group: 'config', label: 'ERP connectors', icon: <ErpIcon />, perms: ['ROLE_MANAGE'], Component: AdminErpTab,
+    description: 'Connections to ERP systems.' },
+
+  // ── Insights ──
+  { key: 'mgmt-review', group: 'insights', label: 'Management review', icon: <MgmtReviewIcon />, perms: ['ROLE_MANAGE'], Component: AdminManagementReviewTab,
+    description: 'KPI pack for the periodic management review.' },
+  { key: 'risk-trending', group: 'insights', label: 'Risk trend', icon: <RiskTrendIcon />, perms: [], Component: AdminRiskTrendingTab,
+    description: 'How open risk has moved over time.' },
+
+  // ── System ──
+  { key: 'version', group: 'system', label: 'Version', icon: <VersionIcon />, perms: [], Component: AdminVersionTab,
+    description: 'Build and version of this installation.' },
+];
+
+/** Second-level navigation: the sections inside the selected group. */
+const SectionNav = ({ items, value, onChange }) => (
+  <Box role="tablist" aria-label="Admin sections"
+       sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 0.5, px: 1 }}>
+    {items.map((t) => {
+      const sel = t.key === value;
+      return (
+        <ButtonBase key={t.key} role="tab" aria-selected={sel} onClick={() => onChange(t.key)}
+                    sx={{ px: 1.5, py: 1.4, gap: 0.75, whiteSpace: 'nowrap', fontSize: 14, fontWeight: 600,
+                          color: sel ? 'primary.main' : 'text.secondary',
+                          boxShadow: sel ? 'inset 0 -2px 0 currentColor' : 'none',
+                          '&:hover': { color: sel ? 'primary.main' : 'text.primary' },
+                          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+          {React.cloneElement(t.icon, { sx: { fontSize: 18 } })}
+          {t.label}
+        </ButtonBase>
+      );
+    })}
+  </Box>
+);
 
 const AdminPage = () => {
   const { bootstrapping, hasAnyPermission, hasRole, isSuperAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
 
-  // Permission-based gating. Phase-2: visible tabs are those the user
-  // carries any permission for. Legacy fallback — SUPER_ADMIN/ADMIN
-  // role names still work during the rollout window before every user's
-  // JWT is re-issued. A tab with perms:[] only shows when the page-level
-  // gate has already admitted the user (SUPER_ADMIN or ADMIN role).
+  // Permission-based gating. Legacy fallback: SUPER_ADMIN / ADMIN role names
+  // still see everything during the rollout window before every user's JWT is
+  // re-issued. A section with perms:[] only shows to admin-level users.
   const visibleTabs = useMemo(
     () => TABS.filter((t) => {
       const isAdminLevel = isSuperAdmin || hasRole('ADMIN');
@@ -167,6 +224,12 @@ const AdminPage = () => {
       return hasAnyPermission(t.perms) || isAdminLevel;
     }),
     [hasAnyPermission, isSuperAdmin, hasRole]
+  );
+  const visibleGroups = useMemo(
+    () => GROUPS
+      .map((g) => ({ ...g, items: visibleTabs.filter((t) => t.group === g.key) }))
+      .filter((g) => g.items.length > 0),
+    [visibleTabs]
   );
   const allowed = visibleTabs.length > 0;
 
@@ -179,44 +242,107 @@ const AdminPage = () => {
   if (bootstrapping) return <Loader />;
   if (!allowed)      return <Navigate to={ROUTES.DASHBOARD} replace />;
 
-  const handleChange = (_e, next) => {
+  const open = (key) => {
     const sp = new URLSearchParams(params);
-    sp.set('tab', next);
+    sp.set('tab', key);
     setParams(sp, { replace: true });
   };
 
   const active = visibleTabs.find((t) => t.key === activeKey);
+  const activeGroup = visibleGroups.find((g) => g.key === active?.group) || visibleGroups[0];
+  const groupLabel = (key) => GROUPS.find((g) => g.key === key)?.label;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box sx={{ px: 3, pt: 2.5, pb: 1 }}>
-        <Typography variant="h5" fontWeight={700}>Admin</Typography>
-      </Box>
+    <Box>
+      <PageHeader
+        title="Admin"
+        subtitle="Organisation, people and access, compliance and system settings."
 
-      <Paper square elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        <Tabs
-          value={activeKey}
-          onChange={handleChange}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ px: 2 }}
-        >
-          {visibleTabs.map((t) => (
-            <Tab
-              key={t.key}
-              value={t.key}
-              label={t.label}
-              icon={t.icon}
-              iconPosition="start"
-              sx={{ minHeight: 48, textTransform: 'none', fontWeight: 500 }}
+        breadcrumbs={[
+          { label: 'Dashboard', href: ROUTES.DASHBOARD },
+          { label: 'Admin' },
+          ...(activeGroup ? [{ label: activeGroup.label }] : []),
+          ...(active ? [{ label: active.label }] : []),
+        ]}
+        action={visibleTabs.length > 6 && (
+          <Autocomplete
+            size="small"
+            options={visibleTabs}
+            groupBy={(t) => groupLabel(t.group)}
+            getOptionLabel={(t) => t.label}
+            filterOptions={(opts, { inputValue }) => {
+              const q = inputValue.trim().toLowerCase();
+              if (!q) return opts;
+              return opts.filter((t) => `${t.label} ${t.description} ${groupLabel(t.group)}`.toLowerCase().includes(q));
+            }}
+            renderOption={(props, t) => (
+              <Box component="li" {...props} key={t.key} sx={{ gap: 1.25, alignItems: 'flex-start !important' }}>
+                <Box sx={{ color: 'text.secondary', mt: 0.25 }}>{React.cloneElement(t.icon, { sx: { fontSize: 18 } })}</Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" fontWeight={600}>{t.label}</Typography>
+                  <Typography variant="caption" color="text.secondary">{t.description}</Typography>
+                </Box>
+              </Box>
+            )}
+            value={null}
+            blurOnSelect
+            clearOnBlur
+            onChange={(_e, t) => { if (t) open(t.key); }}
+            sx={{ width: { xs: 'calc(100vw - 32px)', sm: 280 } }}
+            renderInput={(p) => (
+              <TextField {...p} placeholder="Find a setting"
+                         InputProps={{ ...p.InputProps,
+                           startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
+            )}
+          />
+        )}
+      />
+
+      {/* Phones: one grouped dropdown instead of two rows of navigation. */}
+      <TextField
+        select fullWidth size="small" label="Section" value={activeKey}
+        onChange={(e) => open(e.target.value)}
+        sx={{ display: { xs: 'flex', sm: 'none' }, mb: 2, bgcolor: 'background.paper' }}
+        SelectProps={{ renderValue: (k) => {
+          const t = visibleTabs.find((x) => x.key === k);
+          return t ? `${groupLabel(t.group)} · ${t.label}` : '';
+        } }}
+      >
+        {visibleGroups.flatMap((g) => [
+          <ListSubheader key={`h-${g.key}`}>{g.label}</ListSubheader>,
+          ...g.items.map((t) => (
+            <MenuItem key={t.key} value={t.key} sx={{ gap: 1.25 }}>
+              {React.cloneElement(t.icon, { sx: { fontSize: 18, color: 'text.secondary' } })}
+              {t.label}
+            </MenuItem>
+          )),
+        ])}
+      </TextField>
+
+      <Card sx={{ mb: 2.5, overflow: 'hidden', display: { xs: 'none', sm: 'block' } }}>
+        {visibleGroups.length > 1 && (
+          <Box sx={{ px: 1.5, pt: 1.5, pb: 1.25, bgcolor: UI.subtle, borderBottom: 1, borderColor: 'divider',
+                     // Wrap onto a second line instead of scrolling sideways.
+                     '& [role="tablist"]': { flexWrap: 'wrap', overflowX: 'visible' } }}>
+            <Segmented
+              ariaLabel="Admin areas"
+              value={activeGroup?.key}
+              onChange={(g) => open(visibleGroups.find((x) => x.key === g).items[0].key)}
+              options={visibleGroups.map((g) => ({ value: g.key, label: g.label, icon: g.icon }))}
             />
-          ))}
-        </Tabs>
-      </Paper>
+          </Box>
+        )}
+        {activeGroup && <SectionNav items={activeGroup.items} value={activeKey} onChange={open} />}
+      </Card>
 
-      <Box sx={{ flex: 1, overflow: 'auto' }}>
+      {/* Some sections pad their own root (p: 2.5 / 3) and some don't; reset
+          the root's padding so every section lines up with the header. */}
+      <Box sx={{ '& > .MuiBox-root': { p: 0 },
+                 // Embedded pages (Departments, Users, ...) bring their own
+                 // breadcrumbs; the Admin header already shows the path.
+                 '& > .MuiBox-root > .MuiBox-root:first-of-type > .MuiBreadcrumbs-root': { display: 'none' } }}>
         <Suspense fallback={<Loader />}>
-          {active && <active.Component />}
+          {active && <active.Component key={active.key} />}
         </Suspense>
       </Box>
     </Box>

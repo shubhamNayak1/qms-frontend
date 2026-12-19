@@ -11,7 +11,7 @@ import {
   createDelegationApi, myIncomingDelegationsApi, myOutgoingDelegationsApi,
   revokeDelegationApi,
 } from '../../api/delegationApi';
-import { getUsersApi } from '../../api/userApi';
+import { getUsersApi, getAllUsersApi } from '../../api/userApi';
 import { useAuth } from '../../store/AuthContext';
 
 /**
@@ -45,10 +45,8 @@ const statusColor = (s) => ({
 const useUserMap = () => {
   const [map, setMap] = useState({});
   useEffect(() => {
-    getUsersApi({ size: 500, isActive: true })
-      .then(({ data }) => {
-        const payload = data?.data || data;
-        const items   = payload?.content || payload || [];
+    getAllUsersApi({ isActive: true })
+      .then((items) => {
         const out = {};
         for (const u of items) out[u.id] = u;
         setMap(out);

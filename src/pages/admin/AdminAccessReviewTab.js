@@ -13,7 +13,7 @@ import {
   attestLineApi, closeCycleApi, createCycleApi, cycleLinesApi, cycleSummaryApi,
   listCyclesApi, myPendingLinesApi, openCycleApi,
 } from '../../api/accessReviewApi';
-import { getUsersApi } from '../../api/userApi';
+import { getAllUsersApi } from '../../api/userApi';
 
 /**
  * Phase 4 Stage 7M — Access Review page.
@@ -36,10 +36,8 @@ const VERDICT_OPTIONS = [
 const useUserMap = () => {
   const [map, setMap] = useState({});
   useEffect(() => {
-    getUsersApi({ size: 500, isActive: true })
-      .then(({ data }) => {
-        const payload = data?.data || data;
-        const items   = payload?.content || payload || [];
+    getAllUsersApi({ isActive: true })
+      .then((items) => {
         const out = {};
         for (const u of items) out[u.id] = u;
         setMap(out);
