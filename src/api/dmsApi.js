@@ -86,6 +86,33 @@ export const withdrawDocumentApi = (id) =>
 export const downloadDocumentApi = (id) =>
   apiClient.get(`/api/v1/dms/documents/${id}/download`, { responseType: 'blob' });
 
+/**
+ * Save the file from a downloadDocumentApi response.
+ *   S3:    follow the pre-signed link. S3 answers with
+ *          Content-Disposition: attachment, so the browser downloads the
+ *          file and stays on this page (no popup to be blocked).
+ *   Local: save the response body.
+ * Throws if there is neither a link nor any bytes, rather than saving an
+ * empty file.
+ */
+export const saveDocumentDownload = (res, fallbackName) => {
+  const s3Url = res.headers?.['x-download-url'];
+  const a = document.createElement('a');
+  if (s3Url) {
+    a.href = s3Url;
+  } else {
+    if (!res.data || res.data.size === 0) throw new Error('The server returned an empty file.');
+    a.href = URL.createObjectURL(res.data);
+    a.download = fallbackName;
+  }
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  if (!s3Url) setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return !!s3Url;
+};
+
 // POST /downloads/{logId}/acknowledge — required for controlled docs
 export const acknowledgeDocumentApi = (downloadLogId) =>
   apiClient.post(`/api/v1/dms/documents/downloads/${downloadLogId}/acknowledge`);
