@@ -1,8 +1,9 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { Box, Toolbar, Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, LinearProgress } from '@mui/material';
 import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar, { DRAWER_WIDTH } from './Sidebar';
 import Header from './Header';
+import Loader from '../components/Loader';
 import GlobalSearchPalette from '../components/GlobalSearchPalette';
 import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
 import SkipToMain from '../a11y/SkipToMain';
@@ -85,7 +86,13 @@ const MainLayout = () => {
       >
         <Toolbar />
         <Box sx={{ p: { xs: 2, sm: 3 } }}>
-          <Outlet />
+          {/* Pages are lazy-loaded. Without a boundary here, the first visit
+              to a page suspended the whole app (header and sidebar too), so
+              an open header menu lost its anchor and jumped to a corner. Now
+              only the content area shows the loader. */}
+          <Suspense fallback={<Loader />}>
+            <Outlet />
+          </Suspense>
         </Box>
       </Box>
 
