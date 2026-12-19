@@ -25,8 +25,9 @@ export const createCustomReportApi = (payload) =>
 export const updateCustomReportApi = (id, payload) =>
   apiClient.put(`/api/v1/reports/custom/${id}`, payload);
 
-export const deleteCustomReportApi = (id) =>
-  apiClient.delete(`/api/v1/reports/custom/${id}`);
+// Reports are never deleted: they are disabled and can be enabled again.
+export const disableCustomReportApi = (id) => apiClient.patch(`/api/v1/reports/custom/${id}/disable`);
+export const enableCustomReportApi  = (id) => apiClient.patch(`/api/v1/reports/custom/${id}/enable`);
 
 export const previewCustomReportApi = (spec, limit = 50) =>
   apiClient.post('/api/v1/reports/custom/preview', spec, { params: { limit } });

@@ -9,14 +9,15 @@ import {
 import {
   Refresh as RefreshIcon,
   Download as DownloadIcon,
-  DeleteOutline as DeleteIcon,
+  Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   AddCircleOutline as AddIcon,
   Edit as EditIcon,
   PlayArrow as RunIcon,
   Subscriptions as SubIcon,
 } from '@mui/icons-material';
 import {
-  listReportSubscriptionsApi, saveReportSubscriptionApi, deleteReportSubscriptionApi,
+  listReportSubscriptionsApi, saveReportSubscriptionApi,
   runReportSubscriptionApi, listReportSubscriptionRunsApi,
   downloadReportSubscriptionRunApi,
 } from '../../api/reportSubscriptionApi';
@@ -108,13 +109,14 @@ const ReportSubscriptionsPage = () => {
     } finally { setSaveBusy(false); }
   };
 
-  const handleDelete = async (row) => {
-    if (!window.confirm(`Delete "${row.name}"?`)) return;
+  // Subscriptions are never deleted: they are switched off and can be switched back on.
+  const handleToggle = async (row) => {
+    const turnOff = !!row.enabled;
     try {
-      await deleteReportSubscriptionApi(row.id);
+      await saveReportSubscriptionApi({ ...row, enabled: !turnOff });
       await refresh();
     } catch (err) {
-      setError(err.response?.data?.message || 'Delete failed.');
+      setError(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.'));
     }
   };
 
@@ -253,9 +255,10 @@ const ReportSubscriptionsPage = () => {
                       <EditIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Delete">
-                    <IconButton size="small" onClick={() => handleDelete(row)}>
-                      <DeleteIcon fontSize="small" />
+                  <Tooltip title={row.enabled ? 'Disable' : 'Enable'}>
+                    <IconButton size="small" color={row.enabled ? 'error' : 'success'} onClick={() => handleToggle(row)}
+                                aria-label={`${row.enabled ? 'Disable' : 'Enable'} ${row.name}`}>
+                      {row.enabled ? <DisableIcon fontSize="small" /> : <EnableIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
                 </TableCell>

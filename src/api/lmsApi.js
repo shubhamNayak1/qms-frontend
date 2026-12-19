@@ -6,7 +6,6 @@ export const getProgramByIdApi   = (id)        => apiClient.get(`/api/v1/lms/pro
 export const getProgramByCodeApi = (code)      => apiClient.get(`/api/v1/lms/programs/code/${code}`);
 export const createProgramApi    = (data)      => apiClient.post('/api/v1/lms/programs', data);
 export const updateProgramApi    = (id, data)  => apiClient.put(`/api/v1/lms/programs/${id}`, data);
-export const deleteProgramApi    = (id)        => apiClient.delete(`/api/v1/lms/programs/${id}`);
 
 // Program workflow transitions
 export const raiseReviewApi   = (id)         => apiClient.post(`/api/v1/lms/programs/${id}/raise-review`);
@@ -19,11 +18,9 @@ export const archiveProgramApi = (id)        => apiClient.post(`/api/v1/lms/prog
 
 // Program contents
 export const addProgramContentApi    = (id, params)            => apiClient.post(`/api/v1/lms/programs/${id}/contents`, null, { params });
-export const deleteProgramContentApi = (id, contentId)         => apiClient.delete(`/api/v1/lms/programs/${id}/contents/${contentId}`);
 
 // Program document links
 export const addDocumentLinkApi    = (id, params) => apiClient.post(`/api/v1/lms/programs/${id}/document-links`, null, { params });
-export const deleteDocumentLinkApi = (id, linkId) => apiClient.delete(`/api/v1/lms/programs/${id}/document-links/${linkId}`);
 
 // ── Sessions ──────────────────────────────────────────────────────────────────
 export const getProgramSessionsApi = (programId)        => apiClient.get(`/api/v1/lms/programs/${programId}/sessions`);
@@ -58,7 +55,9 @@ export const getProgramAssessmentApi    = (programId)              => apiClient.
 export const updateProgramAssessmentApi = (programId, data)        => apiClient.put(`/api/v1/lms/programs/${programId}/assessment`, data);
 export const addQuestionApi             = (programId, data)        => apiClient.post(`/api/v1/lms/programs/${programId}/assessment/questions`, data);
 export const updateQuestionApi          = (programId, qId, data)   => apiClient.put(`/api/v1/lms/programs/${programId}/assessment/questions/${qId}`, data);
-export const deleteQuestionApi          = (programId, qId)         => apiClient.delete(`/api/v1/lms/programs/${programId}/assessment/questions/${qId}`);
+// Questions are never deleted: a disabled question is kept but not asked or scored.
+export const disableQuestionApi = (programId, qId) => apiClient.patch(`/api/v1/lms/programs/${programId}/assessment/questions/${qId}/disable`);
+export const enableQuestionApi  = (programId, qId) => apiClient.patch(`/api/v1/lms/programs/${programId}/assessment/questions/${qId}/enable`);
 
 // ── Assessments (Enrollment-level exam taking) ────────────────────────────────
 export const startAssessmentApi            = (enrollmentId)              => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/assessment/start`);

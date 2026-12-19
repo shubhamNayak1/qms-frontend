@@ -232,8 +232,9 @@ const UserMatrix = ({ perms, allUsers }) => {
 
   const roleHas = (user, permId) => (user?.roles || []).some((r) =>
     (r.permissions || []).some((p) => p.id === permId));
+  // Ended (expired) overrides are kept for history but no longer apply.
   const override = (userId, permId) =>
-    (overridesByUser[userId] || []).find((o) => o.permissionId === permId);
+    (overridesByUser[userId] || []).find((o) => o.permissionId === permId && !o.expired);
 
   const stateOf = (user, permId) => {
     const o = override(user.id, permId);

@@ -7,7 +7,7 @@ import {
   Menu, ListItemIcon, ListSubheader, Divider, InputAdornment,
 } from '@mui/material';
 import {
-  Add as AddIcon, DeleteOutline as DeleteIcon, Save as SaveIcon, FileDownloadOutlined as DownloadIcon,
+  Add as AddIcon, Block as DisableIcon, CheckCircleOutline as EnableIcon, Save as SaveIcon, FileDownloadOutlined as DownloadIcon,
   ArrowBack as BackIcon, Close as CloseIcon, TableChartOutlined as ReportIcon, Check as CheckIcon,
   Search as SearchIcon, MoreVert as MoreVertIcon, ContentCopy as CopyIcon,
   VerifiedUserOutlined as QualityIcon, PeopleAltOutlined as PeopleIcon, DescriptionOutlined as DocIcon,
@@ -20,7 +20,7 @@ import { ROUTES } from '../../utils/constants';
 import { useAuth } from '../../store/AuthContext';
 import {
   getCustomReportFieldsApi, listCustomReportsApi, createCustomReportApi, updateCustomReportApi,
-  deleteCustomReportApi, previewCustomReportApi, downloadCustomReportApi,
+  disableCustomReportApi, enableCustomReportApi, previewCustomReportApi, downloadCustomReportApi,
 } from '../../api/customReportApi';
 
 /*
@@ -475,12 +475,16 @@ const CustomReportsPage = () => {
     })
     .catch((e) => setSnack({ severity: 'error', message: e?.response?.data?.message || 'Download failed.' }));
 
-  const doDelete = () => {
+  // Reports are never deleted: they are disabled (kept, cannot be run) and can be enabled again.
+  const doDisable = () => {
     const r = toDelete; setToDelete(null);
-    deleteCustomReportApi(r.id)
-      .then(() => { setSnack({ severity: 'success', message: `"${r.name}" deleted.` }); refreshList(); })
-      .catch((e) => setSnack({ severity: 'error', message: e?.response?.data?.message || 'Delete failed.' }));
+    disableCustomReportApi(r.id)
+      .then(() => { setSnack({ severity: 'success', message: `"${r.name}" disabled. You can enable it again from the ⋮ menu.` }); refreshList(); })
+      .catch((e) => setSnack({ severity: 'error', message: e?.response?.data?.message || 'Disable failed.' }));
   };
+  const doEnable = (r) => enableCustomReportApi(r.id)
+    .then(() => { setSnack({ severity: 'success', message: `"${r.name}" enabled.` }); refreshList(); })
+    .catch((e) => setSnack({ severity: 'error', message: e?.response?.data?.message || 'Enable failed.' }));
 
   const snackbar = (
     <Snackbar open={!!snack} autoHideDuration={4000} onClose={() => setSnack(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
@@ -586,10 +590,11 @@ const CustomReportsPage = () => {
               {pageRows.map((r) => {
                 const src = srcByKey[r.definition?.source || 'QMS'];
                 return (
-                  <TableRow key={r.id} hover>
-                    <TableCell sx={{ cursor: 'pointer', minWidth: 200 }} onClick={() => openReport(r)}>
+                  <TableRow key={r.id} hover sx={r.disabled ? { '& td': { color: 'text.disabled' } } : undefined}>
+                    <TableCell sx={{ cursor: r.disabled ? 'default' : 'pointer', minWidth: 200 }} onClick={() => !r.disabled && openReport(r)}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                        <Typography variant="body2" fontWeight={600}>{r.name}</Typography>
+                        <Typography variant="body2" fontWeight={600} color={r.disabled ? 'text.disabled' : undefined}>{r.name}</Typography>
+                        {r.disabled && <Chip size="small" variant="outlined" label="Disabled" sx={{ height: 20, fontSize: 11 }} />}
                         {r.shared && <Chip size="small" variant="outlined" color="primary" label="Shared" sx={{ height: 20, fontSize: 11 }} />}
                       </Box>
                       {r.description && <Typography variant="caption" color="text.secondary">{r.description}</Typography>}
@@ -600,9 +605,9 @@ const CustomReportsPage = () => {
                       <Typography variant="caption" color="text.secondary">{r.createdAt ? fmtDate(r.createdAt) : ''}</Typography>
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                      <Button size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!src}
+                      <Button size="small" variant="outlined" startIcon={<DownloadIcon />} disabled={!src || r.disabled}
                               onClick={() => download(r.id, r.name)}>Excel</Button>
-                      <Button size="small" sx={{ ml: 0.5 }} disabled={!src} onClick={() => openReport(r)}>
+                      <Button size="small" sx={{ ml: 0.5 }} disabled={!src || r.disabled} onClick={() => openReport(r)}>
                         {r.canEdit === false ? 'View' : 'Edit'}
                       </Button>
                       <IconButton size="small" aria-label={`More actions for ${r.name}`} onClick={(e) => setMenu({ anchor: e.currentTarget, report: r })}>
@@ -623,26 +628,34 @@ const CustomReportsPage = () => {
       </Card>
 
       <Menu anchorEl={menu?.anchor} open={!!menu} onClose={() => setMenu(null)}>
-        <MenuItem onClick={() => { const r = menu.report; setMenu(null); openReport(r, true); }}>
-          <ListItemIcon><CopyIcon fontSize="small" /></ListItemIcon>Duplicate
-        </MenuItem>
-        {menu?.report?.canEdit !== false && (
+        {!menu?.report?.disabled && (
+          <MenuItem onClick={() => { const r = menu.report; setMenu(null); openReport(r, true); }}>
+            <ListItemIcon><CopyIcon fontSize="small" /></ListItemIcon>Duplicate
+          </MenuItem>
+        )}
+        {menu?.report?.canEdit !== false && !menu?.report?.disabled && (
           <MenuItem onClick={() => { const r = menu.report; setMenu(null); setToDelete(r); }} sx={{ color: 'error.main' }}>
-            <ListItemIcon><DeleteIcon fontSize="small" color="error" /></ListItemIcon>Delete
+            <ListItemIcon><DisableIcon fontSize="small" color="error" /></ListItemIcon>Disable
+          </MenuItem>
+        )}
+        {menu?.report?.canEdit !== false && menu?.report?.disabled && (
+          <MenuItem onClick={() => { const r = menu.report; setMenu(null); doEnable(r); }} sx={{ color: 'success.main' }}>
+            <ListItemIcon><EnableIcon fontSize="small" color="success" /></ListItemIcon>Enable
           </MenuItem>
         )}
       </Menu>
 
       <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Delete this report?</DialogTitle>
+        <DialogTitle>Disable this report?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            "{toDelete?.name}" will be removed{toDelete?.shared ? ' for everyone it is shared with' : ''}. The data itself is not affected.
+            "{toDelete?.name}" can no longer be run or downloaded{toDelete?.shared ? ', and people it is shared with will stop seeing it' : ''}.
+            It stays in your list, marked Disabled, and you can enable it again at any time.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setToDelete(null)}>Keep it</Button>
-          <Button color="error" variant="contained" onClick={doDelete}>Delete</Button>
+          <Button onClick={() => setToDelete(null)}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={doDisable}>Disable</Button>
         </DialogActions>
       </Dialog>
       {snackbar}

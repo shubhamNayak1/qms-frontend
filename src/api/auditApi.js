@@ -16,7 +16,9 @@ export const completeQmsAuditApi = (id, params) => apiClient.patch(`/api/v1/qms-
 // PATCH /{id}/cancel    → CANCELLED
 export const cancelQmsAuditApi   = (id)       => apiClient.patch(`/api/v1/qms-audits/${id}/cancel`);
 // DELETE /{id}     Soft delete
-export const deleteQmsAuditApi   = (id)       => apiClient.delete(`/api/v1/qms-audits/${id}`);
+// Audits are never deleted: they are disabled and can be enabled again.
+export const disableQmsAuditApi = (id) => apiClient.patch(`/api/v1/qms-audits/${id}/disable`);
+export const enableQmsAuditApi  = (id) => apiClient.patch(`/api/v1/qms-audits/${id}/enable`);
 
 // ── Audit Trail  /api/v1/audit/logs ───────────────────────────────────────
 // AuditSearchRequest: { userId, username, action, module, entityType, entityId,

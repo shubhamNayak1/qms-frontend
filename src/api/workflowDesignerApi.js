@@ -30,8 +30,9 @@ export const listTransitionsApi = (id) =>
 export const saveTransitionApi = (definitionId, body) =>
   apiClient.post(`/api/v1/admin/workflows/${definitionId}/transitions`, body);
 
-export const deleteTransitionApi = (transitionId) =>
-  apiClient.delete(`/api/v1/admin/workflows/transitions/${transitionId}`);
+// Transitions are never deleted: they are disabled and can be enabled again.
+export const disableTransitionApi = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/disable`);
+export const enableTransitionApi  = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/enable`);
 
 export const effectiveRuleApi = (recordType, fromStatus) =>
   apiClient.get(`/api/v1/admin/workflows/effective/${recordType}/${fromStatus}`);

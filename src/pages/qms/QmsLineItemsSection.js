@@ -4,11 +4,12 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, Grid,
 } from '@mui/material';
 import {
-  Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Refresh as RefreshIcon,
+  Add as AddIcon, Edit as EditIcon, Block as VoidIcon, Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import {
-  listLineItemsApi, createLineItemApi, updateLineItemApi, deleteLineItemApi,
+  listLineItemsApi, createLineItemApi, updateLineItemApi, voidLineItemApi,
 } from '../../api/qmsCommonApi';
+import { useVoidReason, VoidedNote } from '../../components/VoidReason';
 import { formatDate } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
 import SafeHtml from '../../components/SafeHtml';
@@ -25,6 +26,7 @@ import SafeHtml from '../../components/SafeHtml';
  */
 const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
   const [rows, setRows]         = useState([]);
+  const [askReason, reasonDialog] = useVoidReason();
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState(null);
 
@@ -92,13 +94,15 @@ const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
     }
   };
 
-  const handleDelete = async (row) => {
-    if (!window.confirm(`Remove line item #${row.srNo}?`)) return;
+  // Line items are never deleted: they are voided with a reason and stay on the record.
+  const handleVoid = async (row) => {
+    const reason = await askReason({ title: `Void line item #${row.srNo}` });
+    if (!reason) return;
     try {
-      await deleteLineItemApi(commonSlug, recordId, row.id);
+      await voidLineItemApi(commonSlug, recordId, row.id, reason);
       fetch();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete.');
+      setError(err.response?.data?.message || 'Failed to void the line item.');
     }
   };
 
@@ -155,26 +159,29 @@ const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.srNo}</td>
+                <tr key={r.id} style={r.voided ? { color: '#9AA1AC' } : undefined}>
+                  <td>{r.srNo}{r.voided && <VoidedNote row={r} />}</td>
                   {/* The three narratives are HTML (rich text). We render
                       them with dangerouslySetInnerHTML because the source
                       is our own form; the backend TEXT column already
                       round-trips them unchanged. Server-side sanitisation
                       runs on save (planned Batch R.4). */}
-                  <td><SafeHtml html={r.existingSystem} /></td>
-                  <td><SafeHtml html={r.proposedSystem} /></td>
-                  <td><SafeHtml html={r.justification} /></td>
+                  <td style={r.voided ? { textDecoration: 'line-through' } : undefined}><SafeHtml html={r.existingSystem} /></td>
+                  <td style={r.voided ? { textDecoration: 'line-through' } : undefined}><SafeHtml html={r.proposedSystem} /></td>
+                  <td style={r.voided ? { textDecoration: 'line-through' } : undefined}><SafeHtml html={r.justification} /></td>
                   <td>{r.proposedByName || <em style={{ opacity: 0.5 }}>—</em>}</td>
                   <td>{formatDate(r.proposedDate)}</td>
                   {!readOnly && (
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(r)}>
-                        <EditIcon sx={{ fontSize: 14 }} />
-                      </IconButton></Tooltip>
-                      <Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => handleDelete(r)}>
-                        <DeleteIcon sx={{ fontSize: 14 }} />
-                      </IconButton></Tooltip>
+                      {!r.voided && (<>
+                        <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(r)}>
+                          <EditIcon sx={{ fontSize: 14 }} />
+                        </IconButton></Tooltip>
+                        <Tooltip title="Void (reason required)"><IconButton size="small" color="error" onClick={() => handleVoid(r)}
+                                                                aria-label={`Void line item ${r.srNo}`}>
+                          <VoidIcon sx={{ fontSize: 14 }} />
+                        </IconButton></Tooltip>
+                      </>)}
                     </td>
                   )}
                 </tr>
@@ -246,6 +253,7 @@ const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
           </Button>
         </DialogActions>
       </Dialog>
+      {reasonDialog}
     </Box>
   );
 };

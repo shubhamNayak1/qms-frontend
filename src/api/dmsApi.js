@@ -118,5 +118,3 @@ export const acknowledgeDocumentApi = (downloadLogId) =>
   apiClient.post(`/api/v1/dms/documents/downloads/${downloadLogId}/acknowledge`);
 
 // ── Delete (SUPER_ADMIN only) ──────────────────────────────────────────────
-export const deleteDocumentApi = (id) =>
-  apiClient.delete(`/api/v1/dms/documents/${id}`);

@@ -18,5 +18,6 @@ export const createPolicyApi = (data) =>
 export const updatePolicyApi = (id, data) =>
   apiClient.put(`/api/v1/admin/password-policy/${id}`, data);
 
-export const deletePolicyApi = (id) =>
-  apiClient.delete(`/api/v1/admin/password-policy/${id}`);
+// Policies are never deleted: they are disabled and can be enabled again.
+export const disablePolicyApi = (id) => apiClient.patch(`/api/v1/admin/password-policy/${id}/disable`);
+export const enablePolicyApi  = (id) => apiClient.patch(`/api/v1/admin/password-policy/${id}/enable`);

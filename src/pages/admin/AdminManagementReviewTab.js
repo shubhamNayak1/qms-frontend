@@ -7,13 +7,14 @@ import {
 import {
   Refresh as RefreshIcon,
   Download as DownloadIcon,
-  DeleteOutline as DeleteIcon,
+  Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   AddCircleOutline as AddIcon,
   Assessment as PackIcon,
 } from '@mui/icons-material';
 import {
   listManagementReviewsApi, generateManagementReviewApi,
-  deleteManagementReviewApi, downloadManagementReviewApi,
+  disableManagementReviewApi, enableManagementReviewApi, downloadManagementReviewApi,
 } from '../../api/managementReviewApi';
 import { useAuth } from '../../store/AuthContext';
 import { SkeletonTableRows } from '../../components/ui';
@@ -112,13 +113,15 @@ const AdminManagementReviewTab = () => {
     } finally { setDownloading(null); }
   };
 
-  const handleDelete = async (row) => {
-    if (!window.confirm(`Soft-delete ${row.reportNumber}?`)) return;
+  // Packs are never deleted: a disabled pack stays listed (and downloadable) and can be enabled again.
+  const handleToggle = async (row) => {
+    const turnOff = !row.disabled;
+    if (turnOff && !window.confirm(`Disable ${row.reportNumber}? It stays listed and can be enabled again.`)) return;
     try {
-      await deleteManagementReviewApi(row.id);
+      await (turnOff ? disableManagementReviewApi(row.id) : enableManagementReviewApi(row.id));
       await refresh();
     } catch (err) {
-      setError(err.response?.data?.message || 'Delete failed.');
+      setError(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.'));
     }
   };
 
@@ -184,8 +187,11 @@ const AdminManagementReviewTab = () => {
             {sorted.map(row => {
               const s = parseSummary(row.summaryJson);
               return (
-                <TableRow key={row.id} hover>
-                  <TableCell><b>{row.reportNumber}</b></TableCell>
+                <TableRow key={row.id} hover sx={row.disabled ? { '& td': { color: 'text.disabled' } } : undefined}>
+                  <TableCell>
+                    <b>{row.reportNumber}</b>
+                    {row.disabled && <Chip size="small" variant="outlined" label="Disabled" sx={{ ml: 1, height: 20, fontSize: 11 }} />}
+                  </TableCell>
                   <TableCell>
                     {formatDate(row.periodFrom)} — {formatDate(row.periodTo)}
                   </TableCell>
@@ -222,12 +228,14 @@ const AdminManagementReviewTab = () => {
                         </IconButton>
                       </span>
                     </Tooltip>
-                    {canGenerate && <Tooltip title="Delete">
+                    {canGenerate && <Tooltip title={row.disabled ? 'Enable' : 'Disable'}>
                       <IconButton
                         size="small"
-                        onClick={() => handleDelete(row)}
+                        color={row.disabled ? 'success' : 'error'}
+                        onClick={() => handleToggle(row)}
+                        aria-label={`${row.disabled ? 'Enable' : 'Disable'} ${row.reportNumber}`}
                       >
-                        <DeleteIcon fontSize="small" />
+                        {row.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
                       </IconButton>
                     </Tooltip>}
                   </TableCell>

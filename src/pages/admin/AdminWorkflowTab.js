@@ -8,13 +8,14 @@ import {
   Refresh as RefreshIcon,
   AddCircleOutline as AddIcon,
   PlayArrow as ActivateIcon,
-  DeleteOutline as DeleteIcon,
+  Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   CheckCircle as ActiveIcon,
   HourglassBottom as DraftIcon,
 } from '@mui/icons-material';
 import {
   listWorkflowsApi, listTransitionsApi, createWorkflowDraftApi,
-  activateWorkflowApi, saveTransitionApi, deleteTransitionApi,
+  activateWorkflowApi, saveTransitionApi, disableTransitionApi, enableTransitionApi,
 } from '../../api/workflowDesignerApi';
 import useESignGuard from '../../hooks/useESignGuard';
 import { SkeletonTableRows } from '../../components/ui';
@@ -165,12 +166,13 @@ const AdminWorkflowTab = () => {
     } catch (err) { setTxErr(err.response?.data?.message || 'Failed to save transition.'); }
   };
 
-  const deleteTx = async (id) => {
-    if (!window.confirm('Delete this transition?')) return;
+  // Transitions are never deleted: a disabled transition stays listed and is ignored at runtime.
+  const toggleTx = async (t) => {
+    const turnOff = !t.disabled;
     try {
-      await deleteTransitionApi(id);
-      setTransitions((prev) => prev.filter((t) => t.id !== id));
-    } catch (err) { setError(err.response?.data?.message || 'Delete failed.'); }
+      await (turnOff ? disableTransitionApi(t.id) : enableTransitionApi(t.id));
+      setTransitions((prev) => prev.map((x) => (x.id === t.id ? { ...x, disabled: turnOff } : x)));
+    } catch (err) { setError(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.')); }
   };
 
   return (
@@ -279,22 +281,26 @@ const AdminWorkflowTab = () => {
               </TableCell></TableRow>
             )}
             {transitions.map((t) => (
-              <TableRow key={t.id}>
-                <TableCell>{t.sortOrder}</TableCell>
+              <TableRow key={t.id} sx={t.disabled ? { '& td': { color: 'text.disabled' }, opacity: 0.7 } : undefined}>
+                <TableCell>
+                  {t.sortOrder}
+                  {t.disabled && <Chip size="small" variant="outlined" label="Disabled" sx={{ ml: 1, height: 20, fontSize: 11 }} />}
+                </TableCell>
                 <TableCell><Chip size="small" label={t.fromStatus} /></TableCell>
                 <TableCell><Chip size="small" color="primary" label={t.toStatus} /></TableCell>
                 <TableCell>{t.actionLabel}</TableCell>
                 <TableCell>{t.roleGate || <em>any</em>}</TableCell>
                 <TableCell>{t.requireEsign ? <Chip size="small" color="warning" label="required" /> : '—'}</TableCell>
                 <TableCell align="right">
-                  <Tooltip title={selected?.active ? 'Active definitions are read-only. Draft a new version to edit.' : 'Delete transition'}>
+                  <Tooltip title={selected?.active ? 'Active definitions are read-only. Draft a new version to edit.' : t.disabled ? 'Enable transition' : 'Disable transition'}>
                     <span>
                       <IconButton
-                        size="small" color="error"
+                        size="small" color={t.disabled ? 'success' : 'error'}
                         disabled={selected?.active}
-                        onClick={() => deleteTx(t.id)}
+                        onClick={() => toggleTx(t)}
+                        aria-label={`${t.disabled ? 'Enable' : 'Disable'} transition ${t.actionLabel}`}
                       >
-                        <DeleteIcon fontSize="small" />
+                        {t.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
                       </IconButton>
                     </span>
                   </Tooltip>

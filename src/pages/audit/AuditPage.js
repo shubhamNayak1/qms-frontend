@@ -16,6 +16,7 @@ import {
   Logout         as LogoutIcon,
   Edit           as EditIcon,
   Block          as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   Visibility     as ViewIcon,
   CloudUpload    as UploadIcon,
   KeyboardArrowDown as ExpandMoreIcon,
@@ -46,7 +47,7 @@ import {
   startQmsAuditApi,
   completeQmsAuditApi,
   cancelQmsAuditApi,
-  deleteQmsAuditApi,
+  disableQmsAuditApi, enableQmsAuditApi,
 } from '../../api/auditApi';
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -620,15 +621,17 @@ const AuditPage = () => {
     } finally { setBusy(audit.id, false); }
   };
 
-  const handleDelete = async (audit) => {
-    if (!window.confirm(`Disable audit "${audit.title}"?`)) return;
+  // Audits are never deleted: they are disabled and can be enabled again.
+  const handleToggle = async (audit) => {
+    const turnOff = !audit.disabled;
+    if (turnOff && !window.confirm(`Disable audit "${audit.title}"? It is kept and can be enabled again.`)) return;
     setBusy(audit.id, true);
     try {
-      await deleteQmsAuditApi(audit.id);
-      showToast('Audit disabled.');
+      await (turnOff ? disableQmsAuditApi(audit.id) : enableQmsAuditApi(audit.id));
+      showToast(turnOff ? 'Audit disabled.' : 'Audit enabled.');
       fetchAudits(auditPage, auditRpp); fetchAllAudits();
     } catch (err) {
-      showToast(err.response?.data?.message || 'Disable failed.', 'error');
+      showToast(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.'), 'error');
     } finally { setBusy(audit.id, false); }
   };
 
@@ -890,12 +893,13 @@ const AuditPage = () => {
                                   </Tooltip>
                                 )}
                                 {/* Disable */}
-                                {canSchedule && <Tooltip title={row.disabled ? 'Already disabled' : 'Disable'}>
+                                {canSchedule && <Tooltip title={row.disabled ? 'Enable' : 'Disable'}>
                                   <span>
-                                    <IconButton size="small" color="error"
-                                      disabled={busy || row.disabled}
-                                      onClick={() => handleDelete(row)}>
-                                      <DisableIcon fontSize="small" />
+                                    <IconButton size="small" color={row.disabled ? 'success' : 'error'}
+                                      disabled={busy}
+                                      onClick={() => handleToggle(row)}
+                                      aria-label={`${row.disabled ? 'Enable' : 'Disable'} audit ${row.title}`}>
+                                      {row.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
                                     </IconButton>
                                   </span>
                                 </Tooltip>}

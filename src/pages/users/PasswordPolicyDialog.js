@@ -9,6 +9,7 @@ import {
 import {
   Edit as EditIcon,
   Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   Add as AddIcon,
   Close as CloseIcon,
   Save as SaveIcon,
@@ -19,7 +20,7 @@ import {
   getAllPoliciesApi,
   createPolicyApi,
   updatePolicyApi,
-  deletePolicyApi,
+  disablePolicyApi, enablePolicyApi,
 } from '../../api/passwordPolicyApi';
 import { searchAuditLogsApi } from '../../api/auditApi';
 import { useAuth } from '../../store/AuthContext';
@@ -252,14 +253,16 @@ const PasswordPolicyDialog = ({ open, onClose }) => {
   };
 
   // ── Disable policy ───────────────────────────────────────────────────────
-  const handleDelete = async (id) => {
-    if (!window.confirm('Disable this password policy?')) return;
+  // Policies are never deleted: they are disabled (no longer enforced) and can be enabled again.
+  const handleToggle = async (p) => {
+    const turnOff = !p.disabled;
+    if (turnOff && !window.confirm('Disable this password policy? It is no longer enforced, but kept and can be enabled again.')) return;
     try {
-      await deletePolicyApi(id);
+      await (turnOff ? disablePolicyApi(p.id) : enablePolicyApi(p.id));
       fetchAll(); fetchAuditLogs();
       fetchActive();
     } catch (err) {
-      setListError(err.response?.data?.message || 'Failed to disable policy.');
+      setListError(err.response?.data?.message || (turnOff ? 'Failed to disable policy.' : 'Failed to enable policy.'));
     }
   };
 
@@ -500,15 +503,18 @@ const PasswordPolicyDialog = ({ open, onClose }) => {
                             </TableCell>
                             {canEdit && (
                               <TableCell align="right">
-                                <Tooltip title="Disable">
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    onClick={() => handleDelete(p.id)}
-                                    disabled={p.active || p.disabled}
-                                  >
-                                    <DisableIcon fontSize="small" />
-                                  </IconButton>
+                                <Tooltip title={p.disabled ? 'Enable' : p.active ? 'The policy in force cannot be disabled' : 'Disable'}>
+                                  <span>
+                                    <IconButton
+                                      size="small"
+                                      color={p.disabled ? 'success' : 'error'}
+                                      onClick={() => handleToggle(p)}
+                                      disabled={!p.disabled && p.active}
+                                      aria-label={`${p.disabled ? 'Enable' : 'Disable'} password policy`}
+                                    >
+                                      {p.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
+                                    </IconButton>
+                                  </span>
                                 </Tooltip>
                               </TableCell>
                             )}

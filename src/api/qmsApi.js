@@ -46,8 +46,6 @@ export const createCapaApi = (data) =>
 export const updateCapaApi = (id, data) =>
   apiClient.put(`/api/v1/qms/capa/${id}`, data);
 
-export const deleteCapaApi = (id) =>
-  apiClient.delete(`/api/v1/qms/capa/${id}`);
 
 export const submitCapaApi = workflowAction('/api/v1/qms/capa', 'submit');
 
@@ -86,8 +84,6 @@ export const createDeviationApi = (data) =>
 export const updateDeviationApi = (id, data) =>
   apiClient.put(`/api/v1/qms/deviations/${id}`, data);
 
-export const deleteDeviationApi = (id) =>
-  apiClient.delete(`/api/v1/qms/deviations/${id}`);
 
 export const submitDeviationApi = workflowAction('/api/v1/qms/deviations', 'submit');
 
@@ -198,8 +194,6 @@ export const createIncidentApi = (data) =>
 export const updateIncidentApi = (id, data) =>
   apiClient.put(`/api/v1/qms/incidents/${id}`, data);
 
-export const deleteIncidentApi = (id) =>
-  apiClient.delete(`/api/v1/qms/incidents/${id}`);
 
 export const submitIncidentApi = workflowAction('/api/v1/qms/incidents', 'submit');
 
@@ -233,8 +227,6 @@ export const createComplaintApi = (data) =>
 export const updateComplaintApi = (id, data) =>
   apiClient.put(`/api/v1/qms/complaints/${id}`, data);
 
-export const deleteComplaintApi = (id) =>
-  apiClient.delete(`/api/v1/qms/complaints/${id}`);
 
 export const submitComplaintApi = workflowAction('/api/v1/qms/complaints', 'submit');
 
@@ -285,8 +277,6 @@ export const createChangeControlApi = (data) =>
 export const updateChangeControlApi = (id, data) =>
   apiClient.put(`/api/v1/qms/change-controls/${id}`, data);
 
-export const deleteChangeControlApi = (id) =>
-  apiClient.delete(`/api/v1/qms/change-controls/${id}`);
 
 export const submitChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'submit');
 

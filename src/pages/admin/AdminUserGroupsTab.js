@@ -8,12 +8,12 @@ import {
 } from '@mui/material';
 import {
   Groups as GroupsIcon, Add as AddIcon, Edit as EditIcon,
-  DeleteOutline as RetireIcon, Refresh as RefreshIcon,
+  Block as RetireIcon, CheckCircleOutline as EnableIcon, Refresh as RefreshIcon,
   PersonAdd as AddMemberIcon, PersonRemove as RemoveMemberIcon,
 } from '@mui/icons-material';
 import {
   listUserGroupsApi, getUserGroupApi, createUserGroupApi, updateUserGroupApi,
-  retireUserGroupApi, addUserGroupMemberApi, removeUserGroupMemberApi,
+  retireUserGroupApi, enableUserGroupApi, addUserGroupMemberApi, removeUserGroupMemberApi,
 } from '../../api/userGroupApi';
 import { getAllUsersApi } from '../../api/userApi';
 import { RowsSkeleton } from '../../components/ui';
@@ -117,15 +117,17 @@ const AdminUserGroupsTab = () => {
     } finally { setSaving(false); }
   };
 
-  const retireGroup = async () => {
+  // Groups are never deleted: they are disabled (members kept) and can be enabled again.
+  const toggleGroup = async () => {
     if (!detail) return;
-    if (!window.confirm(`Retire group "${detail.name}"? Members are preserved but the group is hidden by default.`)) return;
+    const turnOff = detail.isActive !== false;
+    if (turnOff && !window.confirm(`Disable group "${detail.name}"? Members are kept; the group is hidden by default and can be enabled again.`)) return;
     try {
-      await retireUserGroupApi(detail.id);
+      await (turnOff ? retireUserGroupApi(detail.id) : enableUserGroupApi(detail.id));
       setSelectedId(null); setDetail(null);
       await loadGroups();
     } catch (e) {
-      setErr(e?.response?.data?.message || e.message || 'Retire failed.');
+      setErr(e?.response?.data?.message || e.message || (turnOff ? 'Disable failed.' : 'Enable failed.'));
     }
   };
 
@@ -222,10 +224,15 @@ const AdminUserGroupsTab = () => {
                 <Typography variant="subtitle1" fontWeight={700}>{detail.name}</Typography>
                 <Chip size="small" label={detail.code} />
                 {detail.purpose ? <Chip size="small" variant="outlined" label={detail.purpose} /> : null}
-                {detail.isActive === false ? <Chip size="small" color="warning" label="Retired" /> : null}
+                {detail.isActive === false ? <Chip size="small" color="warning" label="Disabled" /> : null}
                 <Box sx={{ flexGrow: 1 }} />
                 <Tooltip title="Edit"><IconButton size="small" onClick={openEdit}><EditIcon fontSize="small" /></IconButton></Tooltip>
-                <Tooltip title="Retire"><IconButton size="small" onClick={retireGroup}><RetireIcon fontSize="small" /></IconButton></Tooltip>
+                <Tooltip title={detail.isActive === false ? 'Enable' : 'Disable'}>
+                  <IconButton size="small" color={detail.isActive === false ? 'success' : 'error'} onClick={toggleGroup}
+                              aria-label={`${detail.isActive === false ? 'Enable' : 'Disable'} group ${detail.name}`}>
+                    {detail.isActive === false ? <EnableIcon fontSize="small" /> : <RetireIcon fontSize="small" />}
+                  </IconButton>
+                </Tooltip>
               </Stack>
               {detail.description ? (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{detail.description}</Typography>

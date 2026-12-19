@@ -20,5 +20,6 @@ export const listUserOverridesBulkApi = (userIds) =>
 export const upsertUserOverrideApi = (userId, data) =>
   apiClient.put(`/api/v1/users/${userId}/permission-overrides`, data);
 
+// Ends the override now (kept, shown as expired); nothing is deleted.
 export const removeUserOverrideApi = (userId, permissionId) =>
-  apiClient.delete(`/api/v1/users/${userId}/permission-overrides/${permissionId}`);
+  apiClient.post(`/api/v1/users/${userId}/permission-overrides/${permissionId}/end`);

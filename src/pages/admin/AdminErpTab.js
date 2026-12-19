@@ -8,14 +8,15 @@ import {
   Refresh as RefreshIcon,
   AddCircleOutline as AddIcon,
   Edit as EditIcon,
-  DeleteOutline as DeleteIcon,
+  Block as DisableIcon,
+  CheckCircleOutline as EnableIcon,
   NetworkCheck as PingIcon,
   CheckCircle as OkIcon,
   Cancel as FailIcon,
   Search as LookupIcon,
 } from '@mui/icons-material';
 import {
-  listErpConnectorsApi, saveErpConnectorApi, deleteErpConnectorApi,
+  listErpConnectorsApi, saveErpConnectorApi,
   pingErpConnectorApi, fetchErpMaterialApi, fetchErpBatchApi,
 } from '../../api/erpConnectorApi';
 import { SkeletonTableRows } from '../../components/ui';
@@ -103,12 +104,14 @@ const AdminErpTab = () => {
     } finally { setSaving(false); }
   };
 
-  const onDelete = async (r) => {
-    if (!window.confirm(`Delete connector "${r.code}"?`)) return;
+  // Connectors are never deleted: they are switched off and can be switched back on.
+  const onToggle = async (r) => {
+    const turnOff = !!r.enabled;
+    if (turnOff && !window.confirm(`Disable connector "${r.code}"? No calls will be made through it until it is enabled again.`)) return;
     try {
-      await deleteErpConnectorApi(r.id);
+      await saveErpConnectorApi({ ...r, enabled: !turnOff });
       await refresh();
-    } catch (err) { setError(err.response?.data?.message || 'Delete failed.'); }
+    } catch (err) { setError(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.')); }
   };
 
   const onPing = async (r) => {
@@ -230,9 +233,10 @@ const AdminErpTab = () => {
                       <EditIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Delete">
-                    <IconButton size="small" color="error" onClick={() => onDelete(r)}>
-                      <DeleteIcon fontSize="small" />
+                  <Tooltip title={r.enabled ? 'Disable' : 'Enable'}>
+                    <IconButton size="small" color={r.enabled ? 'error' : 'success'} onClick={() => onToggle(r)}
+                                aria-label={`${r.enabled ? 'Disable' : 'Enable'} ${r.code}`}>
+                      {r.enabled ? <DisableIcon fontSize="small" /> : <EnableIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
                 </TableCell>
