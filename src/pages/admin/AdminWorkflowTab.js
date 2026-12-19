@@ -17,6 +17,7 @@ import {
   activateWorkflowApi, saveTransitionApi, deleteTransitionApi,
 } from '../../api/workflowDesignerApi';
 import useESignGuard from '../../hooks/useESignGuard';
+import { SkeletonTableRows } from '../../components/ui';
 
 /**
  * Phase 4 Stage 9D — Admin workflow designer surface.
@@ -269,11 +270,7 @@ const AdminWorkflowTab = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {(txLoading || loading) && (
-              <TableRow><TableCell colSpan={7}>
-                <Typography variant="body2" color="text.secondary">Loading…</Typography>
-              </TableCell></TableRow>
-            )}
+            {(txLoading || loading) && <SkeletonTableRows rows={5} cols={7} />}
             {!txLoading && !loading && transitions.length === 0 && (
               <TableRow><TableCell colSpan={7} align="center">
                 <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>

@@ -49,6 +49,7 @@ export const tokens = {
     control: 6,  // buttons
     surface: 8,  // cards / dialogs
     chip:    4,  // status chips — pharma-serious, not pill-shaped
+    card:    14, // cards, panels, tables (dashboard redesign, 2026-12-19)
   },
   space: {
     // 4-px grid: 4 / 8 / 12 / 16 / 24 / 32 / 48
@@ -154,8 +155,11 @@ const theme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)',
-          borderRadius: tokens.radius.surface,
+          // Soft, low-contrast elevation with a hairline border — reads as a
+          // calm surface on the grey app background rather than a heavy box.
+          boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)',
+          border: '1px solid #EEF0F4',
+          borderRadius: tokens.radius.card,
         },
       },
     },
@@ -175,9 +179,15 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           '& .MuiTableCell-root': {
-            fontWeight: tokens.font.weightSemi,
+            fontWeight: 700,
+            fontSize: 11.5,
+            letterSpacing: '.05em',
+            textTransform: 'uppercase',
             backgroundColor: tokens.color.tableHeadBg,
-            color: '#374151',
+            color: '#6B7280',
+            borderBottom: '1px solid #EEF0F4',
+            paddingTop: 10,
+            paddingBottom: 10,
           },
         },
       },

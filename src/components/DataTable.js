@@ -16,6 +16,8 @@ const DataTable = ({
   onRowsPerPageChange,
   onRowClick,
   emptyMessage = 'No records found.',
+  emptyContent,          // optional node replacing the default empty message
+  getRowSx,              // optional (row) => sx for per-row emphasis
 }) => {
   // Cap skeleton rows at 5 — 10+ placeholder rows feel like a frozen page.
   const skeletonRows = Array.from({ length: Math.min(rowsPerPage, 5) });
@@ -25,7 +27,8 @@ const DataTable = ({
   // tables can't collapse into a card list without losing columns). The
   // right-edge gradient is the "more →" affordance.
   return (
-    <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+    <Paper elevation={0} sx={{ borderRadius: '14px', overflow: 'hidden', border: '1px solid #EEF0F4',
+                               boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 4px 16px -6px rgba(16,24,40,0.08)' }}>
       <TableContainer
         sx={{
           overflowX: 'auto',
@@ -64,10 +67,12 @@ const DataTable = ({
               ? (
                   <TableRow>
                     <TableCell colSpan={columns.length}>
-                      <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-                        <InboxIcon sx={{ fontSize: 48, mb: 1, opacity: 0.3 }} />
-                        <Typography variant="body2">{emptyMessage}</Typography>
-                      </Box>
+                      {emptyContent || (
+                        <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
+                          <InboxIcon sx={{ fontSize: 48, mb: 1, opacity: 0.3 }} />
+                          <Typography variant="body2">{emptyMessage}</Typography>
+                        </Box>
+                      )}
                     </TableCell>
                   </TableRow>
                 )
@@ -76,7 +81,9 @@ const DataTable = ({
                     key={row.id ?? idx}
                     hover
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    sx={onRowClick ? { cursor: 'pointer' } : undefined}
+                    sx={{ ...(onRowClick ? { cursor: 'pointer' } : {}),
+                          '& > td': { borderBottom: '1px solid #F1F3F7', py: 1.1 },
+                          ...(getRowSx ? getRowSx(row) : {}) }}
                   >
                     {columns.map((col) => (
                       <TableCell
@@ -100,7 +107,7 @@ const DataTable = ({
           rowsPerPage={rowsPerPage}
           onPageChange={onPageChange}
           onRowsPerPageChange={onRowsPerPageChange}
-          rowsPerPageOptions={[5, 10, 25, 50]}
+          rowsPerPageOptions={[5, 10, 20, 25, 50]}
         />
       )}
     </Paper>

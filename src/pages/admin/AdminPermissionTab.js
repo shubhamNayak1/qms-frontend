@@ -15,6 +15,7 @@ import { getAllRolesFlatApi, assignPermissionsApi } from '../../api/roleApi';
 import { getAllPermissionsFlatApi, listUserOverridesApi, listUserOverridesBulkApi, upsertUserOverrideApi, removeUserOverrideApi } from '../../api/permissionApi';
 import { getUsersApi } from '../../api/userApi';
 import useESignGuard from '../../hooks/useESignGuard';
+import { TableSkeleton } from '../../components/ui';
 
 /*
  * AdminPermissionTab — Phase 2 live matrix.
@@ -551,9 +552,7 @@ const AdminPermissionTab = () => {
       </Tabs>
 
       {loading ? (
-        <Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}>
-          <CircularProgress size={28} />
-        </Box>
+        <TableSkeleton rows={10} cols={8} />
       ) : error ? (
         <Alert severity="error">{error}</Alert>
       ) : sub === 'role' ? (

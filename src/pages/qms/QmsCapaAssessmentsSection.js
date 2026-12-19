@@ -12,7 +12,7 @@ import {
   listCapaAssessmentsApi, submitCapaAssessmentApi, reviewCapaAssessmentApi,
   getEcQuestionsApi, getEcAnswersApi, upsertEcAnswerApi,
 } from '../../api/qmsApi';
-import { formatDateTime } from '../../utils/helpers';
+import { formatDate, formatDateTime } from '../../utils/helpers';
 
 /**
  * QmsCapaAssessmentsSection — post-closure CAPA effectiveness lifecycle.
@@ -240,7 +240,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
                   Cycle #{r.sequenceNo}
                   {r.dueDate && <Typography component="span" variant="caption"
                                             color="text.secondary" sx={{ ml: 0.5 }}>
-                    · due {r.dueDate}
+                    · due {formatDate(r.dueDate)}
                   </Typography>}
                 </Typography>
                 <Chip size="small" label={r.status} color={statusColor(r.status)} />

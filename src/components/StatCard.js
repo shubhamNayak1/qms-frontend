@@ -24,7 +24,7 @@ const Sparkline = ({ data, color = '#1976d2' }) => {
 };
 
 const StatCard = ({ title, value, subtitle, icon, color = 'primary.main',
-                   trend, spark, deltaPct, deltaLabel = 'vs prev 30d',
+                   trend, spark, deltaPct, deltaLabel = 'vs prev 30d', goodWhen = 'up',
                    onClick }) => {
   // Block #19 — compute delta from a non-empty series if deltaPct not given.
   let computedDelta = deltaPct;
@@ -63,7 +63,8 @@ const StatCard = ({ title, value, subtitle, icon, color = 'primary.main',
                 <Sparkline data={spark} />
                 {computedDelta != null && (
                   <Chip size="small" variant="outlined"
-                        color={computedDelta > 0 ? 'success' : computedDelta < 0 ? 'error' : 'default'}
+                        color={computedDelta === 0 ? 'default'
+                          : (computedDelta > 0) === (goodWhen === 'up') ? 'success' : 'error'}
                         label={`${computedDelta > 0 ? '+' : ''}${computedDelta}% ${deltaLabel}`}
                         sx={{ fontSize: 10, height: 20 }} />
                 )}
@@ -71,7 +72,7 @@ const StatCard = ({ title, value, subtitle, icon, color = 'primary.main',
             )}
 
             {/* Legacy trend prop stays supported. */}
-            {trend != null && !spark && (
+            {trend != null && trend !== 0 && !spark && (
               <Typography variant="caption" sx={{ color: trend > 0 ? 'success.main' : 'error.main', display: 'block', mt: 0.5 }}>
                 {trend > 0 ? '▲' : '▼'} {Math.abs(trend)}% from last month
               </Typography>

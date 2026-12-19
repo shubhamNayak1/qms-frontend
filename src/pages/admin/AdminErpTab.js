@@ -18,6 +18,7 @@ import {
   listErpConnectorsApi, saveErpConnectorApi, deleteErpConnectorApi,
   pingErpConnectorApi, fetchErpMaterialApi, fetchErpBatchApi,
 } from '../../api/erpConnectorApi';
+import { SkeletonTableRows } from '../../components/ui';
 
 /**
  * Phase 4 Stage 9H — Admin ERP connectors tab.
@@ -167,11 +168,7 @@ const AdminErpTab = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {loading && (
-              <TableRow><TableCell colSpan={8}>
-                <Typography variant="body2" color="text.secondary">Loading…</Typography>
-              </TableCell></TableRow>
-            )}
+            {loading && <SkeletonTableRows rows={5} cols={8} />}
             {!loading && sorted.length === 0 && (
               <TableRow><TableCell colSpan={8} align="center">
                 <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>

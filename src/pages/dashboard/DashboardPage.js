@@ -11,12 +11,15 @@ import {
   Assignment as AssignIcon, Folder as FolderIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
 import { getQmsDashboardApi, getEffectivenessStatsApi } from '../../api/qmsApi';
-import { getMyHiddenTilesApi } from '../../api/dashboardTileApi';
+import { getMyHiddenTilesApi, getDashboardInsightsApi, getMyCalendarApi } from '../../api/dashboardTileApi';
+import QmsInsightsSection, { DashboardHero } from './QmsInsightsSection';
+import PersonalCalendar from './PersonalCalendar';
+import ModuleSummary from './ModuleSummary';
+import DashboardSkeleton from './DashboardSkeleton';
 import { getUsersApi } from '../../api/userApi';
 import { getDocumentStatsApi } from '../../api/dmsApi';
 import { getLmsComplianceDashboardApi } from '../../api/lmsApi';
@@ -29,7 +32,6 @@ const safe = (fn) => fn().then((r) => r.data?.data || null).catch(() => null);
 const DashboardPage = () => {
   const { user, canAccessModule } = useAuth();
   const navigate = useNavigate();
-  const [greeting, setGreeting] = useState('');
   const [qms, setQms] = useState(null);
   const [ecStats, setEcStats] = useState(null);
   const [users, setUsers] = useState(null);
@@ -37,6 +39,9 @@ const DashboardPage = () => {
   const [lms, setLms] = useState(null);
   const [reports, setReports] = useState(null);
   const [auditStats, setAuditStats] = useState(null);
+  const [insights, setInsights] = useState(null);
+  const [calendar, setCalendar] = useState(null);
+  const [scheduleView, setScheduleView] = useState('all');
   const [hiddenTiles, setHiddenTiles] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -48,11 +53,6 @@ const DashboardPage = () => {
   const hasAudit  = canAccessModule('AUDIT');
 
   useEffect(() => {
-    const h = new Date().getHours();
-    setGreeting(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
-  }, []);
-
-  useEffect(() => {
     const calls = [
       hasQMS    ? safe(getQmsDashboardApi)          : Promise.resolve(null),
       hasUsers  ? safe(() => getUsersApi({ page: 0, size: 1 })) : Promise.resolve(null),
@@ -62,8 +62,12 @@ const DashboardPage = () => {
       hasAudit  ? safe(getAuditStatsApi)             : Promise.resolve(null),
       hasQMS    ? safe(getEffectivenessStatsApi)     : Promise.resolve(null),
       safe(getMyHiddenTilesApi),
+      hasQMS    ? safe(getDashboardInsightsApi)      : Promise.resolve(null),
+      safe(getMyCalendarApi),
     ];
-    Promise.all(calls).then(([q, u, d, l, r, a, ec, hidden]) => {
+    Promise.all(calls).then(([q, u, d, l, r, a, ec, hidden, ins, cal]) => {
+      setInsights(ins);
+      setCalendar(cal);
       setQms(q);    setUsers(u);  setDms(d);
       setLms(l);    setReports(r); setAuditStats(a);
       setEcStats(ec);
@@ -100,10 +104,10 @@ const DashboardPage = () => {
     hasDMS    && { key: 'documents',         group: 'DMS',    title: 'Documents',           value: String(dms?.totalCount ?? dms?.total ?? '—'), subtitle: 'Managed docs',  icon: <DmsIcon />,     color: '#00897B', trend: 0, onClick: () => navigate(ROUTES.DMS) },
     hasDMS    && { key: 'pendingReview',     group: 'DMS',    title: 'Pending Review',      value: String(dms?.underReviewCount ?? '—'), subtitle: 'Awaiting approval', icon: <FolderIcon />, color: '#0277BD', trend: 0, onClick: () => navigate(ROUTES.DMS) },
     hasLMS    && { key: 'activePrograms',    group: 'LMS',    title: 'Active Programs',     value: String(lms?.activePrograms ?? '—'),          subtitle: 'Training programs',   icon: <LmsIcon />,     color: '#7B1FA2', trend: 0, onClick: () => navigate(ROUTES.LMS) },
-    hasLMS    && { key: 'complianceRate',    group: 'LMS',    title: 'Compliance Rate',     value: lms?.overallComplianceRate != null ? `${lms.overallComplianceRate.toFixed(1)}%` : '—', subtitle: 'Training compliance', icon: <CheckIcon />, color: '#2E7D32', trend: 0, onClick: () => navigate(ROUTES.LMS) },
-    hasReport && { key: 'overallCompliance', group: 'System', title: 'Overall Compliance',  value: reports?.overallComplianceRate ? `${reports.overallComplianceRate}%` : '—', subtitle: 'System-wide', icon: <ReportsIcon />, color: '#1565C0', trend: 0, onClick: () => navigate(ROUTES.REPORTS) },
-    hasAudit  && { key: 'totalActions',      group: 'System', title: 'Total Actions',       value: String(auditStats?.totalActions ?? '—'),     subtitle: 'Audit trail entries', icon: <AuditIcon />,   color: '#455A64', trend: 0, onClick: () => navigate(ROUTES.AUDIT) },
-    hasAudit  && { key: 'failedLogins',      group: 'System', title: 'Failed Logins',       value: String(auditStats?.failedLogins ?? '—'),     subtitle: 'Last 30 days',        icon: <WarningIcon />, color: '#C62828', trend: 0, onClick: () => navigate(ROUTES.AUDIT) },
+    hasLMS    && { key: 'complianceRate',    group: 'LMS',    title: 'Compliance Rate',     value: lms?.overallComplianceRate != null && (lms?.activePrograms ?? 0) > 0 ? `${lms.overallComplianceRate.toFixed(1)}%` : '—', subtitle: 'Training compliance', icon: <CheckIcon />, color: '#2E7D32', trend: 0, onClick: () => navigate(ROUTES.LMS) },
+    hasReport && { key: 'overallCompliance', group: 'System', title: 'Overall Compliance',  value: reports?.overallComplianceRate ? `${Number(reports.overallComplianceRate).toFixed(1)}%` : '—', subtitle: 'System-wide', icon: <ReportsIcon />, color: '#1565C0', trend: 0, onClick: () => navigate(ROUTES.REPORTS) },
+    hasAudit  && { key: 'totalActions',      group: 'System', title: 'Total Actions',       value: String(auditStats?.totalEvents ?? '—'),     subtitle: 'Audit trail entries', icon: <AuditIcon />,   color: '#455A64', trend: 0, onClick: () => navigate(ROUTES.AUDIT) },
+    hasAudit  && { key: 'failedLogins',      group: 'System', title: 'Failed Logins',       value: String(auditStats?.loginFailures ?? '—'),     subtitle: 'Last 30 days',        icon: <WarningIcon />, color: '#C62828', trend: 0, onClick: () => navigate(ROUTES.AUDIT) },
   ].filter(Boolean).filter((c) => !hiddenTiles.includes(c.key));
 
   // Stable section order for the grouped rows.
@@ -123,31 +127,51 @@ const DashboardPage = () => {
     hasQMS    && (qms?.complaintReportableToAuthority ?? 0) > 0 && { label: 'Reportable Complaints', value: qms.complaintReportableToAuthority, color: 'error' },
     hasDMS    && (dms?.pendingReview ?? 0)       > 0 && { label: 'Docs Pending Review', value: dms.pendingReview,                  color: 'warning' },
     hasLMS    && (lms?.overdueCount ?? 0)        > 0 && { label: 'Overdue Training',    value: lms.overdueCount,                   color: 'error'   },
-    hasAudit  && (auditStats?.failedLogins ?? 0) > 0 && { label: 'Failed Logins',       value: auditStats.failedLogins,            color: 'error'   },
+    hasAudit  && (auditStats?.loginFailures ?? 0) > 0 && { label: 'Failed Logins',       value: auditStats.loginFailures,            color: 'error'   },
   ].filter(Boolean);
 
-  const roleLabel = roleName.replace(/_/g, ' ');
+  const roleLabel = roleName.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const subtitleText = user?.designation || user?.department || 'Welcome back';
+  const showRoleChip = !!roleName && !subtitleText.toLowerCase().includes(roleLabel.toLowerCase());
+
+  // Every dashboard call runs in one Promise.all; show the page's shape
+  // until all of them have answered instead of empty numbers that jump.
+  if (loading) return <DashboardSkeleton />;
 
   return (
     <Box>
-      <PageHeader
-        title={`${greeting}, ${user?.name || 'User'}!`}
-        subtitle={
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="body2" color="text.secondary">
-              {user?.designation || user?.department || 'Welcome back'}
-            </Typography>
-            {roleName && (
-              <Chip label={roleLabel} size="small" color="primary" variant="outlined" />
-            )}
-          </Box>
-        }
+      <DashboardHero
+        name={user?.name}
+        roleLine={[subtitleText, showRoleChip ? roleLabel : null].filter(Boolean).join(' · ')}
+        calendar={calendar}
+        onPick={(k) => {
+          setScheduleView(k === 'overdue' ? 'overdue' : k === 'week' ? 'week' : 'mine');
+          document.getElementById('my-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
       />
 
-      {/* Stat cards — grouped by module so the dashboard reads as a map
-          of the product (QMS / DMS / LMS / System) rather than one long
-          wall of same-shaped tiles. Each tile is click-through. */}
-      {grouped.map(({ group, cards }) => (
+      {/* Overview: KPIs + charts on the left, personal / team schedule on the right. */}
+      {hasQMS && insights ? (
+        <Box id="my-schedule-anchor">
+          <QmsInsightsSection data={insights} calendar={calendar}
+                              scheduleView={scheduleView} onScheduleView={setScheduleView} />
+        </Box>
+      ) : calendar && (
+        <Box sx={{ mb: 3, maxWidth: 520 }} id="my-schedule">
+          <PersonalCalendar data={calendar} view={scheduleView} onViewChange={setScheduleView} />
+        </Box>
+      )}
+
+      {/* With the insights section, the rest of the system is one row of
+          matching cards; without it (no QMS access) the older layout stays. */}
+      {insights && (
+        <ModuleSummary dms={hasDMS ? dms : null} lms={hasLMS ? lms : null}
+                       auditStats={hasAudit ? auditStats : null} users={hasUsers ? users : null}
+                       reports={hasReport ? reports : null} hiddenTiles={hiddenTiles}
+                       navigate={navigate} routes={ROUTES} />
+      )}
+
+      {!insights && grouped.map(({ group, cards }) => (
         <Box key={group} sx={{ mb: 2.5 }}>
           <Typography
             variant="overline"
@@ -159,8 +183,8 @@ const DashboardPage = () => {
             {group}
           </Typography>
           <Grid container spacing={2.5}>
-            {cards.map((stat) => (
-              <Grid item xs={12} sm={6} lg={3} key={stat.key}>
+            {cards.map(({ key, ...stat }) => (
+              <Grid item xs={12} sm={6} lg key={key} sx={{ minWidth: { lg: 220 } }}>
                 <StatCard {...stat} />
               </Grid>
             ))}
@@ -180,10 +204,11 @@ const DashboardPage = () => {
       )}
 
       {/* ── ROW 1: Primary module overview + Action Required ── */}
+      {!insights && (
       <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
 
         {/* QMS Overview — full-featured module card */}
-        {hasQMS && qms && (
+        {hasQMS && qms && !insights && (
           <Grid item xs={12} lg={8}>
             <Card sx={{ height: '100%' }}>
               <CardContent>
@@ -304,7 +329,7 @@ const DashboardPage = () => {
         )}
 
         {/* Action Required — always visible, paired with the primary card */}
-        <Grid item xs={12} lg={(hasQMS && qms) || (hasDMS && dms && !hasQMS) ? 4 : 12}>
+        <Grid item xs={12} lg={(hasQMS && qms && !insights) || (hasDMS && dms && !hasQMS) ? 4 : 12}>
           <Card sx={{ height: '100%' }}>
             <CardContent>
               <Typography variant="h6" gutterBottom>Action Required</Typography>
@@ -331,9 +356,10 @@ const DashboardPage = () => {
           </Card>
         </Grid>
       </Grid>
+      )}
 
       {/* ── ROW 2: DMS (if QMS shown) · Training & Compliance · Audit Trail ── */}
-      {(() => {
+      {!insights && (() => {
         const row2 = [
           hasQMS && hasDMS && dms   && 'dms',
           hasLMS && lms             && 'lms',
@@ -400,7 +426,7 @@ const DashboardPage = () => {
                         </Grid>
                       ))}
                     </Grid>
-                    {lms.overallComplianceRate != null && (
+                    {lms.overallComplianceRate != null && (lms.activePrograms ?? 0) > 0 && (
                       <Box sx={{ mt: 1.5 }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
                           <Typography variant="caption" color="text.secondary">Overall Compliance</Typography>
@@ -449,10 +475,10 @@ const DashboardPage = () => {
                     <Divider sx={{ mb: 1.5 }} />
                     <List dense disablePadding>
                       {[
-                        { label: 'Total Actions',     value: auditStats.totalActions     ?? 0, icon: <AuditIcon color="primary" /> },
-                        { label: 'Successful Logins', value: auditStats.successfulLogins ?? 0, icon: <CheckIcon color="success" /> },
-                        { label: 'Failed Logins',     value: auditStats.failedLogins     ?? 0, icon: <WarningIcon color="error" /> },
-                        { label: 'Unique Users',      value: auditStats.uniqueUsers      ?? 0, icon: <PeopleIcon color="info" /> },
+                        { label: 'Total Actions',     value: auditStats.totalEvents     ?? 0, icon: <AuditIcon color="primary" /> },
+                        { label: 'Successful Logins', value: Math.max(0, (auditStats.loginEvents ?? 0)), icon: <CheckIcon color="success" /> },
+                        { label: 'Failed Logins',     value: auditStats.loginFailures     ?? 0, icon: <WarningIcon color="error" /> },
+                        { label: 'Failed Actions',    value: auditStats.failureEvents    ?? 0, icon: <PeopleIcon color="info" /> },
                       ].map(({ label, value, icon }) => (
                         <ListItem key={label} disablePadding sx={{ py: 0.75 }}>
                           <ListItemAvatar sx={{ minWidth: 36 }}>

@@ -13,3 +13,14 @@ export const getDashboardTileMatrixApi = () =>
 
 export const setDashboardTileHiddenApi = (roleName, hidden) =>
   apiClient.put(`/api/v1/admin/dashboard-tiles/${encodeURIComponent(roleName)}`, hidden);
+
+// Dashboard insights (trends, ageing, on-time closure) and the personal /
+// team calendar of open deadlines.
+export const getDashboardInsightsApi = (module) =>
+  apiClient.get('/api/v1/dashboard/insights', { params: module ? { module } : {} });
+// Per-record deadline / age / next actor for one QMS module's list.
+export const getQmsWorklistApi = (module) => apiClient.get('/api/v1/dashboard/worklist', { params: { module } });
+export const getMyCalendarApi = () => apiClient.get('/api/v1/dashboard/calendar');
+
+// Training status of the HOD's department team.
+export const getTeamTrainingApi = () => apiClient.get('/api/v1/dashboard/team-training');

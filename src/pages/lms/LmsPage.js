@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Box, Button, Chip, Tabs, Tab, TextField, InputAdornment,
-  IconButton, Tooltip, Grid, Card, Typography,
-  LinearProgress, Stack, Paper, Collapse, MenuItem, Select,
+  Box, Button, Chip, TextField, InputAdornment,
+  IconButton, Tooltip, Card, Typography,
+  LinearProgress, Stack, MenuItem, Select,
   FormControl, InputLabel, FormControlLabel, Switch,
 } from '@mui/material';
 import {
   Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon,
-  OpenInNew as OpenIcon, ExpandMore as ExpandMoreIcon, ExpandLess as ExpandLessIcon,
-  School as SchoolIcon, PeopleAlt as PeopleIcon,
-  Warning as WarningIcon, CheckCircle as CertIcon,
-  Insights as InsightsIcon, PersonAdd as EnrollIcon,
+  OpenInNew as OpenIcon, PersonAdd as EnrollIcon,
   Assignment as ComplianceIcon, Quiz as QuizIcon,
   Download as DownloadIcon,
 } from '@mui/icons-material';
@@ -23,7 +20,12 @@ import { ROUTES } from '../../utils/constants';
 import {
   getProgramsApi, getEnrollmentsApi, getLmsComplianceDashboardApi,
   getCertificatesApi, exportLmsComplianceCsvApi,
+  getMyEnrollmentsApi, getCertificatesByUserApi,
 } from '../../api/lmsApi';
+import { getTeamTrainingApi } from '../../api/dashboardTileApi';
+import { useAuth } from '../../store/AuthContext';
+import { Segmented, EmptyState, DueCell, UI, PageSkeleton } from '../../components/ui';
+import { MyTrainingView, TeamTrainingView, ComplianceOverview, dueMeta } from './LmsViews';
 import {
   PROGRAM_STATUS_COLORS, PROGRAM_STATUS_LABELS,
   ENROLLMENT_STATUS_COLORS, ENROLLMENT_STATUS_LABELS,
@@ -36,17 +38,19 @@ import ComplianceDialog    from './ComplianceDialog';
 import ExamDialog          from './ExamDialog';
 
 // ── Tab routing ───────────────────────────────────────────────────────────────
-const TABS = [
-  { label: 'Programs',     path: ROUTES.LMS_PROGRAMS },
-  { label: 'Enrollments',  path: ROUTES.LMS_ENROLLMENTS },
-  { label: 'Compliance',   path: ROUTES.LMS_COMPLIANCE },
-  { label: 'Certificates', path: ROUTES.LMS_CERTIFICATES },
+// Views, in the order shown. `need` says who sees the view: everyone,
+// department HODs, or training / QA managers (who may list all enrollments).
+// `table` maps the admin views onto the list fetch below.
+const VIEWS = [
+  { key: 'my',           label: 'My training',  path: ROUTES.LMS_MY,           need: 'all' },
+  { key: 'team',         label: 'My team',      path: ROUTES.LMS_TEAM,         need: 'hod' },
+  { key: 'compliance',   label: 'Compliance',   path: ROUTES.LMS_COMPLIANCE,   need: 'manager', table: 2 },
+  { key: 'programs',     label: 'Programs',     path: ROUTES.LMS_PROGRAMS,     need: 'all',     table: 0 },
+  { key: 'enrollments',  label: 'Assignments',  path: ROUTES.LMS_ENROLLMENTS,  need: 'manager', table: 1 },
+  { key: 'certificates', label: 'Certificates', path: ROUTES.LMS_CERTIFICATES, need: 'manager', table: 3 },
 ];
-
-const pathToTabIndex = (pathname) => {
-  const idx = TABS.findIndex((t) => pathname === t.path || pathname.startsWith(t.path + '/'));
-  return idx >= 0 ? idx : 0;
-};
+const pathToView = (pathname) =>
+  VIEWS.find((v) => pathname === v.path || pathname.startsWith(v.path + '/')) || VIEWS[0];
 
 // ── Status chips ──────────────────────────────────────────────────────────────
 const ProgramStatusChip = ({ status }) => (
@@ -69,7 +73,7 @@ const normProgram = (p) => ({
   trainingType: p.trainingType,
   trainingSubType: p.trainingSubType,
   category:     p.category || '—',
-  department:   p.departments || p.department || '—',
+  department:   (p.departments || p.department || '—').split(',').map((x) => x.trim()).join(', '),
   status:       p.status,
   isMandatory:  p.isMandatory,
   examEnabled:  p.examEnabled,
@@ -90,7 +94,7 @@ const normEnrollment = (e) => ({
   status:           e.status,
   progress:         e.progressPercent ?? 0,
   dueDate:          e.dueDate,
-  overdue:          e.overdue,
+  overdue:          e.overdue ?? false,
   completedAt:      e.completedAt,
   lastScore:        e.lastScore,
   attemptsUsed:     e.attemptsUsed,
@@ -110,219 +114,17 @@ const normCert = (c) => ({
   expired:           c.expired,
 });
 
-// ── Compliance Dashboard ──────────────────────────────────────────────────────
-const LmsDashboard = ({ dash: d, open, onToggle }) => {
-  if (!d) return null;
-  const compRate  = d.overallComplianceRate ?? 0;
-  const total     = d.totalEnrollments ?? 0;
-  const overdue   = d.overdueCount ?? 0;
-  const dueSoon   = d.dueSoonEnrollments ?? [];
-  const expiring  = d.expiringSoonCertificates ?? [];
-
-  return (
-    <Box sx={{ mb: 3 }}>
-      {/* ── Compact always-visible bar ── */}
-      <Paper variant="outlined" onClick={onToggle}
-        sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,
-              px: 2, py: 1, mb: 1.5, borderRadius: 2, cursor: 'pointer', userSelect: 'none',
-              '&:hover': { bgcolor: 'action.hover' } }}>
-        <InsightsIcon fontSize="small" color="primary" />
-        <Typography variant="body2" fontWeight={700} color="text.secondary" sx={{ mr: 1 }}>LMS Insights</Typography>
-        {[
-          { label: 'Programs',   value: d.activePrograms ?? 0,              color: 'primary'  },
-          { label: 'Enrolled',   value: total,                               color: 'info'     },
-          { label: 'In Progress',value: d.inProgressCount ?? 0,             color: 'info'     },
-          { label: 'Overdue',    value: overdue,                             color: overdue > 0 ? 'error' : 'default' },
-          { label: 'Compliance', value: `${compRate.toFixed(0)}%`,          color: compRate >= 80 ? 'success' : compRate >= 50 ? 'warning' : 'error' },
-          { label: 'Certs',      value: d.activeCertificates ?? 0,          color: 'success'  },
-        ].map(({ label, value, color }) => (
-          <Chip key={label} label={`${label}: ${value}`} size="small" color={color} variant="outlined" sx={{ fontWeight: 600 }} />
-        ))}
-        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
-          <Typography variant="caption" sx={{ mr: 0.5 }}>{open ? 'Hide' : 'Full Insights'}</Typography>
-          {open ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
-        </Box>
-      </Paper>
-
-      {/* ── Full collapsible dashboard ── */}
-      <Collapse in={open}>
-
-        {/* Export toolbar — Block #15 */}
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
-          <Button size="small" variant="outlined" startIcon={<DownloadIcon fontSize="small" />}
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    try {
-                      const res = await exportLmsComplianceCsvApi({});
-                      const url = URL.createObjectURL(res.data);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `lms-compliance-${new Date().toISOString().slice(0,10)}.csv`;
-                      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-                      URL.revokeObjectURL(url);
-                    } catch (err) {
-                      alert('Export failed — ' + (err.response?.data?.message || err.message));
-                    }
-                  }}>
-            Export CSV
-          </Button>
-        </Box>
-
-        {/* Row 1 — Hero KPIs */}
-        <Grid container spacing={2} sx={{ mb: 2 }}>
-          {[
-            { label: 'Total Enrollments', value: total,                              color: 'info.main',    Icon: PeopleIcon },
-            { label: 'Active Programs',   value: d.activePrograms ?? 0,             color: 'primary.main', Icon: SchoolIcon },
-            { label: 'Mandatory Programs',value: d.mandatoryPrograms ?? 0,          color: 'warning.main', Icon: SchoolIcon },
-            { label: 'Compliance Rate',   value: `${compRate.toFixed(1)}%`,         color: compRate >= 80 ? 'success.main' : compRate >= 50 ? 'warning.main' : 'error.main', Icon: CertIcon },
-            { label: 'Active Certs',      value: d.activeCertificates ?? 0,         color: 'success.main', Icon: CertIcon },
-            { label: 'Overdue',           value: overdue,                            color: overdue > 0 ? 'error.main' : 'text.secondary', Icon: WarningIcon },
-          ].map(({ label, value, color, Icon }) => (
-            <Grid item xs={6} sm={4} md={2} key={label}>
-              <Paper variant="outlined" sx={{ p: 1.5, textAlign: 'center', borderRadius: 2 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}>
-                  <Icon sx={{ color, fontSize: 24 }} />
-                </Box>
-                <Typography variant="h4" fontWeight={800} color={color}>{value}</Typography>
-                <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ fontSize: 10 }}>{label}</Typography>
-              </Paper>
-            </Grid>
-          ))}
-        </Grid>
-
-        {/* Row 2 — Enrollment Breakdown + Due Soon */}
-        <Grid container spacing={2} sx={{ mb: 2 }}>
-
-          {/* Enrollment Status Breakdown */}
-          <Grid item xs={12} md={4}>
-            <Card variant="outlined" sx={{ borderRadius: 2, p: 2, height: '100%' }}>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Enrollment Breakdown</Typography>
-              <Stack spacing={1}>
-                {[
-                  { key: 'allocatedCount',   label: 'Allocated',    color: '#9e9e9e' },
-                  { key: 'inProgressCount',  label: 'In Progress',  color: '#1976d2' },
-                  { key: 'completedCount',   label: 'Completed',    color: '#2e7d32' },
-                  { key: 'retrainingCount',  label: 'Retraining',   color: '#e65100' },
-                  { key: 'failedCount',      label: 'Failed',       color: '#d32f2f' },
-                  { key: 'expiredCount',     label: 'Expired',      color: '#757575' },
-                  { key: 'waivedCount',      label: 'Waived',       color: '#7b1fa2' },
-                  { key: 'cancelledCount',   label: 'Cancelled',    color: '#bdbdbd' },
-                ].map(({ key, label, color }) => {
-                  const val = d[key] ?? 0;
-                  const pct = total > 0 ? Math.round((val / total) * 100) : 0;
-                  return (
-                    <Box key={key}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.3 }}>
-                        <Typography variant="caption" fontWeight={600} color="text.secondary">{label}</Typography>
-                        <Typography variant="caption" fontWeight={700}>{val}</Typography>
-                      </Box>
-                      <LinearProgress variant="determinate" value={pct}
-                        sx={{ height: 6, borderRadius: 4, bgcolor: '#f0f0f0',
-                              '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 4 } }} />
-                    </Box>
-                  );
-                })}
-              </Stack>
-            </Card>
-          </Grid>
-
-          {/* Due Soon Enrollments */}
-          <Grid item xs={12} md={4}>
-            <Card variant="outlined" sx={{ borderRadius: 2, p: 2, height: '100%' }}>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
-                Due Soon
-                {dueSoon.length > 0 && <Chip label={dueSoon.length} size="small" color="warning" sx={{ ml: 1, height: 18, fontSize: 10 }} />}
-              </Typography>
-              {dueSoon.length === 0 ? (
-                <Typography variant="caption" color="text.disabled">No upcoming due dates.</Typography>
-              ) : (
-                <Stack spacing={0.75}>
-                  {dueSoon.slice(0, 6).map((e) => (
-                    <Box key={e.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                          p: 0.75, bgcolor: 'action.hover', borderRadius: 1 }}>
-                      <Box>
-                        <Typography variant="caption" fontWeight={700} display="block">
-                          {e.userName || `User #${e.userId}`}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {e.programCode || e.programTitle || `Program #${e.programId}`}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ textAlign: 'right' }}>
-                        <Chip label={formatDate(e.dueDate)} size="small" color="warning" variant="outlined" sx={{ fontSize: 10, height: 18 }} />
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.25 }}>
-                          {(e.status || '').replace(/_/g, ' ')}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  ))}
-                  {dueSoon.length > 6 && (
-                    <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
-                      +{dueSoon.length - 6} more…
-                    </Typography>
-                  )}
-                </Stack>
-              )}
-            </Card>
-          </Grid>
-
-          {/* Department Compliance / Expiring Certs */}
-          <Grid item xs={12} md={4}>
-            {d.complianceByDepartment && Object.keys(d.complianceByDepartment).length > 0 ? (
-              <Card variant="outlined" sx={{ borderRadius: 2, p: 2, height: '100%' }}>
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Dept Compliance</Typography>
-                <Stack spacing={1}>
-                  {Object.entries(d.complianceByDepartment).map(([dept, rate]) => (
-                    <Box key={dept}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.3 }}>
-                        <Typography variant="caption" fontWeight={600} color="text.secondary">{dept}</Typography>
-                        <Typography variant="caption" fontWeight={700}>{rate.toFixed(1)}%</Typography>
-                      </Box>
-                      <LinearProgress variant="determinate" value={Math.min(rate, 100)}
-                        color={rate >= 80 ? 'success' : rate >= 50 ? 'warning' : 'error'}
-                        sx={{ height: 6, borderRadius: 4 }} />
-                    </Box>
-                  ))}
-                </Stack>
-              </Card>
-            ) : (
-              <Card variant="outlined" sx={{ borderRadius: 2, p: 2, height: '100%' }}>
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
-                  Expiring Certs
-                  {expiring.length > 0 && <Chip label={expiring.length} size="small" color="error" sx={{ ml: 1, height: 18, fontSize: 10 }} />}
-                </Typography>
-                {expiring.length === 0 ? (
-                  <Typography variant="caption" color="text.disabled">No certificates expiring soon.</Typography>
-                ) : (
-                  <Stack spacing={0.75}>
-                    {expiring.slice(0, 5).map((c) => (
-                      <Box key={c.id} sx={{ display: 'flex', justifyContent: 'space-between', p: 0.75, bgcolor: 'action.hover', borderRadius: 1 }}>
-                        <Box>
-                          <Typography variant="caption" fontWeight={700} display="block">{c.userName}</Typography>
-                          <Typography variant="caption" color="text.secondary">{c.programCode}</Typography>
-                        </Box>
-                        <Chip label={formatDate(c.expiryDate)} size="small" color="error" variant="outlined" sx={{ fontSize: 10, height: 18 }} />
-                      </Box>
-                    ))}
-                  </Stack>
-                )}
-              </Card>
-            )}
-          </Grid>
-        </Grid>
-      </Collapse>
-    </Box>
-  );
-};
-
 // ── Main Page ─────────────────────────────────────────────────────────────────
 const LmsPage = () => {
   const location = useLocation();
   const navigate  = useNavigate();
 
-  const tab = useMemo(() => pathToTabIndex(location.pathname), [location.pathname]);
+  const { user } = useAuth();
+  const view = useMemo(() => pathToView(location.pathname), [location.pathname]);
+  // Admin-table index for the list fetch; -1 for the personal / team views.
+  const tab = view.table ?? -1;
 
-  const [loading,      setLoading]      = useState(false);
+  const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState(null);
   const [search,       setSearch]       = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -335,7 +137,11 @@ const LmsPage = () => {
   const [certRows,       setCertRows]       = useState([]);
 
   const [dash,        setDash]        = useState(null);
-  const [insightOpen, setInsightOpen] = useState(false);
+  const [canManage, setCanManage] = useState(null);   // null until the dashboard call answers
+  const [team, setTeam] = useState(null);
+  const [mine, setMine] = useState(null);
+  const [myCerts, setMyCerts] = useState([]);
+  const [pendingCount, setPendingCount] = useState(null);
 
   const [includeDisabled, setIncludeDisabled] = useState(false);
   const [createOpen, setCreateOpen]  = useState(false);
@@ -352,11 +158,15 @@ const LmsPage = () => {
   // Redirect bare /lms → /lms/programs
   useEffect(() => {
     if (location.pathname === ROUTES.LMS || location.pathname === ROUTES.LMS + '/') {
-      navigate(ROUTES.LMS_PROGRAMS, { replace: true });
+      navigate(ROUTES.LMS_MY, { replace: true });
     }
   }, [location.pathname, navigate]);
 
+  // Manager-only tables wait until we know the user may see them, so an old
+  // bookmark doesn't flash "Access denied" before redirecting to My training.
+  const tableAllowed = tab >= 0 && (view.need !== 'manager' || canManage === true);
   const fetchTab = useCallback(async () => {
+    if (!tableAllowed) return;
     setLoading(true); setError(null);
     const params = { search: search || undefined, status: statusFilter || undefined, page, size: rowsPerPage };
     try {
@@ -405,18 +215,40 @@ const LmsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [tab, search, statusFilter, page, rowsPerPage, includeDisabled]);
+  }, [tab, tableAllowed, search, statusFilter, page, rowsPerPage, includeDisabled]);
 
   useEffect(() => { fetchTab(); }, [fetchTab]);
 
-  useEffect(() => {
+  // Personal + team data, and whether the user may see site-wide data
+  // (the compliance dashboard answers 403 for non-managers).
+  const fetchPersonal = useCallback(() => {
+    getMyEnrollmentsApi().then(({ data }) => { const d = data?.data; setMine(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMine([]));
+    if (user?.id) getCertificatesByUserApi(user.id).then(({ data }) => { const d = data?.data; setMyCerts(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMyCerts([]));
+    getTeamTrainingApi().then(({ data }) => setTeam(data?.data || { isHod: false })).catch(() => setTeam({ isHod: false }));
     getLmsComplianceDashboardApi()
-      .then(({ data }) => setDash(data?.data || null))
-      .catch(() => {});
-  }, []);
+      .then(({ data }) => {
+        setDash(data?.data || null); setCanManage(true);
+        getEnrollmentsApi({ status: 'PENDING_REVIEW', page: 0, size: 1 })
+          .then(({ data: d }) => setPendingCount(d?.data?.totalElements ?? null)).catch(() => {});
+      })
+      .catch(() => { setDash(null); setCanManage(false); });
+  }, [user?.id]);
+  useEffect(() => { fetchPersonal(); }, [fetchPersonal]);
+  const refreshAll = () => { fetchPersonal(); fetchTab(); };
 
-  const handleTabChange = (_, v) => {
-    navigate(TABS[v].path, { replace: true });
+  const visibleViews = VIEWS.filter((v) => v.need === 'all'
+    || (v.need === 'hod' && team?.isHod)
+    || (v.need === 'manager' && canManage));
+  // A view the user can't use (e.g. an old bookmark) falls back to My training.
+  useEffect(() => {
+    if (canManage === null || team === null) return;
+    if (!visibleViews.some((v) => v.key === view.key)) navigate(ROUTES.LMS_MY, { replace: true });
+  }, [canManage, team, view.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { setError(null); }, [view.key]);
+
+  const handleViewChange = (key) => {
+    navigate(VIEWS.find((v) => v.key === key).path, { replace: true });
     setPage(0); setSearch(''); setStatusFilter('');
   };
 
@@ -428,7 +260,7 @@ const LmsPage = () => {
   // ── Program columns ──────────────────────────────────────────────────────────
   const programColumns = [
     { field: 'code',  headerName: 'Code', minWidth: 110,
-      renderCell: (r) => <Typography variant="caption" fontFamily="monospace" fontWeight={700}>{r.code}</Typography> },
+      renderCell: (r) => <Typography variant="caption" fontFamily="monospace" fontWeight={700} noWrap component="div">{r.code}</Typography> },
     { field: 'title', headerName: 'Training Program', minWidth: 240 },
     { field: 'trainingType', headerName: 'Type', minWidth: 120,
       renderCell: (r) => (
@@ -480,7 +312,7 @@ const LmsPage = () => {
     { field: 'userName',     headerName: 'Trainee',  minWidth: 150 },
     { field: 'userDept',     headerName: 'Dept',     minWidth: 110 },
     { field: 'programCode',  headerName: 'Code',     minWidth: 100,
-      renderCell: (r) => <Typography variant="caption" fontFamily="monospace">{r.programCode}</Typography> },
+      renderCell: (r) => <Typography variant="caption" fontFamily="monospace" noWrap component="div">{r.programCode}</Typography> },
     { field: 'programTitle', headerName: 'Program',  minWidth: 200 },
     { field: 'progress', headerName: 'Progress', minWidth: 140,
       renderCell: (r) => (
@@ -491,12 +323,8 @@ const LmsPage = () => {
         </Box>
       )},
     { field: 'status', headerName: 'Status', minWidth: 160, renderCell: (r) => <EnrollmentStatusChip status={r.status} /> },
-    { field: 'dueDate', headerName: 'Due', minWidth: 100,
-      renderCell: (r) => (
-        <Typography variant="caption" color={r.overdue ? 'error.main' : 'text.primary'} fontWeight={r.overdue ? 700 : 400}>
-          {r.overdue && '⚠ '}{formatDate(r.dueDate) || '—'}
-        </Typography>
-      )},
+    { field: 'dueDate', headerName: 'Due', minWidth: 110,
+      renderCell: (r) => <DueCell meta={dueMeta(r.dueDate, r.status)} /> },
     { field: 'lastScore', headerName: 'Score', minWidth: 80, align: 'center',
       renderCell: (r) => r.lastScore != null ? `${r.lastScore.toFixed(0)}%` : '—' },
     { field: 'completedAt', headerName: 'Completed', minWidth: 110, renderCell: (r) => formatDate(r.completedAt) },
@@ -561,87 +389,134 @@ const LmsPage = () => {
       : ENROLLMENT_STATUS_FILTER_OPTS;
   const statusLabelMap = tab === 0 ? PROGRAM_STATUS_LABELS : ENROLLMENT_STATUS_LABELS;
 
+  // Which views this person gets depends on three calls (manager?, HOD
+  // team, own training); show the page's shape until all have answered.
+  if (canManage === null || team === null || mine === null) {
+    return (
+      <Box>
+        <PageHeader title="Training" breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Training' }]} />
+        <PageSkeleton text="Loading training…" kpis={5} cols={5} header={false} />
+      </Box>
+    );
+  }
+
   return (
     <Box>
       <PageHeader
-        title="Learning Management System"
-        subtitle="Training Programs · Enrollments · Compliance · Certificates"
-        breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'LMS' }]}
+        title="Training"
+        subtitle={view.key === 'team' ? 'How your department is keeping up with its training.'
+          : view.key === 'compliance' ? 'Site-wide training compliance and where the gaps are.'
+          : view.key === 'my' ? 'Training assigned to you, what is due next, and your certificates.'
+          : 'Training programs, assignments and certificates.'}
+        breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Training' }]}
+        action={
+          <>
+            {view.key === 'compliance' && (
+              <Button variant="outlined" startIcon={<DownloadIcon />} onClick={async () => {
+                try {
+                  const res = await exportLmsComplianceCsvApi({});
+                  const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }));
+                  const link = document.createElement('a');
+                  link.href = url; link.download = 'training-compliance.csv'; link.click();
+                  URL.revokeObjectURL(url);
+                } catch { setError('Export failed.'); }
+              }}>Export CSV</Button>
+            )}
+            {view.key === 'programs' && (
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New program</Button>
+            )}
+          </>
+        }
       />
 
-      {/* Compliance Dashboard */}
-      <LmsDashboard dash={dash} open={insightOpen} onToggle={() => setInsightOpen((p) => !p)} />
-
-      {/* Tabs */}
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tabs value={tab} onChange={handleTabChange} variant="scrollable" scrollButtons="auto">
-          {TABS.map((t) => <Tab key={t.path} label={t.label} />)}
-        </Tabs>
+      <Box sx={{ mb: 2.5 }}>
+        <Segmented ariaLabel="Training view" value={view.key} onChange={handleViewChange}
+                   options={visibleViews.map((v) => ({
+                     value: v.key, label: v.label,
+                     count: v.key === 'my' && mine ? mine.filter((e) => !['COMPLETED', 'WAIVED', 'CANCELLED'].includes(e.status)).length
+                          : v.key === 'compliance' && pendingCount != null ? pendingCount : undefined,
+                     tone: v.key === 'my' && mine?.some((e) => dueMeta(e.dueDate, e.status)?.overdue) ? 'alert' : undefined,
+                   }))} />
       </Box>
 
-      {/* Filters + action button */}
-      <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-        <TextField
-          placeholder="Search…"
-          size="small"
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-          sx={{ width: 260 }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-        />
-        {tab !== 3 && (
-          <FormControl size="small" sx={{ minWidth: 180 }}>
-            <InputLabel>Status</InputLabel>
-            <Select value={statusFilter} label="Status"
-              onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
-              {tab !== 2 && <MenuItem value="">All Statuses</MenuItem>}
-              {statusOpts.filter(Boolean).map((s) => (
-                <MenuItem key={s} value={s}>{statusLabelMap[s] || s}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        )}
-        <Tooltip title="Refresh">
-          <IconButton onClick={fetchTab}><RefreshIcon /></IconButton>
-        </Tooltip>
-        {tab === 0 && (
-          <FormControlLabel
-            control={
-              <Switch
-                size="small"
-                checked={includeDisabled}
-                onChange={(e) => { setIncludeDisabled(e.target.checked); setPage(0); }}
-              />
-            }
-            label="Include Disabled"
-          />
-        )}
-        <Box sx={{ ml: 'auto' }}>
-          {tab === 0 && (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>
-              Create Program
-            </Button>
-          )}
-          {tab === 2 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <ComplianceIcon fontSize="small" /> Pending compliance reviews
-            </Typography>
-          )}
+      {error && <ErrorAlert message={error} onRetry={refreshAll} />}
+
+      {view.key === 'my' && (
+        <MyTrainingView enrollments={(mine || []).map((e) => ({ ...e, progress: e.progressPercent }))}
+                        certificates={myCerts}
+                        onOpenCompliance={openCompliance} onOpenExam={openExam} />
+      )}
+      {view.key === 'team' && <TeamTrainingView data={team} />}
+      {view.key === 'compliance' && (
+        <Box sx={{ mb: 2.5 }}>
+          <ComplianceOverview dash={dash} pendingCount={pendingCount}
+                              onShowPending={() => document.getElementById('lms-table')?.scrollIntoView({ behavior: 'smooth' })} />
         </Box>
-      </Box>
+      )}
 
-      {error && <ErrorAlert message={error} onRetry={fetchTab} />}
-
-      <DataTable
-        columns={currentColumns}
-        rows={currentRows}
-        loading={loading}
-        totalCount={totalCount}
-        page={page}
-        rowsPerPage={rowsPerPage}
-        onPageChange={(_, p) => setPage(p)}
-        onRowsPerPageChange={(e) => { setRowsPerPage(+e.target.value); setPage(0); }}
-      />
+      {tableAllowed && (
+        <Card id="lms-table" sx={{ overflow: 'hidden', scrollMarginTop: 80 }}>
+          <Box sx={{ px: 2, pt: 2, pb: 1.5, display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center',
+                     borderBottom: '1px solid', borderColor: UI.hairline }}>
+            {tab === 2 && (
+              <Box sx={{ mr: 'auto' }}>
+                <Typography variant="h6" sx={{ lineHeight: 1.2 }}>Awaiting compliance review</Typography>
+                <Typography variant="caption" color="text.secondary">Completed training whose records need checking</Typography>
+              </Box>
+            )}
+            {tab !== 2 && <Box sx={{ flex: 1 }} />}
+            <TextField
+              placeholder={tab === 0 ? 'Search programs…' : tab === 3 ? 'Search certificates…' : 'Search people or programs…'}
+              size="small" value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+              sx={{ width: { xs: '100%', sm: 240 } }}
+              InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+            />
+            {tab !== 3 && (
+              <FormControl size="small" sx={{ minWidth: 180 }}>
+                <InputLabel>Status</InputLabel>
+                <Select value={statusFilter} label="Status"
+                  onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
+                  {tab !== 2 && <MenuItem value="">All statuses</MenuItem>}
+                  {statusOpts.filter(Boolean).map((st) => (
+                    <MenuItem key={st} value={st}>{statusLabelMap[st] || st}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+            {tab === 0 && (
+              <FormControlLabel
+                control={<Switch size="small" checked={includeDisabled}
+                                 onChange={(e) => { setIncludeDisabled(e.target.checked); setPage(0); }} />}
+                label={<Typography variant="body2" color="text.secondary">Show disabled</Typography>}
+              />
+            )}
+            <Tooltip title="Refresh">
+              <IconButton onClick={refreshAll} aria-label="Refresh"><RefreshIcon /></IconButton>
+            </Tooltip>
+          </Box>
+          <Box sx={{ '& > .MuiPaper-root': { border: 'none', boxShadow: 'none', borderRadius: 0 } }}>
+            <DataTable
+              columns={currentColumns}
+              rows={currentRows}
+              loading={loading}
+              totalCount={totalCount}
+              page={page}
+              rowsPerPage={rowsPerPage}
+              onPageChange={(_, p) => setPage(p)}
+              onRowsPerPageChange={(e) => { setRowsPerPage(+e.target.value); setPage(0); }}
+              onRowClick={tab === 0 ? (r) => openDetail(r.id) : undefined}
+              getRowSx={(r) => (tab === 1 || tab === 2) && r.overdue ? { boxShadow: `inset 3px 0 0 ${UI.critical}` } : {}}
+              emptyContent={
+                <EmptyState
+                  title={tab === 0 ? 'No training programs' : tab === 3 ? 'No certificates yet' : tab === 2 ? 'Nothing awaiting review' : 'No assignments found'}
+                  text={search || statusFilter ? 'Try clearing the search or status filter.'
+                    : tab === 0 ? 'Use “New program” to create the first one.' : undefined} />
+              }
+            />
+          </Box>
+        </Card>
+      )}
 
       {/* Create Program Dialog */}
       <CreateProgramDialog
@@ -655,7 +530,7 @@ const LmsPage = () => {
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         programId={detailId}
-        onUpdated={fetchTab}
+        onUpdated={refreshAll}
       />
 
       {/* Enroll Dialog */}
@@ -672,7 +547,7 @@ const LmsPage = () => {
         open={complianceOpen}
         onClose={() => setComplianceOpen(false)}
         enrollmentId={complianceEnrollId}
-        onUpdated={fetchTab}
+        onUpdated={refreshAll}
       />
 
       {/* Online MCQ Exam Dialog */}
@@ -681,7 +556,7 @@ const LmsPage = () => {
         onClose={() => setExamOpen(false)}
         enrollmentId={examEnrollment?.id}
         programTitle={examEnrollment?.programTitle}
-        onCompleted={fetchTab}
+        onCompleted={refreshAll}
       />
     </Box>
   );

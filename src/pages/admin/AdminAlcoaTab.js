@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle,
+  Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle,
   IconButton, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow,
   Tooltip, Typography,
 } from '@mui/material';
@@ -11,6 +11,7 @@ import {
 import {
   listAlcoaFindingsApi, listAlcoaRunsApi, runAlcoaNowApi,
 } from '../../api/complianceApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7O — ALCOA+ self-audit viewer.
@@ -56,7 +57,7 @@ const FindingsDialog = ({ run, open, onClose }) => {
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        {loading && <CircularProgress size={22} />}
+        {loading && <RowsSkeleton rows={4} />}
         {error   && <Alert severity="error">{error}</Alert>}
         {!loading && !error && rows.length === 0 && (
           <Typography color="text.secondary">
@@ -108,7 +109,7 @@ const FindingsDialog = ({ run, open, onClose }) => {
 
 const AdminAlcoaTab = () => {
   const [rows, setRows]       = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError]     = useState(null);
   const [running, setRunning] = useState(false);
   const [inspect, setInspect] = useState(null);
@@ -153,7 +154,7 @@ const AdminAlcoaTab = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Paper variant="outlined" sx={{ p: 2 }}>
-        {loading && <CircularProgress size={20} />}
+        {loading && <RowsSkeleton rows={4} />}
         {!loading && rows.length === 0 && (
           <Typography color="text.secondary">No audit runs recorded yet.</Typography>
         )}

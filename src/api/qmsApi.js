@@ -1,4 +1,32 @@
 import apiClient from './axios';
+import { requestESignature } from '../components/ESignProvider';
+
+// ── Workflow actions ──────────────────────────────────────────────────────
+// Every workflow action is e-signed (21 CFR Part 11) and carries its remark
+// in the JSON body (not the URL). Callers that already collected the
+// password pass it as `sig.signaturePassword`; otherwise the global
+// e-signature prompt opens here.
+const ACTION_MEANING = {
+  submit: 'Submit for review', approve: 'Approve / forward', reject: 'Reject',
+  close: 'Close record', cancel: 'Cancel record', reopen: 'Reopen record',
+};
+const ensureSignature = async (sig, meaning) => {
+  if (sig?.signaturePassword) return sig.signaturePassword;
+  return requestESignature({ meaning });
+};
+const workflowAction = (base, action) => async (id, comment, sig) => {
+  const signaturePassword = await ensureSignature(sig, ACTION_MEANING[action]);
+  return apiClient.post(`${base}/${id}/${action}`, {
+    comment,
+    signaturePassword,
+    signatureMeaning: sig?.signatureMeaning,
+  });
+};
+const workflowTransition = (base) => async (id, data = {}) => {
+  const signaturePassword = await ensureSignature(data,
+    data.targetStatus ? `Move record to ${String(data.targetStatus).replace(/_/g, ' ').toLowerCase()}` : 'Workflow transition');
+  return apiClient.post(`${base}/${id}/transition`, { ...data, signaturePassword });
+};
 
 
 // ── CAPA ──────────────────────────────────────────────────────────────────
@@ -21,27 +49,20 @@ export const updateCapaApi = (id, data) =>
 export const deleteCapaApi = (id) =>
   apiClient.delete(`/api/v1/qms/capa/${id}`);
 
-export const submitCapaApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/submit`, null, { params: { comment } });
+export const submitCapaApi = workflowAction('/api/v1/qms/capa', 'submit');
 
-export const approveCapaApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/approve`, null, { params: { comment } });
+export const approveCapaApi = workflowAction('/api/v1/qms/capa', 'approve');
 
-export const rejectCapaApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/reject`, null, { params: { comment } });
+export const rejectCapaApi = workflowAction('/api/v1/qms/capa', 'reject');
 
-export const closeCapaApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/close`, null, { params: { comment } });
+export const closeCapaApi = workflowAction('/api/v1/qms/capa', 'close');
 
-export const cancelCapaApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/cancel`, null, { params: { comment } });
+export const cancelCapaApi = workflowAction('/api/v1/qms/capa', 'cancel');
 
-export const reopenCapaApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/reopen`, null, { params: { comment } });
+export const reopenCapaApi = workflowAction('/api/v1/qms/capa', 'reopen');
 
 // WorkflowRequest: { targetStatus, comment }
-export const transitionCapaApi = (id, data) =>
-  apiClient.post(`/api/v1/qms/capa/${id}/transition`, data);
+export const transitionCapaApi = workflowTransition('/api/v1/qms/capa');
 
 // EffectivenessRequest: { isEffective, effectivenessResult }
 export const recordEffectivenessApi = (id, data) =>
@@ -68,26 +89,19 @@ export const updateDeviationApi = (id, data) =>
 export const deleteDeviationApi = (id) =>
   apiClient.delete(`/api/v1/qms/deviations/${id}`);
 
-export const submitDeviationApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/submit`, null, { params: { comment } });
+export const submitDeviationApi = workflowAction('/api/v1/qms/deviations', 'submit');
 
-export const approveDeviationApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/approve`, null, { params: { comment } });
+export const approveDeviationApi = workflowAction('/api/v1/qms/deviations', 'approve');
 
-export const rejectDeviationApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/reject`, null, { params: { comment } });
+export const rejectDeviationApi = workflowAction('/api/v1/qms/deviations', 'reject');
 
-export const closeDeviationApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/close`, null, { params: { comment } });
+export const closeDeviationApi = workflowAction('/api/v1/qms/deviations', 'close');
 
-export const cancelDeviationApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/cancel`, null, { params: { comment } });
+export const cancelDeviationApi = workflowAction('/api/v1/qms/deviations', 'cancel');
 
-export const reopenDeviationApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/reopen`, null, { params: { comment } });
+export const reopenDeviationApi = workflowAction('/api/v1/qms/deviations', 'reopen');
 
-export const transitionDeviationApi = (id, data) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/transition`, data);
+export const transitionDeviationApi = workflowTransition('/api/v1/qms/deviations');
 
 // ── Incident ──────────────────────────────────────────────────────────────
 // GET params: status, priority, severity, incidentType, assignedTo, department, search, page, size
@@ -187,26 +201,19 @@ export const updateIncidentApi = (id, data) =>
 export const deleteIncidentApi = (id) =>
   apiClient.delete(`/api/v1/qms/incidents/${id}`);
 
-export const submitIncidentApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/submit`, null, { params: { comment } });
+export const submitIncidentApi = workflowAction('/api/v1/qms/incidents', 'submit');
 
-export const approveIncidentApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/approve`, null, { params: { comment } });
+export const approveIncidentApi = workflowAction('/api/v1/qms/incidents', 'approve');
 
-export const rejectIncidentApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/reject`, null, { params: { comment } });
+export const rejectIncidentApi = workflowAction('/api/v1/qms/incidents', 'reject');
 
-export const closeIncidentApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/close`, null, { params: { comment } });
+export const closeIncidentApi = workflowAction('/api/v1/qms/incidents', 'close');
 
-export const cancelIncidentApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/cancel`, null, { params: { comment } });
+export const cancelIncidentApi = workflowAction('/api/v1/qms/incidents', 'cancel');
 
-export const reopenIncidentApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/reopen`, null, { params: { comment } });
+export const reopenIncidentApi = workflowAction('/api/v1/qms/incidents', 'reopen');
 
-export const transitionIncidentApi = (id, data) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/transition`, data);
+export const transitionIncidentApi = workflowTransition('/api/v1/qms/incidents');
 
 // ── Market Complaint ───────────────────────────────────────────────────────
 // GET params: status, priority, category, assignedTo, reportableOnly, search, page, size
@@ -229,26 +236,19 @@ export const updateComplaintApi = (id, data) =>
 export const deleteComplaintApi = (id) =>
   apiClient.delete(`/api/v1/qms/complaints/${id}`);
 
-export const submitComplaintApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/submit`, null, { params: { comment } });
+export const submitComplaintApi = workflowAction('/api/v1/qms/complaints', 'submit');
 
-export const approveComplaintApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/approve`, null, { params: { comment } });
+export const approveComplaintApi = workflowAction('/api/v1/qms/complaints', 'approve');
 
-export const rejectComplaintApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/reject`, null, { params: { comment } });
+export const rejectComplaintApi = workflowAction('/api/v1/qms/complaints', 'reject');
 
-export const closeComplaintApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/close`, null, { params: { comment } });
+export const closeComplaintApi = workflowAction('/api/v1/qms/complaints', 'close');
 
-export const cancelComplaintApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/cancel`, null, { params: { comment } });
+export const cancelComplaintApi = workflowAction('/api/v1/qms/complaints', 'cancel');
 
-export const reopenComplaintApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/reopen`, null, { params: { comment } });
+export const reopenComplaintApi = workflowAction('/api/v1/qms/complaints', 'reopen');
 
-export const transitionComplaintApi = (id, data) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/transition`, data);
+export const transitionComplaintApi = workflowTransition('/api/v1/qms/complaints');
 
 // ── Change Control ────────────────────────────────────────────────────────
 // GET params: status, priority, changeType, riskLevel, assignedTo, department, search, page, size
@@ -288,26 +288,19 @@ export const updateChangeControlApi = (id, data) =>
 export const deleteChangeControlApi = (id) =>
   apiClient.delete(`/api/v1/qms/change-controls/${id}`);
 
-export const submitChangeControlApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/submit`, null, { params: { comment } });
+export const submitChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'submit');
 
-export const approveChangeControlApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/approve`, null, { params: { comment } });
+export const approveChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'approve');
 
-export const rejectChangeControlApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/reject`, null, { params: { comment } });
+export const rejectChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'reject');
 
-export const closeChangeControlApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/close`, null, { params: { comment } });
+export const closeChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'close');
 
-export const cancelChangeControlApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/cancel`, null, { params: { comment } });
+export const cancelChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'cancel');
 
-export const reopenChangeControlApi = (id, comment) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/reopen`, null, { params: { comment } });
+export const reopenChangeControlApi = workflowAction('/api/v1/qms/change-controls', 'reopen');
 
-export const transitionChangeControlApi = (id, data) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/transition`, data);
+export const transitionChangeControlApi = workflowTransition('/api/v1/qms/change-controls');
 
 // ── QMS Dashboard ─────────────────────────────────────────────────────────
 export const getQmsDashboardApi = () =>

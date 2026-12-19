@@ -151,7 +151,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
           : 'Upload Document'}
         {isNewVersion && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-            Current: v{newVersionFor?.currentVersion} · {newVersionFor?.documentNumber}
+            Current: v{newVersionFor?.version} · {newVersionFor?.docNumber}
           </Typography>
         )}
       </DialogTitle>

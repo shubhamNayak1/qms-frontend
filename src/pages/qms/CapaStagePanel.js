@@ -42,6 +42,9 @@ import SafeHtml from '../../components/SafeHtml';
  *   CLOSED → EFFECTIVENESS_PENDING ↔ EFFECTIVENESS_REVIEW → EFFECTIVENESS_VERIFIED
  */
 
+// PENDING_QA_REVIEW → Pending qa review; HIGH → High.
+const humanize = (v) => String(v || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
 const STAGE_DESCRIPTORS = {
   // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: DRAFT gains a
   // descriptor so the panel renders when the record is bounced back to
@@ -75,6 +78,7 @@ const STAGE_DESCRIPTORS = {
     helper:
       'Capture the initial Remedial Action and Preventive Action with attachments. The CAPA is then sent to QA for evaluation.',
     fields: ['correctiveAction', 'preventiveAction', 'rootCause', 'rootCauseCategoryCodes'],
+    requiredFields: ['correctiveAction', 'preventiveAction', 'rootCause'],
     primary: 'approve',
     primaryLabel: 'Review & forward to QA Evaluation',
   },
@@ -82,7 +86,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Evaluation by QA',
     actor: 'QA Reviewer',
     helper:
-      'Two passes use this stage: pass 1 invites the cross-functional departments via the accordion below; pass 2 (after every dept fills) sets Site Head Required and forwards to Head QA.',
+      'Evaluate the proposed CAPA. Invite other departments for comment if needed, set whether Site Head concurrence is required, then forward to Head QA.',
     fields: ['siteHeadRequired'],
     primary: 'approve',
     primaryLabel: 'Approve & forward to Head QA',
@@ -92,7 +96,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Department-Wise Comments',
     actor: 'HOD of each invited department',
     helper:
-      'Each invited dept HOD fills their feedback in the accordion below. Once every row is COMPLETED, QA clicks "Back to QA Evaluation".',
+      'Each invited dept HOD fills their feedback in the accordion below. When every department has responded, QA returns the record to QA Evaluation.',
     fields: [],
     primary: 'approve',
     primaryLabel: 'Back to QA Evaluation',
@@ -122,7 +126,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Department Attachments',
     actor: 'Responsible departments + Head QA',
     helper:
-      'Each responsible dept uploads their supporting attachment. Head QA approves every row. Once all rows are APPROVED the record can move to Verification — the backend blocks it otherwise.',
+      'Each responsible dept uploads their supporting attachment. Head QA approves every row. The record moves to Verification once every row is approved.',
     fields: [],
     primary: 'approve',
     primaryLabel: 'Forward to Verification/Add',
@@ -211,7 +215,7 @@ const FieldEditor = ({ name, form, setForm }) => {
             }}
             helperText={cats.length === 0
               ? 'Loading catalogue…'
-              : 'Multi-select from 32 canonical 6M categories. The first picked code mirrors into the legacy single-code field for BI reports.'}
+              : 'Pick one or more root-cause categories (6M: man, machine, material, method, measurement, environment).'}
           >
             {Object.keys(grouped).map((family) => [
               <MenuItem key={`h-${family}`} disabled sx={{ opacity: 0.7, fontWeight: 700 }}>
@@ -438,9 +442,27 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   // moment where they ALSO pick the assessment frequency + count.
   const isClosingMoment = status === 'PENDING_VERIFICATION_REVIEW';
 
+  // Fields this stage must fill before it can forward (mirrors the
+  // backend StageRequiredFields check).
+  const FORWARD_REQUIRED = {
+    PENDING_HOD: [['correctiveAction', 'Initial Remedial Action'], ['preventiveAction', 'Preventive Action'], ['rootCause', 'Root Cause Analysis']],
+    PENDING_VERIFICATION: [['verificationActionTaken', 'Action Taken'], ['verificationEffectiveOn', 'Effective / Implemented On']],
+    PENDING_VERIFICATION_REVIEW: [['verificationReviewComment', 'QA Review of Verification']],
+  };
+  const missingRequired = (FORWARD_REQUIRED[status] || [])
+    .filter(([k]) => {
+      const v = form[k] !== undefined ? form[k] : record?.[k];
+      return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
+    })
+    .map(([, label]) => label);
+
   const submit = async (action) => {
     if (!record) return;
     setError(null);
+    if (action === 'approve' && missingRequired.length > 0) {
+      setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
+      return;
+    }
 
     // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: at DRAFT
     // "Save Draft" is a lightweight persist (no remark, no transition)
@@ -569,28 +591,70 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     if (stage.key === 'CLOSED') return { actor: record?.approvedByName, when: record?.closedDate || record?.approvedAt };
     return flowFindStageActor(record?.statusHistory, [stage.key]);
   };
+  // Read-only body for a completed stage: the fields that stage captured.
+  // The signed Remark / Justification for the stage is rendered separately
+  // below each card, so a stage without its own fields shows only that.
+  const roField = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
+    <Box key={label} sx={{ mb: 1 }}>
+      <Typography variant="caption" fontWeight={700} color="text.secondary"
+                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
+      <SafeHtml html={String(html)} />
+    </Box>
+  ) : null;
+  const roLine = (label, value) => (value != null && value !== '') ? (
+    <Grid item xs={12} sm={6} key={label}>
+      <Typography variant="body2"><strong>{label}:</strong> {value}</Typography>
+    </Grid>
+  ) : null;
+  const yesNo = (v) => (v === true ? 'Yes' : v === false ? 'No' : null);
+
   const capaRoBody = (key) => {
     switch (key) {
       case 'DRAFT': return (
-        <Grid container spacing={1}>
-          {record.capaType && <Grid item xs={6}><Typography variant="body2"><strong>CAPA Type:</strong> {record.capaType}</Typography></Grid>}
-          {record.source && <Grid item xs={6}><Typography variant="body2"><strong>Source:</strong> {record.source}</Typography></Grid>}
-          {record.parentRecordNumber && <Grid item xs={12}><Typography variant="body2"><strong>Parent:</strong> {record.parentRecordType?.replace('_', ' ')} {record.parentRecordNumber}</Typography></Grid>}
-          {record.rootCause && <Grid item xs={12}><Typography variant="body2"><strong>Root Cause:</strong> {record.rootCause}</Typography></Grid>}
-        </Grid>
+        <>
+          <Grid container spacing={1} sx={{ mb: 1 }}>
+            {roLine('Priority', record.priority ? humanize(record.priority) : null)}
+            {roLine('Department', record.department)}
+            {roLine('CAPA Type', record.capaType ? humanize(record.capaType) : null)}
+            {roLine('Source', record.source ? humanize(record.source) : null)}
+            {roLine('Product', record.productName || record.product)}
+            {roLine('Batch', record.batchNumber)}
+            {record.parentRecordNumber && roLine('Parent', `${humanize(record.parentRecordType || '')} ${record.parentRecordNumber}`)}
+          </Grid>
+          {roField('Description', record.description)}
+        </>
       );
-      case 'PENDING_HOD': return record?.initialAssessment
-        ? <SafeHtml html={record.initialAssessment} />
-        : <Typography variant="caption" color="text.secondary">No HOD assessment.</Typography>;
-      case 'PENDING_QA_REVIEW': return record?.comments
-        ? <SafeHtml html={record.comments} />
-        : <Typography variant="caption" color="text.secondary">No QA narrative.</Typography>;
-      case 'PENDING_HEAD_QA': return record?.approvalComments
-        ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Approval Comment</Typography><SafeHtml html={record.approvalComments} /></Box>
-        : <Typography variant="caption" color="text.secondary">No approval comment.</Typography>;
-      case 'PENDING_VERIFICATION': return record?.verificationActionTaken
-        ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Action Taken</Typography><SafeHtml html={record.verificationActionTaken} /></Box>
-        : <Typography variant="caption" color="text.secondary">No verification narrative.</Typography>;
+      case 'PENDING_HOD': return (
+        <>
+          {roField('Initial Remedial Action', record.correctiveAction)}
+          {roField('Preventive Action', record.preventiveAction)}
+          {roField('Root Cause Analysis', record.rootCause)}
+          {record.rootCauseCategoryCodes && (
+            <Typography variant="body2"><strong>Root cause categories:</strong> {record.rootCauseCategoryCodes}</Typography>
+          )}
+        </>
+      );
+      case 'PENDING_QA_REVIEW': return yesNo(record.siteHeadRequired)
+        ? <Typography variant="body2"><strong>Site Head required:</strong> {yesNo(record.siteHeadRequired)}</Typography>
+        : null;
+      case 'PENDING_SITE_HEAD': return roField('Site Head comment', record.comments);
+      case 'PENDING_VERIFICATION': return (
+        <>
+          {roField('Action Taken', record.verificationActionTaken)}
+          {record.verificationEffectiveOn && (
+            <Typography variant="body2" sx={{ mb: 1 }}><strong>Effective / implemented on:</strong> {formatDate(record.verificationEffectiveOn)}</Typography>
+          )}
+          {roField('Other comments', record.verificationOtherComments)}
+        </>
+      );
+      case 'PENDING_VERIFICATION_REVIEW': return (
+        <>
+          {roField('QA review of verification', record.verificationReviewComment)}
+          {yesNo(record.qrmRequired) && (
+            <Typography variant="body2"><strong>QRM required:</strong> {yesNo(record.qrmRequired)}{record.qrmReference ? ` · ${record.qrmReference}` : ''}</Typography>
+          )}
+        </>
+      );
       case 'CLOSED': return (
         <Typography variant="body2" color="success.main">
           Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
@@ -802,7 +866,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
 
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
-            : `POST .../${desc.primary}?comment=…`}>
+            : ''}>
           <span>
             <Button
               variant="contained"
@@ -832,13 +896,13 @@ const CapaStagePanel = ({ record, onUpdated }) => {
               <Button variant="outlined" color="warning"
                       onClick={() => submit('resend')}
                       disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
-                Resend to Initiator
+                Send back to initiator
               </Button>
             </span>
           </Tooltip>
         )}
 
-        <Tooltip title="POST .../reject?comment=…">
+        <Tooltip title="Reject this record">
           <span>
             <Button
               variant="outlined" color="error"

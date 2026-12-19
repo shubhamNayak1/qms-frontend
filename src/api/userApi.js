@@ -4,6 +4,24 @@ import apiClient from './axios';
 export const getUsersApi = (params) =>
   apiClient.get('/api/v1/users', { params });
 
+// The backend caps page size at 100 (larger sizes return 400), so pickers
+// and name lookups that need every user walk the pages. Resolves to an
+// array of users.
+const USERS_PAGE_SIZE = 100;
+const USERS_MAX_PAGES = 50; // safety stop: 5,000 users
+export const getAllUsersApi = async (params = {}) => {
+  const all = [];
+  for (let page = 0; page < USERS_MAX_PAGES; page += 1) {
+    const { data } = await getUsersApi({ ...params, page, size: USERS_PAGE_SIZE });
+    const payload = data?.data || data;
+    const items = payload?.content || (Array.isArray(payload) ? payload : []);
+    all.push(...items);
+    const last = payload?.last ?? (payload?.totalPages != null ? page + 1 >= payload.totalPages : true);
+    if (last || items.length < USERS_PAGE_SIZE) break;
+  }
+  return all;
+};
+
 export const getUserByIdApi = (id) =>
   apiClient.get(`/api/v1/users/${id}`);
 

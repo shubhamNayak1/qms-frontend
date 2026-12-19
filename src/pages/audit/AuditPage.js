@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Box, Button, Chip, Tabs, Tab, TextField, InputAdornment,
-  IconButton, Tooltip, Grid, Card, CardContent, Typography,
+  Box, Button, Chip, TextField, InputAdornment,
+  IconButton, Tooltip, Grid, Card, Typography,
   Dialog, DialogTitle, DialogContent, DialogActions, MenuItem,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  Paper, TablePagination, Avatar, Stack, Collapse, CircularProgress,
+  Paper, TablePagination, Avatar, Stack, Collapse, CircularProgress, Skeleton,
   Alert, Snackbar, FormControlLabel, Switch,
 } from '@mui/material';
 import {
@@ -31,6 +31,12 @@ import ErrorAlert  from '../../components/ErrorAlert';
 import SafeHtml    from '../../components/SafeHtml';
 import { formatDate, formatUserAgent } from '../../utils/helpers';
 import { ROUTES }  from '../../utils/constants';
+import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../store/AuthContext';
+import { Segmented, UI } from '../../components/ui';
+import {
+  AuditProgramme, TrailSummary, TypeChip, AuditStatusChip, AUDIT_TYPE_META,
+} from './AuditViews';
 import {
   searchAuditLogsApi, exportAuditCsvApi,
   getAuditStatsApi,
@@ -44,10 +50,10 @@ import {
 } from '../../api/auditApi';
 
 // ── Constants ──────────────────────────────────────────────────────────────
-// P1 · Batch-11 — TRackQS-aligned audit-type labels. The underlying
-// audit_type VARCHAR(30) already supports every value; we switch the
-// vendor-facing label from SUPPLIER to VENDOR to match the spec.
-const AUDIT_TYPES = ['INTERNAL', 'EXTERNAL', 'VENDOR', 'REGULATORY'];
+// Must match the backend AuditType enum (INTERNAL, EXTERNAL, SUPPLIER,
+// REGULATORY). "VENDOR" was offered before but the server rejected it;
+// suppliers are labelled "Supplier" in AUDIT_TYPE_META.
+const AUDIT_TYPES = ['INTERNAL', 'EXTERNAL', 'SUPPLIER', 'REGULATORY'];
 
 const AUDIT_STATUS_META = {
   PLANNED:     { label: 'Planned',     color: 'default'  },
@@ -339,9 +345,7 @@ const AuditDialog = ({ open, onClose, onSaved, editAudit }) => {
               value={form.auditType} onChange={set('auditType')}
               error={!!errors.auditType} helperText={errors.auditType}>
               {AUDIT_TYPES.map((t) => (
-                <MenuItem key={t} value={t}>
-                  {t.charAt(0) + t.slice(1).toLowerCase()}
-                </MenuItem>
+                <MenuItem key={t} value={t}>{AUDIT_TYPE_META[t].label}</MenuItem>
               ))}
             </TextField>
           </Grid>
@@ -438,14 +442,23 @@ const CompleteDialog = ({ open, onClose, onConfirm, audit, busy }) => {
 
 // ── Main Page ──────────────────────────────────────────────────────────────
 const AuditPage = () => {
-  const [tab, setTab] = useState(0);
+  // View lives in the URL so the Reports page can link straight to the trail.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('view') === 'trail' ? 1 : 0;
+  const setTab = (v) => setParams(v === 1 ? { view: 'trail' } : {}, { replace: true });
+  // Scheduling / editing / cancelling is QA's job; auditors may start and
+  // complete. Mirrors AuditScheduleController. Others get a read-only view.
+  const { hasRole, isSuperAdmin } = useAuth();
+  const canSchedule = isSuperAdmin || hasRole('QA_HEAD') || hasRole('QA_MANAGER');
+  const canRun = canSchedule || hasRole('AUDITOR');
+  const [allAudits, setAllAudits] = useState(null);   // null until the first load answers
 
   // ── Audit Schedule state ────────────────────────────────────────────────
   const [auditRows,    setAuditRows]    = useState([]);
   const [auditTotal,   setAuditTotal]   = useState(0);
   const [auditPage,    setAuditPage]    = useState(0);
   const [auditRpp,     setAuditRpp]     = useState(15);
-  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(true);
   const [auditError,   setAuditError]   = useState(null);
   const [auditSearch,  setAuditSearch]  = useState('');
   const [statusFilter,   setStatusFilter]   = useState('');
@@ -463,7 +476,7 @@ const AuditPage = () => {
   // ── Activity Trail state ────────────────────────────────────────────────
   const [trailRows,     setTrailRows]     = useState([]);
   const [totalTrail,    setTotalTrail]    = useState(0);
-  const [trailLoading,  setTrailLoading]  = useState(false);
+  const [trailLoading,  setTrailLoading]  = useState(true);
   const [trailError,    setTrailError]    = useState(null);
   const [trailSearch,   setTrailSearch]   = useState('');
   const [moduleFilter,  setModuleFilter]  = useState('ALL');
@@ -505,6 +518,13 @@ const AuditPage = () => {
     }
   }, [auditPage, auditRpp, auditSearch, statusFilter, typeFilter, dateFrom, dateTo, includeDisabled]);
 
+  const fetchAllAudits = useCallback(() => {
+    getQmsAuditsApi({ page: 0, size: 500 })
+      .then((res) => setAllAudits(res.data?.data?.content || []))
+      .catch(() => setAllAudits([]));
+  }, []);
+  useEffect(() => { fetchAllAudits(); }, [fetchAllAudits]);
+
   // ── Fetch activity trail ────────────────────────────────────────────────
   const fetchTrail = useCallback(async () => {
     setTrailLoading(true);
@@ -545,7 +565,7 @@ const AuditPage = () => {
   }, [tab, fetchTrail]);
 
   useEffect(() => {
-    getAuditStatsApi().then(({ data }) => setStats(data?.data || null)).catch(() => {});
+    getAuditStatsApi().then(({ data }) => setStats(data?.data || false)).catch(() => setStats(false));   // false = no stats (null = still loading)
   }, []);
 
   const toggleExpand = (id) => {
@@ -562,7 +582,7 @@ const AuditPage = () => {
     try {
       await startQmsAuditApi(audit.id);
       showToast('Audit started — now In Progress.');
-      fetchAudits(auditPage, auditRpp);
+      fetchAudits(auditPage, auditRpp); fetchAllAudits();
     } catch (err) {
       showToast(err.response?.data?.message || 'Start failed.', 'error');
     } finally { setBusy(audit.id, false); }
@@ -582,7 +602,7 @@ const AuditPage = () => {
       showToast('Audit marked as Completed.');
       setCompleteOpen(false);
       setCompleteTarget(null);
-      fetchAudits(auditPage, auditRpp);
+      fetchAudits(auditPage, auditRpp); fetchAllAudits(); fetchAllAudits();
     } catch (err) {
       showToast(err.response?.data?.message || 'Complete failed.', 'error');
     } finally { setBusy(id, false); }
@@ -594,7 +614,7 @@ const AuditPage = () => {
     try {
       await cancelQmsAuditApi(audit.id);
       showToast('Audit cancelled.', 'warning');
-      fetchAudits(auditPage, auditRpp);
+      fetchAudits(auditPage, auditRpp); fetchAllAudits();
     } catch (err) {
       showToast(err.response?.data?.message || 'Cancel failed.', 'error');
     } finally { setBusy(audit.id, false); }
@@ -606,7 +626,7 @@ const AuditPage = () => {
     try {
       await deleteQmsAuditApi(audit.id);
       showToast('Audit disabled.');
-      fetchAudits(auditPage, auditRpp);
+      fetchAudits(auditPage, auditRpp); fetchAllAudits();
     } catch (err) {
       showToast(err.response?.data?.message || 'Disable failed.', 'error');
     } finally { setBusy(audit.id, false); }
@@ -616,19 +636,9 @@ const AuditPage = () => {
 
   const onSaved = () => {
     showToast(editAudit ? 'Audit updated.' : 'Audit scheduled successfully.');
-    fetchAudits(0, auditRpp);
+    fetchAudits(0, auditRpp); fetchAllAudits();
     setAuditPage(0);
   };
-
-  // ── Summary cards (derived from real data + stats) ──────────────────────
-  const summaryCards = [
-    { label: 'Total Audits',   value: auditTotal,                                                color: 'primary.main'   },
-    { label: 'Completed',      value: auditRows.filter((a) => a.status === 'COMPLETED').length,   color: 'success.main'   },
-    { label: 'In Progress',    value: auditRows.filter((a) => a.status === 'IN_PROGRESS').length, color: 'info.main'      },
-    { label: 'Planned',        value: auditRows.filter((a) => a.status === 'PLANNED').length,     color: 'warning.main'   },
-    { label: 'Total Actions',  value: stats?.totalEvents  ?? totalTrail,                         color: 'secondary.main' },
-    { label: 'Failed Logins',  value: stats?.loginFailures  ?? '—',                                color: 'error.main'     },
-  ];
 
   const formatTimestamp = (iso) => {
     if (!iso) return '-';
@@ -655,49 +665,47 @@ const AuditPage = () => {
   return (
     <Box>
       <PageHeader
-        title="Audit Management"
-        subtitle="Schedule audits and track every user action across the system."
-        breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Audit' }]}
+        title="Audits"
+        subtitle={tab === 0
+          ? 'The site audit programme: internal, supplier, customer and regulatory audits.'
+          : 'Who did what in the system, when, and what changed (21 CFR Part 11 audit trail).'}
+        breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Audits' }]}
         action={
-          tab === 0 && (
+          tab === 0 && canSchedule && (
             <Button variant="contained" startIcon={<AddIcon />}
               onClick={() => { setEditAudit(null); setDialogOpen(true); }}>
-              Schedule Audit
+              Schedule audit
             </Button>
           )
         }
       />
 
-      {/* ── Summary Cards ── */}
-      <Grid container spacing={2} sx={{ mb: 3 }}>
-        {summaryCards.map(({ label, value, color }) => (
-          <Grid item xs={6} sm={4} lg={2} key={label}>
-            <Card>
-              <CardContent sx={{ textAlign: 'center', py: 2, px: 1 }}>
-                <Typography variant="h4" fontWeight={700} color={color}>{value}</Typography>
-                <Typography variant="caption" color="text.secondary">{label}</Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
-      </Grid>
-
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tabs value={tab} onChange={(_, v) => {
-          setTab(v); setAuditSearch(''); setTrailSearch(''); setAuditPage(0); setTrailPage(0);
-        }}>
-          <Tab label="Audit Schedule" />
-          <Tab label="User Activity Trail" />
-        </Tabs>
+      <Box sx={{ mb: 2.5 }}>
+        <Segmented ariaLabel="Audit view" value={tab}
+                   onChange={(v) => { setTab(v); setAuditSearch(''); setTrailSearch(''); setAuditPage(0); setTrailPage(0); }}
+                   options={[
+                     { value: 0, label: 'Audit programme', count: (allAudits || []).filter((x) => x.status === 'PLANNED' && x.overdue).length || undefined, tone: 'alert' },
+                     { value: 1, label: 'Activity trail' },
+                   ]} />
       </Box>
+
+      {tab === 0 && (
+        <AuditProgramme audits={allAudits}
+                        onFilter={(st) => { setStatusFilter(st); document.getElementById('audit-table')?.scrollIntoView({ behavior: 'smooth' }); }}
+                        onOpen={canSchedule ? (a) => openEdit(a) : undefined} />
+      )}
+      {tab === 1 && <TrailSummary stats={stats} />}
 
       {/* ════════════════════════════════════════════════════════════════════
           TAB 0: AUDIT SCHEDULE
       ════════════════════════════════════════════════════════════════════ */}
       {tab === 0 && (
         <>
+          <Card id="audit-table" sx={{ overflow: 'hidden', scrollMarginTop: 80 }}>
+          <Typography variant="h6" sx={{ px: 2.5, pt: 2 }}>All audits</Typography>
           {/* Filter bar */}
-          <Stack direction="row" spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ px: 2, pt: 1.5, pb: 1.5, flexWrap: 'wrap', alignItems: 'center',
+                                                             borderBottom: '1px solid', borderColor: UI.hairline }}>
             <TextField
               placeholder="Search audits…"
               size="small" value={auditSearch}
@@ -709,7 +717,7 @@ const AuditPage = () => {
               label="Status" select size="small" sx={{ minWidth: 130 }}
               value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
             >
-              <MenuItem value="">All Statuses</MenuItem>
+              <MenuItem value="">All statuses</MenuItem>
               {Object.entries(AUDIT_STATUS_META).map(([v, m]) => (
                 <MenuItem key={v} value={v}>{m.label}</MenuItem>
               ))}
@@ -718,9 +726,9 @@ const AuditPage = () => {
               label="Type" select size="small" sx={{ minWidth: 130 }}
               value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}
             >
-              <MenuItem value="">All Types</MenuItem>
+              <MenuItem value="">All types</MenuItem>
               {AUDIT_TYPES.map((t) => (
-                <MenuItem key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</MenuItem>
+                <MenuItem key={t} value={t}>{AUDIT_TYPE_META[t].label}</MenuItem>
               ))}
             </TextField>
             <TextField
@@ -746,7 +754,7 @@ const AuditPage = () => {
                   onChange={(e) => { setIncludeDisabled(e.target.checked); setAuditPage(0); }}
                 />
               }
-              label="Include Disabled"
+              label={<Typography variant="body2" color="text.secondary">Show disabled</Typography>}
             />
             <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto !important' }}>
               {auditTotal} audit{auditTotal !== 1 ? 's' : ''}
@@ -754,18 +762,18 @@ const AuditPage = () => {
           </Stack>
 
           {auditError && (
-            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setAuditError(null)}>
+            <Alert severity="error" sx={{ m: 2 }} onClose={() => setAuditError(null)}>
               {auditError}
             </Alert>
           )}
 
-          <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+          <Box>
             <TableContainer>
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    {['Audit #', 'Title', 'Type', 'Scope', 'Lead Auditor', 'Scheduled', 'Completed', 'Findings', 'Observations', 'Status', 'Actions'].map((h) => (
-                      <TableCell key={h} sx={{ fontWeight: 600, bgcolor: 'grey.50', whiteSpace: 'nowrap' }}>{h}</TableCell>
+                    {['Audit #', 'Title', 'Type', 'Scope', 'Lead auditor', 'Scheduled', 'Completed', 'Findings', 'Obs.', 'Status', ''].map((h) => (
+                      <TableCell key={h} sx={{ whiteSpace: 'nowrap' }}>{h}</TableCell>
                     ))}
                   </TableRow>
                 </TableHead>
@@ -782,25 +790,27 @@ const AuditPage = () => {
                     ? (
                         <TableRow>
                           <TableCell colSpan={11} align="center" sx={{ py: 5, color: 'text.secondary' }}>
-                            No audits found. Click "Schedule Audit" to add one.
+                            {statusFilter || typeFilter || auditSearch || dateFrom || dateTo
+                              ? 'No audits match these filters.'
+                              : canSchedule ? 'No audits yet. Use “Schedule audit” to plan the first one.' : 'No audits scheduled yet.'}
                           </TableCell>
                         </TableRow>
                       )
                     : auditRows.map((row) => {
                         const busy   = !!actionBusy[row.id];
-                        const meta   = AUDIT_STATUS_META[row.status] || { label: row.status, color: 'default' };
-                        const canStart    = row.status === 'PLANNED';
-                        const canComplete = ['PLANNED', 'IN_PROGRESS'].includes(row.status);
-                        const canCancel   = ['PLANNED', 'IN_PROGRESS'].includes(row.status);
+                        const canStart    = canRun && row.status === 'PLANNED';
+                        const canComplete = canRun && ['PLANNED', 'IN_PROGRESS'].includes(row.status);
+                        const canCancel   = canSchedule && ['PLANNED', 'IN_PROGRESS'].includes(row.status);
                         return (
-                          <TableRow key={row.id} hover sx={{ opacity: row.disabled ? 0.55 : 1 }}>
+                          <TableRow key={row.id} hover sx={{ opacity: row.disabled ? 0.55 : 1,
+                                                             boxShadow: !row.disabled && row.overdue ? `inset 3px 0 0 ${UI.critical}` : 'none' }}>
                             <TableCell>
-                              <Typography variant="body2" fontWeight={600} color="primary.main" noWrap>
+                              <Typography variant="body2" fontWeight={700} color="primary.main" noWrap sx={{ fontFamily: 'monospace', fontSize: 12.5 }}>
                                 {row.recordNumber || `#${row.id}`}
                               </Typography>
                             </TableCell>
-                            <TableCell sx={{ maxWidth: 220 }}>
-                              <Typography variant="body2" noWrap title={row.title}>{row.title}</Typography>
+                            <TableCell sx={{ maxWidth: 260 }}>
+                              <Typography variant="body2" fontWeight={600} noWrap component="div" title={row.title} sx={{ maxWidth: 260 }}>{row.title}</Typography>
                               {row.disabled && (
                                 <Chip label="Disabled" size="small" color="default" variant="outlined"
                                   sx={{ fontSize: '0.6rem', height: 16, mt: 0.25 }} />
@@ -808,37 +818,39 @@ const AuditPage = () => {
                               {!row.disabled && row.overdue && (
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.3 }}>
                                   <OverdueIcon sx={{ fontSize: 12, color: 'error.main' }} />
-                                  <Typography variant="caption" color="error.main">Overdue</Typography>
+                                  <Typography variant="caption" color="error.main">Late to start</Typography>
                                 </Box>
                               )}
                             </TableCell>
                             <TableCell>
-                              <Chip label={row.auditType} size="small" variant="outlined" sx={{ fontSize: 10 }} />
+                              <TypeChip type={row.auditType} />
                             </TableCell>
-                            <TableCell sx={{ maxWidth: 140 }}>
-                              <Typography variant="caption" noWrap>{row.scope}</Typography>
-                            </TableCell>
-                            <TableCell>
-                              <Typography variant="caption" noWrap>{row.leadAuditorName || '—'}</Typography>
+                            <TableCell sx={{ maxWidth: 180 }}>
+                              <Typography variant="body2" noWrap component="div" title={row.scope} sx={{ maxWidth: 180 }}>{row.scope}</Typography>
                             </TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                              <Typography variant="caption">{formatDate(row.scheduledDate)}</Typography>
+                              <Typography variant="body2">{row.leadAuditorName || '—'}</Typography>
+                            </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              <Typography variant="body2">{formatDate(row.scheduledDate)}</Typography>
                             </TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>
                               {row.completedDate
-                                ? <Typography variant="caption">{formatDate(row.completedDate)}</Typography>
-                                : <Typography variant="caption" color="text.disabled">—</Typography>}
+                                ? <Typography variant="body2">{formatDate(row.completedDate)}</Typography>
+                                : <Typography variant="body2" color="text.disabled">—</Typography>}
                             </TableCell>
                             <TableCell align="center">
-                              <Chip label={row.findings ?? 0} size="small"
-                                color={(row.findings ?? 0) > 0 ? 'error' : 'default'} />
+                              {row.status === 'COMPLETED'
+                                ? <Typography variant="body2" fontWeight={700} sx={{ color: Number(row.findings) > 0 ? UI.warning : 'text.secondary' }}>{row.findings ?? 0}</Typography>
+                                : <Typography variant="body2" color="text.disabled">—</Typography>}
                             </TableCell>
                             <TableCell align="center">
-                              <Chip label={row.observations ?? 0} size="small"
-                                color={(row.observations ?? 0) > 0 ? 'warning' : 'default'} />
+                              {row.status === 'COMPLETED'
+                                ? <Typography variant="body2" color="text.secondary">{row.observations ?? 0}</Typography>
+                                : <Typography variant="body2" color="text.disabled">—</Typography>}
                             </TableCell>
                             <TableCell>
-                              <Chip label={meta.label} size="small" color={meta.color} />
+                              <AuditStatusChip status={row.status} />
                             </TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>
                               <Box sx={{ display: 'flex', gap: 0.25 }}>
@@ -878,7 +890,7 @@ const AuditPage = () => {
                                   </Tooltip>
                                 )}
                                 {/* Disable */}
-                                <Tooltip title={row.disabled ? 'Already Disabled' : 'Disable'}>
+                                {canSchedule && <Tooltip title={row.disabled ? 'Already disabled' : 'Disable'}>
                                   <span>
                                     <IconButton size="small" color="error"
                                       disabled={busy || row.disabled}
@@ -886,7 +898,7 @@ const AuditPage = () => {
                                       <DisableIcon fontSize="small" />
                                     </IconButton>
                                   </span>
-                                </Tooltip>
+                                </Tooltip>}
                               </Box>
                             </TableCell>
                           </TableRow>
@@ -904,7 +916,8 @@ const AuditPage = () => {
               onRowsPerPageChange={(e) => { setAuditRpp(+e.target.value); setAuditPage(0); }}
               rowsPerPageOptions={[10, 15, 25, 50]}
             />
-          </Paper>
+          </Box>
+          </Card>
         </>
       )}
 
@@ -913,7 +926,8 @@ const AuditPage = () => {
       ════════════════════════════════════════════════════════════════════ */}
       {tab === 1 && (
         <>
-          <Stack direction="row" spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap' }}>
+          <Card sx={{ overflow: 'hidden' }}>
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ px: 2, pt: 2, pb: 1, flexWrap: 'wrap', alignItems: 'center' }}>
             <TextField
               placeholder="Search username…"
               size="small" value={trailSearch}
@@ -968,20 +982,20 @@ const AuditPage = () => {
             </Tooltip>
           </Stack>
 
-          <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-            {totalTrail} total records · {expandedRows.size > 0 ? `${expandedRows.size} expanded` : 'Click ▶ to expand a row and view change details'}
+          <Typography variant="caption" color="text.secondary" sx={{ px: 2.5, pb: 1.5, display: 'block', borderBottom: '1px solid', borderColor: UI.hairline }}>
+            {trailLoading ? 'Loading records…' : `${totalTrail} total records`} · {expandedRows.size > 0 ? `${expandedRows.size} expanded` : 'Click ▶ to expand a row and view change details'}
           </Typography>
 
-          {trailError && <ErrorAlert message={trailError} onRetry={fetchTrail} />}
+          {trailError && <Box sx={{ p: 2 }}><ErrorAlert message={trailError} onRetry={fetchTrail} /></Box>}
 
-          <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+          <Box>
             <TableContainer>
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ bgcolor: 'grey.50', width: 36, p: 0.5 }} />
-                    {['#', 'Timestamp', 'User', 'Role', 'Action', 'Module', 'Description', 'IP Address', 'Browser'].map((h) => (
-                      <TableCell key={h} sx={{ fontWeight: 600, bgcolor: 'grey.50', whiteSpace: 'nowrap' }}>{h}</TableCell>
+                    <TableCell sx={{ width: 36, p: 0.5 }} />
+                    {['#', 'When', 'User', 'Role', 'Action', 'Area', 'Description', 'IP address', 'Browser'].map((h) => (
+                      <TableCell key={h} sx={{ whiteSpace: 'nowrap' }}>{h}</TableCell>
                     ))}
                   </TableRow>
                 </TableHead>
@@ -1096,6 +1110,13 @@ const AuditPage = () => {
                     );
                   })}
 
+                  {trailLoading && trailRows.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+                    <TableRow key={`sk-${i}`}>
+                      <TableCell colSpan={TRAIL_COL_SPAN}>
+                        <Skeleton variant="rounded" animation="wave" height={18} width={`${60 + ((i * 13) % 35)}%`} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
                   {!trailLoading && trailRows.length === 0 && (
                     <TableRow>
                       <TableCell colSpan={TRAIL_COL_SPAN} align="center" sx={{ py: 4, color: 'text.secondary' }}>
@@ -1115,7 +1136,8 @@ const AuditPage = () => {
               onRowsPerPageChange={(e) => { setTrailRpp(+e.target.value); setTrailPage(0); }}
               rowsPerPageOptions={[10, 15, 25, 50, 100]}
             />
-          </Paper>
+          </Box>
+          </Card>
         </>
       )}
 

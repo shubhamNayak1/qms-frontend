@@ -11,6 +11,7 @@ import {
 import {
   createDsarApi, fulfillDsarAccessApi, listDsarApi, rejectDsarApi, triageDsarApi,
 } from '../../api/complianceApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7O — GDPR DSAR queue.
@@ -210,7 +211,7 @@ const RejectDialog = ({ row, open, onClose, onDone }) => {
 // ── Tab body ─────────────────────────────────────────────────────────
 const AdminDsarTab = () => {
   const [rows, setRows]       = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError]     = useState(null);
   const [newOpen, setNewOpen] = useState(false);
   const [triage, setTriage]   = useState(null);
@@ -271,7 +272,7 @@ const AdminDsarTab = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Paper variant="outlined" sx={{ p: 2 }}>
-        {loading && <CircularProgress size={20} />}
+        {loading && <RowsSkeleton rows={4} />}
         {!loading && rows.length === 0 && (
           <Typography color="text.secondary">No DSAR requests on file.</Typography>
         )}

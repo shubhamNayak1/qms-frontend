@@ -11,8 +11,9 @@ import {
   createDelegationApi, myIncomingDelegationsApi, myOutgoingDelegationsApi,
   revokeDelegationApi,
 } from '../../api/delegationApi';
-import { getUsersApi } from '../../api/userApi';
+import { getUsersApi, getAllUsersApi } from '../../api/userApi';
 import { useAuth } from '../../store/AuthContext';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7N — Delegation (Out-of-Office) UI.
@@ -45,10 +46,8 @@ const statusColor = (s) => ({
 const useUserMap = () => {
   const [map, setMap] = useState({});
   useEffect(() => {
-    getUsersApi({ size: 500, isActive: true })
-      .then(({ data }) => {
-        const payload = data?.data || data;
-        const items   = payload?.content || payload || [];
+    getAllUsersApi({ isActive: true })
+      .then((items) => {
         const out = {};
         for (const u of items) out[u.id] = u;
         setMap(out);
@@ -258,7 +257,7 @@ const AdminDelegationsTab = () => {
   const [sub, setSub] = useState(0);
   const [outgoing, setOutgoing] = useState([]);
   const [incoming, setIncoming] = useState([]);
-  const [loading, setLoading]   = useState(false);
+  const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState(null);
   const [newOpen, setNewOpen]   = useState(false);
 
@@ -317,7 +316,7 @@ const AdminDelegationsTab = () => {
           <Tab label={`Incoming (${incoming.length})`} />
         </Tabs>
         <Box sx={{ p: 2 }}>
-          {loading && <CircularProgress size={20} />}
+          {loading && <RowsSkeleton rows={4} />}
           {!loading && sub === 0 && (
             <DelegationTable rows={outgoing} userMap={userMap}
                              onRevoke={handleRevoke} showGrantor={false} />

@@ -1,36 +1,27 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Box, Button, Chip, Tabs, Tab, TextField, InputAdornment,
-  IconButton, Tooltip, Grid, Card, CardContent, Typography,
+  Box, Button, Chip, TextField, InputAdornment,
+  IconButton, Tooltip, Typography,
   MenuItem, Select, FormControl, InputLabel,
-  LinearProgress, Stack, Paper, Collapse, FormControlLabel, Switch,
+  FormControlLabel, Switch, Card, Stack,
   Link,   // P1 · Batch-6 — clickable record-id in grid
 } from '@mui/material';
 import {
   Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon,
   OpenInNew as OpenIcon,
-  Warning as WarningIcon,
-  CheckCircle as ClosedIcon,
-  HourglassEmpty as InProgressIcon,
-  FolderOpen as OpenRecIcon,
-  PriorityHigh as CriticalIcon,
-  ExpandMore as ExpandMoreIcon,
-  ExpandLess as ExpandLessIcon,
-  Insights as InsightsIcon,
-  // Phase 4 Stage 9C — Reports menu.
-  Assessment as ReportIcon,
-  TableChart as GridIcon,
-  History as LogIcon,
-  Summarize as SummaryIcon,
+  ErrorOutline as OverdueIcon,
+  TaskAlt as ClosedIcon,
+  Inventory2Outlined as OpenRecIcon,
+  Schedule as SoonIcon,
+  Speed as OnTimeIcon,
+  AssignmentInd as MineIcon,
+  MoreHoriz as MoreIcon,
   // Phase 4 Stage 9E — Bulk import.
   UploadFile as ImportIcon,
   Download as TemplateIcon,
 } from '@mui/icons-material';
 import { Menu, Dialog, DialogTitle, DialogContent, DialogActions, Alert } from '@mui/material';
-import {
-  exportQmsLogReportApi, exportQmsSummaryReportApi,
-  exportQmsGridApi, downloadBlob,
-} from '../../api/qmsReportsApi';
+import { downloadBlob } from '../../api/qmsReportsApi';   // bulk-import template download
 import { uploadQmsImportApi, downloadQmsImportTemplateApi } from '../../api/qmsImportApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
@@ -41,8 +32,10 @@ import { ROUTES } from '../../utils/constants';
 import { useAuth } from '../../store/AuthContext';
 import {
   getCapasApi, getDeviationsApi, getIncidentsApi,
-  getComplaintsApi, getChangeControlsApi, getQmsDashboardApi,
+  getComplaintsApi, getChangeControlsApi,
 } from '../../api/qmsApi';
+import { getDashboardInsightsApi, getQmsWorklistApi } from '../../api/dashboardTileApi';
+import { KpiStrip, Segmented, DueCell, EmptyState, UI } from '../../components/ui';
 import {
   STATUS_COLORS, STATUS_LABELS, PRIORITY_COLORS, MODULE_META,
 } from './qmsConstants';
@@ -165,7 +158,7 @@ const makeColumns = (openDetail) => ({
        the detail drawer so operators cite + navigate in one motion. */
     { field: 'refNumber',   headerName: 'CAPA #',      minWidth: 110,
       renderCell: (r) => <Link component="button" underline="hover"
-        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontWeight: 600 }}>
         {r.refNumber || '—'}</Link> },
     { field: 'title',       headerName: 'Title',        minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
@@ -181,7 +174,7 @@ const makeColumns = (openDetail) => ({
   deviation: [
     { field: 'refNumber',     headerName: 'DEV #',       minWidth: 110,
       renderCell: (r) => <Link component="button" underline="hover"
-        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontWeight: 600 }}>
         {r.refNumber || '—'}</Link> },
     { field: 'title',         headerName: 'Title',        minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
@@ -197,7 +190,7 @@ const makeColumns = (openDetail) => ({
   incident: [
     { field: 'refNumber',      headerName: 'INC #',        minWidth: 110,
       renderCell: (r) => <Link component="button" underline="hover"
-        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontWeight: 600 }}>
         {r.refNumber || '—'}</Link> },
     { field: 'title',          headerName: 'Title',         minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
@@ -213,7 +206,7 @@ const makeColumns = (openDetail) => ({
   marketComplaint: [
     { field: 'refNumber',        headerName: 'MAC #',         minWidth: 110,
       renderCell: (r) => <Link component="button" underline="hover"
-        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontWeight: 600 }}>
         {r.refNumber || '—'}</Link> },
     { field: 'title',            headerName: 'Complaint',      minWidth: 170,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
@@ -234,7 +227,7 @@ const makeColumns = (openDetail) => ({
     // the existing QmsBaseResponse fields.
     { field: 'refNumber',        headerName: 'CC #',           minWidth: 110,
       renderCell: (r) => <Link component="button" underline="hover"
-        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace' }}>
+        onClick={() => openDetail(r.id)} sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontWeight: 600 }}>
         {r.refNumber || '—'}</Link> },
     { field: 'title',            headerName: 'Change Title',    minWidth: 180,
       renderCell: (r) => <Box sx={{ opacity: r.disabled ? 0.55 : 1 }}><Typography variant="body2" noWrap>{r.title}</Typography><DisabledBadge disabled={r.disabled} /></Box> },
@@ -263,257 +256,6 @@ const makeColumns = (openDetail) => ({
   ],
 });
 
-// ── Dashboard Section ─────────────────────────────────────────────────────────
-
-const MODULE_DASH = [
-  {
-    label: 'CAPA', color: '#7b1fa2', bg: '#f3e5f5',
-    stats: (d) => [
-      { label: 'Open',        value: d.capaOpen,       color: '#e65100' },
-      { label: 'In Progress', value: d.capaInProgress, color: '#1565c0' },
-      { label: 'Closed',      value: d.capaClosed,     color: '#2e7d32' },
-    ],
-    badges: (d) => [
-      d.capaOverdue  > 0 && { label: `${d.capaOverdue} Overdue`,   icon: <WarningIcon sx={{ fontSize: 12 }} />, color: 'error'   },
-      d.capaCritical > 0 && { label: `${d.capaCritical} Critical`, icon: <CriticalIcon sx={{ fontSize: 12 }} />, color: 'warning' },
-    ].filter(Boolean),
-  },
-  {
-    label: 'Deviation', color: '#1565c0', bg: '#e3f2fd',
-    stats: (d) => [
-      { label: 'Open',        value: d.deviationOpen,       color: '#e65100' },
-      { label: 'In Progress', value: d.deviationInProgress, color: '#1565c0' },
-      { label: 'Closed',      value: d.deviationClosed,     color: '#2e7d32' },
-    ],
-    badges: (d) => [
-      d.deviationOverdue > 0 && { label: `${d.deviationOverdue} Overdue`, icon: <WarningIcon sx={{ fontSize: 12 }} />, color: 'error' },
-    ].filter(Boolean),
-  },
-  {
-    label: 'Incident', color: '#c62828', bg: '#ffebee',
-    stats: (d) => [
-      { label: 'Open',        value: d.incidentOpen,       color: '#e65100' },
-      { label: 'In Progress', value: d.incidentInProgress, color: '#1565c0' },
-      { label: 'Closed',      value: d.incidentClosed,     color: '#2e7d32' },
-    ],
-    badges: (d) => [
-      d.incidentOverdue         > 0 && { label: `${d.incidentOverdue} Overdue`,          icon: <WarningIcon sx={{ fontSize: 12 }} />,  color: 'error'   },
-      d.incidentCriticalSeverity> 0 && { label: `${d.incidentCriticalSeverity} Critical`, icon: <CriticalIcon sx={{ fontSize: 12 }} />, color: 'warning' },
-    ].filter(Boolean),
-  },
-  {
-    label: 'Change Control', color: '#2e7d32', bg: '#e8f5e9',
-    stats: (d) => [
-      { label: 'Open',            value: d.changeControlOpen,             color: '#e65100' },
-      { label: 'Pending Approval',value: d.changeControlPendingApproval,  color: '#f57f17' },
-      { label: 'Closed',          value: d.changeControlClosed,           color: '#2e7d32' },
-    ],
-    badges: (d) => [
-      d.changeControlOverdue > 0 && { label: `${d.changeControlOverdue} Overdue`, icon: <WarningIcon sx={{ fontSize: 12 }} />, color: 'error' },
-    ].filter(Boolean),
-  },
-  {
-    label: 'Market Complaint', color: '#e65100', bg: '#fff3e0',
-    stats: (d) => [
-      { label: 'Open',        value: d.complaintOpen,       color: '#e65100' },
-      { label: 'In Progress', value: d.complaintInProgress, color: '#1565c0' },
-      { label: 'Closed',      value: d.complaintClosed,     color: '#2e7d32' },
-    ],
-    badges: (d) => [
-      d.complaintOverdue             > 0 && { label: `${d.complaintOverdue} Overdue`,       icon: <WarningIcon sx={{ fontSize: 12 }} />, color: 'error'   },
-      d.complaintReportableToAuthority>0 && { label: `${d.complaintReportableToAuthority} Reportable`, icon: <CriticalIcon sx={{ fontSize: 12 }} />, color: 'warning' },
-    ].filter(Boolean),
-  },
-];
-
-const STATUS_DASH_ROWS = [
-  { key: 'DRAFT',          label: 'Draft',           color: '#9e9e9e' },
-  { key: 'PENDING_REVIEW', label: 'Pending Review',  color: '#ff9800' },
-  { key: 'CLOSED',         label: 'Closed',          color: '#4caf50' },
-  { key: 'REJECTED',       label: 'Rejected',        color: '#f44336' },
-  { key: 'CANCELLED',      label: 'Cancelled',       color: '#757575' },
-];
-
-const PRIORITY_DASH_ROWS = [
-  { key: 'CRITICAL', label: 'Critical', color: '#d32f2f' },
-  { key: 'HIGH',     label: 'High',     color: '#f57c00' },
-  { key: 'MEDIUM',   label: 'Medium',   color: '#1976d2' },
-  { key: 'LOW',      label: 'Low',      color: '#388e3c' },
-];
-
-const QmsDashboardSection = ({ dashboard: d, open, onToggle }) => {
-  if (!d) return null;
-
-  const statusTotal  = Object.values(d.statusBreakdown   || {}).reduce((a, b) => a + b, 0) || 1;
-  const priorityTotal= Object.values(d.priorityBreakdown || {}).reduce((a, b) => a + b, 0) || 1;
-
-  return (
-    <Box sx={{ mb: 3 }}>
-      {/* ── Compact always-visible bar ── */}
-      <Paper
-        variant="outlined"
-        onClick={onToggle}
-        sx={{
-          display: 'flex', alignItems: 'center', flexWrap: 'wrap',
-          gap: 1, px: 2, py: 1, mb: 1.5, borderRadius: 2,
-          cursor: 'pointer', userSelect: 'none',
-          '&:hover': { bgcolor: 'action.hover' },
-        }}
-      >
-        <InsightsIcon fontSize="small" color="primary" />
-        <Typography variant="body2" fontWeight={700} color="text.secondary" sx={{ mr: 1 }}>
-          QMS Insights
-        </Typography>
-        {[
-          { label: 'Open',       value: d.totalOpenRecords,    color: 'warning' },
-          { label: 'Overdue',    value: d.totalOverdueRecords,  color: d.totalOverdueRecords > 0 ? 'error' : 'default' },
-          { label: 'Pending',    value: d.statusBreakdown?.PENDING_REVIEW ?? 0, color: 'info' },
-          { label: 'Closed',     value: d.statusBreakdown?.CLOSED ?? 0,        color: 'success' },
-          { label: 'Critical',   value: d.priorityBreakdown?.CRITICAL ?? 0,    color: (d.priorityBreakdown?.CRITICAL ?? 0) > 0 ? 'error' : 'default' },
-        ].map(({ label, value, color }) => (
-          <Chip key={label} label={`${label}: ${value}`} size="small" color={color} variant="outlined" sx={{ fontWeight: 600 }} />
-        ))}
-        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
-          <Typography variant="caption" sx={{ mr: 0.5 }}>{open ? 'Hide' : 'Full Insights'}</Typography>
-          {open ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
-        </Box>
-      </Paper>
-
-      {/* ── Collapsible full dashboard ── */}
-      <Collapse in={open}>
-      {/* ── Row 1: Hero KPIs ── */}
-      <Grid container spacing={2} sx={{ mb: 2 }}>
-        <Grid item xs={6} sm={3}>
-          <Paper variant="outlined" sx={{ p: 2, textAlign: 'center', borderRadius: 2, borderColor: 'warning.main', borderWidth: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}><OpenRecIcon sx={{ color: 'warning.main', fontSize: 28 }} /></Box>
-            <Typography variant="h3" fontWeight={800} color="warning.main">{d.totalOpenRecords}</Typography>
-            <Typography variant="caption" color="text.secondary" fontWeight={600}>Total Open Records</Typography>
-          </Paper>
-        </Grid>
-        <Grid item xs={6} sm={3}>
-          <Paper variant="outlined" sx={{ p: 2, textAlign: 'center', borderRadius: 2, borderColor: d.totalOverdueRecords > 0 ? 'error.main' : 'divider', borderWidth: d.totalOverdueRecords > 0 ? 2 : 1 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}><WarningIcon sx={{ color: d.totalOverdueRecords > 0 ? 'error.main' : 'text.disabled', fontSize: 28 }} /></Box>
-            <Typography variant="h3" fontWeight={800} color={d.totalOverdueRecords > 0 ? 'error.main' : 'text.secondary'}>{d.totalOverdueRecords}</Typography>
-            <Typography variant="caption" color="text.secondary" fontWeight={600}>Total Overdue</Typography>
-          </Paper>
-        </Grid>
-        <Grid item xs={6} sm={3}>
-          <Paper variant="outlined" sx={{ p: 2, textAlign: 'center', borderRadius: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}><InProgressIcon sx={{ color: 'info.main', fontSize: 28 }} /></Box>
-            <Typography variant="h3" fontWeight={800} color="info.main">{d.statusBreakdown?.PENDING_REVIEW ?? 0}</Typography>
-            <Typography variant="caption" color="text.secondary" fontWeight={600}>Pending Review</Typography>
-          </Paper>
-        </Grid>
-        <Grid item xs={6} sm={3}>
-          <Paper variant="outlined" sx={{ p: 2, textAlign: 'center', borderRadius: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 0.5 }}><ClosedIcon sx={{ color: 'success.main', fontSize: 28 }} /></Box>
-            <Typography variant="h3" fontWeight={800} color="success.main">{d.statusBreakdown?.CLOSED ?? 0}</Typography>
-            <Typography variant="caption" color="text.secondary" fontWeight={600}>Closed</Typography>
-          </Paper>
-        </Grid>
-      </Grid>
-
-      {/* ── Row 2: Per-Module Cards ── */}
-      <Grid container spacing={2} sx={{ mb: 2 }}>
-        {MODULE_DASH.map((m) => {
-          const stats  = m.stats(d);
-          const badges = m.badges(d);
-          return (
-            <Grid item xs={12} sm={6} lg key={m.label}>
-              <Card variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden', height: '100%' }}>
-                {/* Coloured header */}
-                <Box sx={{ bgcolor: m.color, px: 2, py: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Typography variant="subtitle2" fontWeight={700} color="white">{m.label}</Typography>
-                  {badges.length > 0 && (
-                    <Stack direction="row" spacing={0.5}>
-                      {badges.map((b, i) => (
-                        <Chip key={i} icon={b.icon} label={b.label} size="small" color={b.color}
-                          sx={{ height: 20, fontSize: 10, '& .MuiChip-icon': { ml: '4px' }, '& .MuiChip-label': { px: '6px' } }} />
-                      ))}
-                    </Stack>
-                  )}
-                </Box>
-                {/* Stat cells */}
-                <CardContent sx={{ bgcolor: m.bg, p: '12px !important' }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-around' }}>
-                    {stats.map((s) => (
-                      <Box key={s.label} sx={{ textAlign: 'center' }}>
-                        <Typography variant="h4" fontWeight={800} sx={{ color: s.color, lineHeight: 1.1 }}>{s.value ?? 0}</Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>{s.label}</Typography>
-                      </Box>
-                    ))}
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-          );
-        })}
-      </Grid>
-
-      {/* ── Row 3: Status + Priority Breakdown ── */}
-      <Grid container spacing={2}>
-        {/* Status Breakdown */}
-        <Grid item xs={12} md={7}>
-          <Card variant="outlined" sx={{ borderRadius: 2, p: 2 }}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Status Breakdown</Typography>
-            <Stack spacing={1.2}>
-              {STATUS_DASH_ROWS.map(({ key, label, color }) => {
-                const val = d.statusBreakdown?.[key] ?? 0;
-                const pct = Math.round((val / statusTotal) * 100);
-                return (
-                  <Box key={key}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.4 }}>
-                      <Typography variant="caption" fontWeight={600} color="text.secondary">{label}</Typography>
-                      <Typography variant="caption" fontWeight={700}>{val}</Typography>
-                    </Box>
-                    <LinearProgress
-                      variant="determinate"
-                      value={pct}
-                      sx={{ height: 8, borderRadius: 4, bgcolor: '#f0f0f0', '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 4 } }}
-                    />
-                  </Box>
-                );
-              })}
-            </Stack>
-          </Card>
-        </Grid>
-
-        {/* Priority Breakdown */}
-        <Grid item xs={12} md={5}>
-          <Card variant="outlined" sx={{ borderRadius: 2, p: 2, height: '100%' }}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Priority Breakdown</Typography>
-            <Stack spacing={1.5}>
-              {PRIORITY_DASH_ROWS.map(({ key, label, color }) => {
-                const val = d.priorityBreakdown?.[key] ?? 0;
-                const pct = Math.round((val / priorityTotal) * 100);
-                return (
-                  <Box key={key}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.4 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                        <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: color }} />
-                        <Typography variant="caption" fontWeight={600} color="text.secondary">{label}</Typography>
-                      </Box>
-                      <Typography variant="caption" fontWeight={700}>{val}</Typography>
-                    </Box>
-                    <LinearProgress
-                      variant="determinate"
-                      value={pct}
-                      sx={{ height: 8, borderRadius: 4, bgcolor: '#f0f0f0', '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 4 } }}
-                    />
-                  </Box>
-                );
-              })}
-            </Stack>
-          </Card>
-        </Grid>
-      </Grid>
-      </Collapse>
-    </Box>
-  );
-};
-
-// Phase 4 Stage 9C — map the UI's camelCase tab key to the
-// SCREAMING_SNAKE recordType the QMS report/export APIs expect.
 const RECORD_TYPES = {
   capa:            'CAPA',
   deviation:       'DEVIATION',
@@ -552,12 +294,17 @@ const QmsPage = () => {
   // Create; everyone else needs an assigned department before the Create
   // dialog will even accept a submit — show the button disabled with a
   // tooltip instead of bouncing them inside the dialog.
-  const canCreate = isSuperAdmin || !!user?.departmentId;
+  // The system administrator manages users and settings only; QMS records
+  // are raised and approved by role users (segregation of duties).
+  const canCreate = !isSuperAdmin && !!user?.departmentId;
+  const createBlockedReason = isSuperAdmin
+    ? 'The system administrator can view QMS records but cannot create, review or approve them. Sign in as a user with a QMS role.'
+    : 'Your profile has no department assigned. Ask an admin to set one before creating records.';
 
   // Tab index is derived from the URL
   const tab = useMemo(() => pathToTabIndex(location.pathname), [location.pathname]);
 
-  const [loading,     setLoading]     = useState(false);
+  const [loading,     setLoading]     = useState(true);
   const [error,       setError]       = useState(null);
   const [search,      setSearch]      = useState('');
   const [statusFilter,setStatusFilter]= useState('');
@@ -568,7 +315,14 @@ const QmsPage = () => {
   const [rows, setRows] = useState({
     capa: [], deviation: [], incident: [], marketComplaint: [], changeControl: [],
   });
-  const [dashboard, setDashboard] = useState(null);
+  // Insights for the module strip, open counts for the module switch, and
+  // per-record meta (deadline, age, who it waits on) for the list.
+  const [modInsights, setModInsights] = useState(null);
+  const [allInsights, setAllInsights] = useState(null);
+  const [worklist,    setWorklist]    = useState(null);
+  // Queue: whose records to list. Starts on "Waiting on me" when the user
+  // has work waiting in this module.
+  const [queue, setQueue] = useState(null);         // 'mine' | 'raised' | 'overdue' | 'all'
 
   // Detail drawer state — synced to the URL so a record can be bookmarked
   // and shared. ?record=<id> opens the drawer for the current tab's module;
@@ -581,7 +335,6 @@ const QmsPage = () => {
   const [createOpen, setCreateOpen] = useState({
     capa: false, deviation: false, incident: false, marketComplaint: false, changeControl: false,
   });
-  const [insightOpen, setInsightOpen] = useState(false);
   const [includeDisabled, setIncludeDisabled] = useState(false);
 
   const currentKey = TABS[tab].key;
@@ -598,27 +351,47 @@ const QmsPage = () => {
     marketComplaint: normComplaint, changeControl: normChangeControl,
   };
 
+  const meta = useMemo(() => worklist?.records || {}, [worklist]);
+  const queueFilter = useCallback((r) => {
+    const m = meta[String(r.id)];
+    if (queue === 'mine') return !!m?.myAction;
+    if (queue === 'raised') return !!m?.raisedByMe;
+    if (queue === 'overdue') return !!m?.overdue;
+    return true;
+  }, [meta, queue]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const fetchCurrentTab = useCallback(async () => {
+    if (queue == null) return;                 // wait until the default queue is chosen
     setLoading(true);
     setError(null);
+    // A personal queue is filtered on the client from the per-record meta,
+    // so fetch the module in one page and paginate locally.
+    const personal = queue !== 'all';
     const params = {
       search: search || undefined,
       status: statusFilter || undefined,
-      page, size: rowsPerPage,
+      page: personal ? 0 : page, size: personal ? 1000 : rowsPerPage,
     };
     try {
       const res = await FETCH_APIS[currentKey](params);
       const payload = res.data?.data;
       const items = payload?.content ?? (Array.isArray(payload) ? payload : []);
-      const normalized = items.map(NORM_FNS[currentKey]);
-      setRows((prev) => ({ ...prev, [currentKey]: includeDisabled ? normalized : normalized.filter((r) => !r.disabled) }));
-      setTotalCounts((prev) => ({ ...prev, [currentKey]: payload?.totalElements ?? items.length }));
+      let normalized = items.map(NORM_FNS[currentKey]);
+      if (!includeDisabled) normalized = normalized.filter((r) => !r.disabled);
+      if (personal) {
+        normalized = normalized.filter(queueFilter);
+        setTotalCounts((prev) => ({ ...prev, [currentKey]: normalized.length }));
+        normalized = normalized.slice(page * rowsPerPage, (page + 1) * rowsPerPage);
+      } else {
+        setTotalCounts((prev) => ({ ...prev, [currentKey]: payload?.totalElements ?? items.length }));
+      }
+      setRows((prev) => ({ ...prev, [currentKey]: normalized }));
     } catch {
       setError('Failed to load data.');
     } finally {
       setLoading(false);
     }
-  }, [currentKey, search, statusFilter, page, rowsPerPage, includeDisabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentKey, search, statusFilter, page, rowsPerPage, includeDisabled, queue, queueFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { fetchCurrentTab(); }, [fetchCurrentTab]);
 
@@ -644,10 +417,22 @@ const QmsPage = () => {
     navigate({ pathname: tabPath, search: `?${qs.toString()}` }, { replace: true });
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load dashboard stats once
+  // Insight numbers + per-record meta — reloaded on tab change and after
+  // every create / workflow action so the page never goes stale.
+  const fetchInsights = useCallback(() => {
+    const rt = RECORD_TYPES[currentKey];
+    getDashboardInsightsApi(rt).then((r) => setModInsights(r.data?.data || null)).catch(() => setModInsights(null));
+    getDashboardInsightsApi().then((r) => setAllInsights(r.data?.data || null)).catch(() => {});
+    return getQmsWorklistApi(rt).then((r) => { const w = r.data?.data || null; setWorklist(w); return w; })
+      .catch(() => { setWorklist(null); return null; });
+  }, [currentKey]);
   useEffect(() => {
-    getQmsDashboardApi().then((r) => setDashboard(r.data?.data || null)).catch(() => {});
-  }, []);
+    setQueue(null);
+    setModInsights(null);   // don't show the previous module's numbers under the new title
+    setWorklist(null);
+    fetchInsights().then((w) => setQueue(w && w.myActionCount > 0 ? 'mine' : 'all'));
+  }, [fetchInsights]);
+  const refreshAll = useCallback(() => { fetchInsights(); fetchCurrentTab(); }, [fetchInsights, fetchCurrentTab]);
 
   const openDetail = (id) => {
     setDetailId(id);
@@ -690,42 +475,14 @@ const QmsPage = () => {
   }, [location.search, currentKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeCreate = (key) => setCreateOpen((p) => ({ ...p, [key]: false }));
-  const afterCreate = (key) => { closeCreate(key); fetchCurrentTab(); };
+  const afterCreate = (key) => { closeCreate(key); refreshAll(); };
 
   // L5 reverted (2026-10-11): the two-button "Initiate / with details…"
   // split confused testers. Only the full Create dialog remains.
   const openCreate = () => setCreateOpen((p) => ({ ...p, [currentKey]: true }));
 
-  // ─── Phase 4 Stage 9C — Reports menu ───────────────────────
-  const [reportsAnchor, setReportsAnchor] = useState(null);
-  const [reportBusy, setReportBusy]       = useState(false);
-  const closeReports = () => setReportsAnchor(null);
-
-  const runReport = async (kind, format) => {
-    const rt = RECORD_TYPES[currentKey];
-    if (!rt) return;
-    setReportBusy(true);
-    closeReports();
-    try {
-      let response, fallback;
-      if (kind === 'LOG') {
-        response = await exportQmsLogReportApi(rt, { format });
-        fallback = `${rt.toLowerCase()}-log.${format}`;
-      } else if (kind === 'SUMMARY') {
-        response = await exportQmsSummaryReportApi(rt, { format });
-        fallback = `${rt.toLowerCase()}-summary.${format}`;
-      } else {
-        // kind === 'GRID'
-        response = await exportQmsGridApi(rt, { format, scope: 'all' });
-        fallback = `${rt.toLowerCase()}-grid.${format}`;
-      }
-      downloadBlob(response, fallback);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Report download failed.');
-    } finally {
-      setReportBusy(false);
-    }
-  };
+  // Reports live on the Reports page (library + report builder), not here.
+  const [moreAnchor, setMoreAnchor]       = useState(null);
 
   // ─── Phase 4 Stage 9E — Bulk import ────────────────────────
   const [importOpen, setImportOpen]     = useState(false);
@@ -762,166 +519,206 @@ const QmsPage = () => {
     } finally { setImportBusy(false); }
   };
 
-  const columns = makeColumns(openDetail);
+  // Columns: the module's own columns, then "Waiting on" and a computed
+  // "Due" (same deadline rule as the dashboard). Columns whose values are
+  // blank on every row are dropped so the table only shows what's filled.
+  const KEEP = new Set(['refNumber', 'title', 'status', 'priority', 'actions']);
+  const REPLACED = new Set(['dueDate', 'tcd', 'pendingWith']);
+  const blank = (v) => v == null || v === '' || v === '—';
+  const columns = useMemo(() => {
+    const base = makeColumns(openDetail)[currentKey].filter((c) => !REPLACED.has(c.field));
+    const list = rows[currentKey] || [];
+    const sameDept = list.length > 0 && list.every((r) => r.department === list[0].department);
+    const visible = base.filter((c) => {
+      if (c.field === 'department') return !sameDept;    // one-department view: the column adds nothing
+      return KEEP.has(c.field) || list.length === 0 || list.some((r) => !blank(r[c.field]));
+    });
+    const extra = [
+      { field: 'waitingOn', headerName: 'Waiting on', minWidth: 130, renderCell: (r) => {
+          const m = meta[String(r.id)];
+          if (!m?.open) return <Typography variant="body2" color="text.disabled">—</Typography>;
+          return m.myAction
+            ? <Chip size="small" icon={<MineIcon />} label="You" sx={{ fontWeight: 700, bgcolor: '#E8F0FE', color: '#1565C0', '& .MuiChip-icon': { color: '#1565C0' } }} />
+            : <Typography variant="body2" sx={{ textTransform: 'capitalize' }} noWrap>{m.waitingOn}</Typography>;
+        } },
+      { field: 'due', headerName: 'Due', minWidth: 110, renderCell: (r) => <DueCell meta={meta[String(r.id)]} /> },
+      { field: 'age', headerName: 'Age', minWidth: 60, align: 'right', renderCell: (r) => {
+          const m = meta[String(r.id)];
+          return m?.ageDays == null ? '—' : <Typography variant="body2" color="text.secondary">{m.ageDays}d</Typography>;
+        } },
+    ];
+    const at = visible.findIndex((c) => c.field === 'actions');
+    return at < 0 ? [...visible, ...extra] : [...visible.slice(0, at), ...extra, ...visible.slice(at)];
+  }, [currentKey, rows, meta]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const k = modInsights?.kpis || {};
+  const trend = modInsights?.weeklyTrend || [];
+  const modLabel = MODULE_META[currentKey]?.label || '';
+  const moduleCounts = Object.fromEntries((allInsights?.byModule || []).map((m) => [m.module, m]));
+  const pickQueue = (q) => { setQueue(q); setPage(0); };
 
 
   return (
     <Box>
       <PageHeader
-        title="Quality Management System"
-        subtitle="CAPA · Deviation · Incident · Market Complaint · Change Control"
+        title="Quality Management"
+        subtitle="Raise, review and close quality events. Records waiting on you are shown first."
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'QMS' }]}
+        action={
+          <>
+            <Tooltip title="More: bulk import">
+              <IconButton aria-label="More actions" onClick={(e) => setMoreAnchor(e.currentTarget)}
+                          sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5 }}>
+                <MoreIcon />
+              </IconButton>
+            </Tooltip>
+            <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)}>
+              <MenuItem onClick={() => { setMoreAnchor(null); openImport(); }}>
+                <ImportIcon fontSize="small" sx={{ mr: 1 }} /> Bulk import from Excel…
+              </MenuItem>
+            </Menu>
+            <Tooltip title={canCreate ? '' : createBlockedReason} disableHoverListener={canCreate}>
+              <span>
+                <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate} disabled={!canCreate}>
+                  New {modLabel}
+                </Button>
+              </span>
+            </Tooltip>
+          </>
+        }
       />
 
-      {/* Dashboard — compact bar + collapsible full view */}
-      <QmsDashboardSection
-        dashboard={dashboard}
-        open={insightOpen}
-        onToggle={() => setInsightOpen((p) => !p)}
-      />
 
-      {/* Tabs */}
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tabs
+      {/* Module switch with open / overdue counts */}
+      <Box sx={{ mb: 2 }}>
+        <Segmented
+          ariaLabel="QMS module"
           value={tab}
-          onChange={(_, v) => {
-            navigate(TABS[v].path, { replace: true });
-            setPage(0); setSearch(''); setStatusFilter('');
-          }}
-          variant="scrollable"
-          scrollButtons="auto"
-        >
-          {TABS.map((t) => <Tab key={t.key} label={t.label} />)}
-        </Tabs>
+          onChange={(v) => { navigate(TABS[v].path, { replace: true }); setPage(0); setSearch(''); setStatusFilter(''); }}
+          options={TABS.map((t, i) => {
+            const m = moduleCounts[RECORD_TYPES[t.key]];
+            return { value: i, label: t.label, count: m ? m.open : undefined, tone: m?.overdue ? 'alert' : undefined };
+          })}
+        />
       </Box>
 
-      {/* Saved views — pill strip; auto-applies the user's default on first load */}
-      <SavedViewBar
-        moduleKey={currentKey}
-        currentFilters={{ search, statusFilter, includeDisabled }}
-        onApply={(f) => {
-          setSearch(f?.search ?? '');
-          setStatusFilter(f?.statusFilter ?? '');
-          setIncludeDisabled(!!f?.includeDisabled);
-          setPage(0);
-        }}
-        onDefaultLoaded={(f) => {
-          setSearch(f?.search ?? '');
-          setStatusFilter(f?.statusFilter ?? '');
-          setIncludeDisabled(!!f?.includeDisabled);
-          setPage(0);
-        }}
-      />
-
-      {/* Filters + Create button */}
-      <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-        <TextField
-          placeholder="Search records…"
-          size="small"
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-          sx={{ width: 260 }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-        />
-        <FormControl size="small" sx={{ minWidth: 170 }}>
-          <InputLabel>Status</InputLabel>
-          <Select
-            value={statusFilter}
-            label="Status"
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
-          >
-            <MenuItem value="">All Statuses</MenuItem>
-            {STATUS_FILTER_OPTS.filter(Boolean).map((s) => (
-              <MenuItem key={s} value={s}>{STATUS_LABELS[s] || s}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <Tooltip title="Refresh">
-          <IconButton onClick={fetchCurrentTab}><RefreshIcon /></IconButton>
-        </Tooltip>
-        <FormControlLabel
-          control={
-            <Switch
-              size="small"
-              checked={includeDisabled}
-              onChange={(e) => { setIncludeDisabled(e.target.checked); setPage(0); }}
-            />
-          }
-          label="Include Disabled"
-        />
-        <Box sx={{ ml: 'auto', display: 'flex', gap: 1 }}>
-          {/* Phase 4 Stage 9E — Bulk XLSX importer. */}
-          <Button
-            variant="outlined"
-            startIcon={<ImportIcon />}
-            onClick={openImport}
-          >
-            Import…
-          </Button>
-          {/* Phase 4 Stage 9C — Reports menu for the current module. */}
-          <Button
-            variant="outlined"
-            startIcon={<ReportIcon />}
-            onClick={(e) => setReportsAnchor(e.currentTarget)}
-            disabled={reportBusy}
-          >
-            {reportBusy ? 'Preparing…' : 'Reports'}
-          </Button>
-          <Menu
-            anchorEl={reportsAnchor}
-            open={!!reportsAnchor}
-            onClose={closeReports}
-            PaperProps={{ sx: { minWidth: 260 } }}
-          >
-            <Typography variant="overline" sx={{ px: 2, pt: 1, display: 'block', color: 'text.secondary' }}>
-              Log report
-            </Typography>
-            <MenuItem onClick={() => runReport('LOG', 'xlsx')}><LogIcon fontSize="small" sx={{ mr: 1 }} /> Change-log · XLSX</MenuItem>
-            <MenuItem onClick={() => runReport('LOG', 'pdf')}><LogIcon fontSize="small" sx={{ mr: 1 }} /> Change-log · PDF</MenuItem>
-            <MenuItem onClick={() => runReport('LOG', 'csv')}><LogIcon fontSize="small" sx={{ mr: 1 }} /> Change-log · CSV</MenuItem>
-            <Typography variant="overline" sx={{ px: 2, pt: 1, display: 'block', color: 'text.secondary' }}>
-              Summary report
-            </Typography>
-            <MenuItem onClick={() => runReport('SUMMARY', 'pdf')}><SummaryIcon fontSize="small" sx={{ mr: 1 }} /> Summary · PDF</MenuItem>
-            <MenuItem onClick={() => runReport('SUMMARY', 'xlsx')}><SummaryIcon fontSize="small" sx={{ mr: 1 }} /> Summary · XLSX</MenuItem>
-            <Typography variant="overline" sx={{ px: 2, pt: 1, display: 'block', color: 'text.secondary' }}>
-              Record grid
-            </Typography>
-            <MenuItem onClick={() => runReport('GRID', 'xlsx')}><GridIcon fontSize="small" sx={{ mr: 1 }} /> Grid dump · XLSX</MenuItem>
-            <MenuItem onClick={() => runReport('GRID', 'pdf')}><GridIcon fontSize="small" sx={{ mr: 1 }} /> Grid dump · PDF</MenuItem>
-            <MenuItem onClick={() => runReport('GRID', 'csv')}><GridIcon fontSize="small" sx={{ mr: 1 }} /> Grid dump · CSV</MenuItem>
-          </Menu>
-          <Tooltip
-            title={canCreate ? '' : 'Your profile has no department assigned. Ask an admin to set one before creating records.'}
-            disableHoverListener={canCreate}
-          >
-            <span>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={openCreate}
-                disabled={!canCreate}
-              >
-                Create {MODULE_META[currentKey].label}
-              </Button>
-            </span>
-          </Tooltip>
+      {/* Headline numbers for this module (placeholders until they arrive) */}
+      {(modInsights || queue == null) && (
+        <Box sx={{ mb: 2.5 }}>
+          <KpiStrip
+            loading={!modInsights} loadingCount={6}
+            title={`${modLabel} at a glance`}
+            caption={modInsights?.scope}
+            items={[
+              { key: 'mine', icon: <MineIcon />, label: 'Waiting on you', value: worklist?.myActionCount ?? 0,
+                tone: '#1565C0', note: 'records at your stage', onClick: () => pickQueue('mine'), active: queue === 'mine' },
+              { key: 'open', icon: <OpenRecIcon />, label: 'Open', value: k.open ?? 0,
+                note: `${trend.slice(-4).reduce((x, w) => x + w.raised, 0)} raised in 4 weeks`,
+                spark: trend.map((w) => w.raised), onClick: () => pickQueue('all'), active: queue === 'all' },
+              { key: 'overdue', icon: <OverdueIcon />, label: 'Overdue', value: k.overdue ?? 0, tone: UI.critical,
+                note: k.open ? `${Math.round(((k.overdue || 0) / k.open) * 100)}% of open` : 'nothing open',
+                onClick: () => pickQueue('overdue'), active: queue === 'overdue' },
+              { key: 'soon', icon: <SoonIcon />, label: 'Due in 7 days', value: k.dueThisWeek ?? 0, tone: UI.warning,
+                note: 'reaching target date' },
+              { key: 'closed', icon: <ClosedIcon />, label: `Closed in ${new Date().toLocaleDateString('en-GB', { month: 'short' })}`, value: k.closedThisMonth ?? 0,
+                note: `${k.closedLastMonth ?? 0} last month`, spark: trend.map((w) => w.closed), sparkColor: UI.series2 },
+              { key: 'ontime', icon: <OnTimeIcon />, label: 'Closed on time', value: k.onTimeRate == null ? '—' : `${k.onTimeRate}%`,
+                note: k.avgDaysToClose == null ? 'last 90 days' : `avg ${k.avgDaysToClose} days to close` },
+            ]}
+          />
         </Box>
-      </Box>
+      )}
 
       {error && <ErrorAlert message={error} onRetry={fetchCurrentTab} />}
+      {isSuperAdmin && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          You're signed in as the system administrator. You can view QMS records here, but creating,
+          reviewing and approving them is done by users with QMS roles.
+        </Alert>
+      )}
 
-      <DataTable
-        columns={columns[currentKey]}
-        rows={rows[currentKey]}
-        loading={loading}
-        totalCount={totalCounts[currentKey] ?? rows[currentKey].length}
-        page={page}
-        rowsPerPage={rowsPerPage}
-        onPageChange={(_, p) => setPage(p)}
-        onRowsPerPageChange={(e) => { setRowsPerPage(+e.target.value); setPage(0); }}
-        onRowClick={(row) => openDetail(row.id)}
-      />
+      {/* List card: queue switch + filters on top of the table */}
+      <Card sx={{ overflow: 'hidden' }}>
+        <Box sx={{ px: 2, pt: 2, pb: 1.5, display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center',
+                   borderBottom: '1px solid', borderColor: UI.hairline }}>
+          <Segmented
+            size="sm" ariaLabel="Whose records" value={queue || 'all'} onChange={pickQueue}
+            options={[
+              { value: 'mine',    label: 'Waiting on me', count: worklist ? worklist.myActionCount ?? 0 : undefined },
+              { value: 'raised',  label: 'Raised by me',  count: worklist ? worklist.raisedByMeOpenCount ?? 0 : undefined },
+              { value: 'overdue', label: 'Overdue',       count: worklist ? worklist.overdueCount ?? 0 : undefined, tone: 'alert' },
+              { value: 'all',     label: 'All' },
+            ]}
+          />
+          <Box sx={{ flex: 1 }} />
+          <TextField
+            placeholder={`Search ${modLabel} records…`} size="small" value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0); }} sx={{ width: { xs: '100%', sm: 240 } }}
+            InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+          />
+          <FormControl size="small" sx={{ minWidth: 170 }}>
+            <InputLabel>Stage</InputLabel>
+            <Select value={statusFilter} label="Stage" onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
+              <MenuItem value="">All stages</MenuItem>
+              {STATUS_FILTER_OPTS.filter(Boolean).map((st) => (
+                <MenuItem key={st} value={st}>{STATUS_LABELS[st] || st}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControlLabel
+            control={<Switch size="small" checked={includeDisabled}
+                             onChange={(e) => { setIncludeDisabled(e.target.checked); setPage(0); }} />}
+            label={<Typography variant="body2" color="text.secondary">Show disabled</Typography>}
+          />
+          <Tooltip title="Refresh">
+            <IconButton onClick={refreshAll} aria-label="Refresh"><RefreshIcon /></IconButton>
+          </Tooltip>
+        </Box>
+        <Box sx={{ px: 2, pt: 1 }}>
+          {/* Saved views — pill strip; auto-applies the user's default on first load */}
+          <SavedViewBar
+            moduleKey={currentKey}
+            currentFilters={{ search, statusFilter, includeDisabled }}
+            onApply={(f) => {
+              setSearch(f?.search ?? ''); setStatusFilter(f?.statusFilter ?? '');
+              setIncludeDisabled(!!f?.includeDisabled); setPage(0);
+            }}
+            onDefaultLoaded={(f) => {
+              setSearch(f?.search ?? ''); setStatusFilter(f?.statusFilter ?? '');
+              setIncludeDisabled(!!f?.includeDisabled); setPage(0);
+            }}
+          />
+        </Box>
+        <Box sx={{ '& > .MuiPaper-root': { border: 'none', boxShadow: 'none', borderRadius: 0 } }}>
+          <DataTable
+            columns={columns}
+            rows={rows[currentKey]}
+            loading={loading || queue == null}
+            totalCount={totalCounts[currentKey] ?? rows[currentKey].length}
+            page={page}
+            rowsPerPage={rowsPerPage}
+            onPageChange={(_, p) => setPage(p)}
+            onRowsPerPageChange={(e) => { setRowsPerPage(+e.target.value); setPage(0); }}
+            onRowClick={(row) => openDetail(row.id)}
+            getRowSx={(row) => (meta[String(row.id)]?.overdue ? { boxShadow: `inset 3px 0 0 ${UI.critical}` } : {})}
+            emptyContent={
+              queue === 'mine' ? (
+                <EmptyState icon={<ClosedIcon />} title="Nothing waiting on you"
+                            text={`No ${modLabel} record is at a stage you act on. Switch to All to browse every record.`}
+                            action={<Button size="small" onClick={() => pickQueue('all')}>Show all records</Button>} />
+              ) : queue === 'raised' ? (
+                <EmptyState icon={<OpenRecIcon />} title="You have no open records here"
+                            text={`${modLabel} records you raise will be listed here until they close.`} />
+              ) : queue === 'overdue' ? (
+                <EmptyState icon={<ClosedIcon />} title="Nothing overdue" text="Every open record is within its target date." />
+              ) : (
+                <EmptyState icon={<OpenRecIcon />} title={`No ${modLabel} records found`}
+                            text={search || statusFilter ? 'Try clearing the search or stage filter.' : `Use “New ${modLabel}” to raise the first one.`} />
+              )
+            }
+          />
+        </Box>
+      </Card>
 
       {/* ── Record Detail Drawer ── */}
       <RecordDetailDrawer
@@ -929,7 +726,8 @@ const QmsPage = () => {
         onClose={closeDetail}
         recordId={detailId}
         moduleKey={detailModule}
-        onUpdated={fetchCurrentTab}
+        meta={detailModule === currentKey ? meta[String(detailId)] : undefined}
+        onUpdated={refreshAll}
       />
 
       {/* ── Create Dialogs ── */}

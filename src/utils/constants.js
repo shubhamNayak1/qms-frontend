@@ -21,6 +21,8 @@ export const ROUTES = {
   QMS_CHANGE_CONTROL:   '/qms/change-control',
   DMS: '/dms',
   LMS: '/lms',
+  LMS_MY:           '/lms/my',
+  LMS_TEAM:         '/lms/team',
   LMS_PROGRAMS:     '/lms/programs',
   LMS_ENROLLMENTS:  '/lms/enrollments',
   LMS_COMPLIANCE:   '/lms/compliance',

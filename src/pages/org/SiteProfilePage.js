@@ -1,12 +1,14 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Box, Paper, Grid, TextField, MenuItem, Button, Alert, Skeleton,
+  Box, TextField, MenuItem, Button, Alert, Typography,
 } from '@mui/material';
-import { Save as SaveIcon } from '@mui/icons-material';
+import { Save as SaveIcon, LocationCity as SiteIcon, HowToReg as HeadIcon } from '@mui/icons-material';
 import PageHeader from '../../components/PageHeader';
+import { SettingsSection, SettingRow } from '../../components/SettingsSection';
+import { SettingsSkeleton } from '../../components/ui';
 import ErrorAlert from '../../components/ErrorAlert';
 import { getSiteApi, updateSiteApi } from '../../api/orgApi';
-import { getUsersApi } from '../../api/userApi';
+import { getAllUsersApi } from '../../api/userApi';
 import { ROUTES } from '../../utils/constants';
 import useESignGuard from '../../hooks/useESignGuard';
 
@@ -41,9 +43,15 @@ const SiteProfilePage = () => {
 
   useEffect(() => { fetch(); }, [fetch]);
 
+  const saved = site ? {
+    name: site.name || '', code: site.code || '', address: site.address || '', headUserId: site.headUserId || '',
+  } : null;
+  const dirty = !!(form && saved) && Object.keys(saved).some((k) => String(form[k] ?? '') !== String(saved[k] ?? ''));
+  const set = (k) => (e) => { setOk(false); setForm({ ...form, [k]: k === 'code' ? e.target.value.toUpperCase() : e.target.value }); };
+
   useEffect(() => {
-    getUsersApi({ size: 100 })
-      .then(({ data }) => setUsers(data?.data?.content || []))
+    getAllUsersApi()
+      .then(setUsers)
       .catch(() => {});
   }, []);
 
@@ -88,31 +96,46 @@ const SiteProfilePage = () => {
       {success && <Alert severity="success" sx={{ mb: 2 }}>Site profile updated.</Alert>}
 
       {(loading || !form) && !error ? (
-        <Skeleton height={300} variant="rounded" />
+        <SettingsSkeleton sections={2} rows={2} />
       ) : (
-        <Paper component="form" onSubmit={handleSave} autoComplete="off"
-               sx={{ p: 3, maxWidth: 720 }}>
-          <Grid container spacing={2}>
-            <Grid item xs={8}>
-              <TextField label="Site Name" required fullWidth value={form.name}
-                         onChange={e => setForm({ ...form, name: e.target.value })}
-                         inputProps={{ autoComplete: 'off' }} />
-            </Grid>
-            <Grid item xs={4}>
-              <TextField label="Site Code" fullWidth value={form.code}
-                         onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                         helperText="Optional, e.g. SITE-01"
-                         inputProps={{ autoComplete: 'off' }} />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField label="Address" fullWidth multiline rows={3} value={form.address}
-                         onChange={e => setForm({ ...form, address: e.target.value })}
-                         inputProps={{ autoComplete: 'off' }} />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField label="Site Head" select fullWidth value={form.headUserId}
-                         onChange={e => setForm({ ...form, headUserId: e.target.value })}
-                         helperText="Required to approve PENDING_SITE_HEAD QMS transitions.">
+        <Box component="form" onSubmit={handleSave} autoComplete="off">
+          <SettingsSection
+            icon={<SiteIcon />}
+            title="Site details"
+            description="How this site is named on records, reports and PDF exports."
+          >
+            <SettingRow label="Site name" hint="Shown in the header of exported records.">
+              <TextField size="small" required fullWidth value={form.name} onChange={set('name')}
+                         placeholder="e.g. Baseras Main Plant" inputProps={{ autoComplete: 'off', 'aria-label': 'Site name' }} />
+            </SettingRow>
+            <SettingRow label="Site code" hint="Optional short code, e.g. SITE-01.">
+              <TextField size="small" value={form.code} onChange={set('code')} sx={{ width: { xs: '100%', sm: 220 } }}
+                         inputProps={{ autoComplete: 'off', 'aria-label': 'Site code' }} />
+            </SettingRow>
+            <SettingRow label="Address" hint="Registered address of the site." alignTop>
+              <TextField size="small" fullWidth multiline minRows={3} value={form.address} onChange={set('address')}
+                         inputProps={{ autoComplete: 'off', 'aria-label': 'Address' }} />
+            </SettingRow>
+          </SettingsSection>
+
+          <SettingsSection
+            icon={<HeadIcon />}
+            title="Site head"
+            description="The final escalation gate for QMS workflows."
+            footer={(
+              <>
+                {dirty && <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>You have unsaved changes.</Typography>}
+                <Button color="inherit" disabled={!dirty || saving} onClick={() => { setForm(saved); setOk(false); }}>Discard</Button>
+                <Button type="submit" variant="contained" startIcon={<SaveIcon />}
+                        disabled={saving || !dirty || !form.name}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </Button>
+              </>
+            )}
+          >
+            <SettingRow label="Site head" hint="Must approve records waiting at the site-head step (PENDING_SITE_HEAD).">
+              <TextField size="small" select fullWidth value={form.headUserId} onChange={set('headUserId')}
+                         sx={{ maxWidth: 420 }} inputProps={{ 'aria-label': 'Site head' }}>
                 <MenuItem value=""><em>Not set</em></MenuItem>
                 {users.map(u => (
                   <MenuItem key={u.id} value={u.id}>
@@ -120,15 +143,9 @@ const SiteProfilePage = () => {
                   </MenuItem>
                 ))}
               </TextField>
-            </Grid>
-            <Grid item xs={12} sx={{ textAlign: 'right', mt: 1 }}>
-              <Button type="submit" variant="contained" startIcon={<SaveIcon />}
-                      disabled={saving || !form.name}>
-                {saving ? 'Saving…' : 'Save Changes'}
-              </Button>
-            </Grid>
-          </Grid>
-        </Paper>
+            </SettingRow>
+          </SettingsSection>
+        </Box>
       )}
       {esign.element}
     </Box>

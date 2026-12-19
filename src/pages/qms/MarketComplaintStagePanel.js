@@ -235,9 +235,26 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   const extApproved = (record?.targetDateExtensionStatus || '').toUpperCase() === 'APPROVED';
   const showSlaWarning = isLate && status !== 'CLOSED' && status !== 'CANCELLED' && !extApproved;
 
+  // Fields this stage must fill before it can forward (mirrors the
+  // backend StageRequiredFields check).
+  const FORWARD_REQUIRED = {
+    PENDING_INVESTIGATION: [['impactAssessment', 'Impact Assessment'], ['investigationFindings', 'Investigation Findings']],
+    PENDING_HEAD_QA: [['customerResponse', 'Customer Response'], ['resolutionDetails', 'Resolution Details']],
+  };
+  const missingRequired = (FORWARD_REQUIRED[status] || [])
+    .filter(([k]) => {
+      const v = form[k] !== undefined ? form[k] : record?.[k];
+      return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
+    })
+    .map(([, label]) => label);
+
   const submit = async (action) => {
     if (!record) return;
     setError(null);
+    if (action === 'approve' && missingRequired.length > 0) {
+      setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
+      return;
+    }
 
     // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6.
     if (action !== 'saveDraft' && !stripHtmlForRequired(comment)) {
@@ -341,6 +358,14 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
     if (stage.key === 'CLOSED') return { actor: record?.approvedByName, when: record?.closedDate || record?.approvedAt };
     return flowFindStageActor(record?.statusHistory, [stage.key]);
   };
+  const roHtml = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
+    <Box key={label} sx={{ mb: 1 }}>
+      <Typography variant="caption" fontWeight={700} color="text.secondary"
+                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
+      <SafeHtml html={String(html)} />
+    </Box>
+  ) : null;
+
   const renderRoBody = (key) => {
     switch (key) {
       case 'DRAFT': return (
@@ -352,12 +377,8 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           {record.receivedDate && <Grid item xs={6}><Typography variant="body2"><strong>Received:</strong> {formatDate(record.receivedDate)}</Typography></Grid>}
         </Grid>
       );
-      case 'PENDING_HOD': return record?.initialAssessment
-        ? <SafeHtml html={record.initialAssessment} />
-        : <Typography variant="caption" color="text.secondary">No HOD assessment recorded.</Typography>;
-      case 'PENDING_INVESTIGATION': return record?.comments
-        ? <SafeHtml html={record.comments} />
-        : <Typography variant="caption" color="text.secondary">No QA investigation narrative recorded.</Typography>;
+      case 'PENDING_HOD': return null;
+      case 'PENDING_INVESTIGATION': return <>{roHtml('Impact Assessment', record.impactAssessment)}{roHtml('Investigation Findings', record.investigationFindings)}</>;
       case 'PENDING_DEPT_COMMENT': return (
         <Stack spacing={0.5}>
           {deptComments.map((c) => (
@@ -369,9 +390,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           ))}
         </Stack>
       );
-      case 'PENDING_HEAD_QA': return record?.approvalComments
-        ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Approval Comment</Typography><SafeHtml html={record.approvalComments} /></Box>
-        : <Typography variant="caption" color="text.secondary">No Head QA approval comment.</Typography>;
+      case 'PENDING_HEAD_QA': return <>{roHtml('Customer Response', record.customerResponse)}{roHtml('Resolution Details', record.resolutionDetails)}</>;
       case 'CLOSED': return (
         <Typography variant="body2" color="success.main">
           Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
@@ -530,7 +549,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
 
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
-            : `POST .../${desc.primary}?comment=…`}>
+            : ''}>
           <span>
             <Button
               variant="contained"
@@ -557,13 +576,13 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
               <Button variant="outlined" color="warning"
                       onClick={() => submit('resend')}
                       disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
-                Resend to Initiator
+                Send back to initiator
               </Button>
             </span>
           </Tooltip>
         )}
 
-        <Tooltip title="POST .../reject?comment=…">
+        <Tooltip title="Reject this record">
           <span>
             <Button
               variant="outlined" color="error"

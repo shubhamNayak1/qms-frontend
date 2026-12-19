@@ -35,23 +35,12 @@ import {
   withdrawDocumentApi,
 } from '../../api/dmsApi';
 import UploadDocumentDialog from './UploadDocumentDialog';
-
-// ── Status metadata ────────────────────────────────────────────────────────
-const STATUS_META = {
-  DRAFT:        { label: 'Draft',        color: 'default'  },
-  UNDER_REVIEW: { label: 'Under Review', color: 'warning'  },
-  APPROVED:     { label: 'Approved',     color: 'info'     },
-  EFFECTIVE:    { label: 'Effective',    color: 'success'  },
-  REJECTED:     { label: 'Rejected',     color: 'error'    },
-  OBSOLETE:     { label: 'Obsolete',     color: 'default'  },
-  WITHDRAWN:    { label: 'Withdrawn',    color: 'warning'  },
-  SUPERSEDED:   { label: 'Superseded',   color: 'default'  },
-};
+import { StatusChip, ReviewCell, categoryLabel } from './DmsViews';
 
 // ── Workflow action definitions ────────────────────────────────────────────
 const ACTIONS = {
   submit: {
-    label: 'Submit for Review', Icon: SubmitIcon, color: 'primary',
+    label: 'Submit for review', Icon: SubmitIcon, color: 'primary',
     commentLabel: 'Comments (optional)', required: false,
   },
   approve: {
@@ -59,15 +48,15 @@ const ACTIONS = {
     commentLabel: 'Approval comments (optional)', required: false,
   },
   reject: {
-    label: 'Reject', Icon: RejectIcon, color: 'error',
-    commentLabel: 'Reason for rejection', required: true,
+    label: 'Return for changes', Icon: RejectIcon, color: 'error',
+    commentLabel: 'What needs to change', required: true,
   },
   publish: {
-    label: 'Publish (Make Effective)', Icon: PublishIcon, color: 'success',
-    needsDate: true, dateLabel: 'Effective Date (optional)',
+    label: 'Make effective', Icon: PublishIcon, color: 'success',
+    needsDate: true, dateLabel: 'Effective date (blank = today)',
   },
   obsolete: {
-    label: 'Mark as Obsolete', Icon: ObsoleteIcon, color: 'warning',
+    label: 'Mark obsolete', Icon: ObsoleteIcon, color: 'warning',
     commentLabel: 'Reason for obsolescence', required: true,
   },
   withdraw: {
@@ -160,7 +149,20 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error }) =>
 };
 
 // ── Main Drawer ────────────────────────────────────────────────────────────
-const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
+// canManage: document control / QA (submit, publish, obsolete, withdraw, new version)
+// canApprove: QA approvers (approve / reject). Others see read-only details.
+const MANAGE_ACTIONS = new Set(['submit', 'publish', 'obsolete', 'withdraw']);
+const APPROVE_ACTIONS = new Set(['approve', 'reject']);
+
+const Fact = ({ label, children }) => (
+  <Box sx={{ minWidth: 0 }}>
+    <Typography variant="caption" color="text.secondary" component="div" sx={{ fontWeight: 600, letterSpacing: '.02em' }}>{label}</Typography>
+    <Box sx={{ fontSize: 14, fontWeight: 600, mt: 0.25 }}>{children ?? <span style={{ opacity: 0.4 }}>—</span>}</Box>
+  </Box>
+);
+
+const daysTo = (iso) => Math.round((new Date(`${String(iso).slice(0, 10)}T00:00:00`) - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00')) / 864e5);
+const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = false, canApprove = false }) => {
   const [doc,          setDoc]          = useState(null);
   const [versions,     setVersions]     = useState([]);
   const [approvals,    setApprovals]    = useState([]);
@@ -192,14 +194,14 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
       const d = docRes.data?.data;
       setDoc(d);
       setApprovals(appRes.data?.data || []);
-      if (d?.documentNumber) {
-        const vRes = await getDocumentVersionsApi(d.documentNumber)
+      if (d?.docNumber && canManage) {
+        const vRes = await getDocumentVersionsApi(d.docNumber)
           .catch(() => ({ data: { data: [] } }));
         setVersions(vRes.data?.data || []);
       }
     } catch (_) {}
     finally { setLoading(false); }
-  }, [docId]);
+  }, [docId, canManage]);
 
   useEffect(() => {
     if (open && docId) { setTab(0); fetchAll(); }
@@ -223,8 +225,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
         const url = URL.createObjectURL(new Blob([res.data]));
         const a   = document.createElement('a');
         a.href    = url;
-        a.download = doc.fileName
-          || `${doc.documentNumber}-v${doc.currentVersion}`;
+        a.download = doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`;
         a.click();
         URL.revokeObjectURL(url);
       }
@@ -279,14 +280,10 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
   };
 
   // ── Render helpers ─────────────────────────────────────────────────────
-  const statusMeta = doc ? (STATUS_META[doc.status] || { label: doc.status, color: 'default' }) : null;
-  const availableActions = doc ? (STATUS_ACTIONS[doc.status] || []) : [];
-
-  const fmtSize = (bytes) => {
-    if (!bytes) return '—';
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  };
+  const availableActions = doc ? (STATUS_ACTIONS[doc.status] || [])
+    .filter((k) => (MANAGE_ACTIONS.has(k) && canManage) || (APPROVE_ACTIONS.has(k) && canApprove)) : [];
+  const tags = doc?.tags ? String(doc.tags).split(',').map((t) => t.trim()).filter(Boolean) : [];
+  const reviewLeft = doc?.reviewDate ? daysTo(doc.reviewDate) : null;
 
   return (
     <>
@@ -310,25 +307,15 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
             ) : (
               <>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
-                  <Typography variant="caption" color="text.secondary" fontFamily="monospace">
-                    {doc.documentNumber}
+                  <Typography variant="caption" color="primary.main" fontFamily="monospace" fontWeight={700}>
+                    {doc.docNumber} · v{doc.version}
                   </Typography>
-                  <Chip
-                    label={`v${doc.currentVersion}`}
-                    size="small"
-                    variant="outlined"
-                    sx={{ fontSize: '0.68rem' }}
-                  />
-                  <Chip
-                    label={statusMeta?.label}
-                    size="small"
-                    color={statusMeta?.color}
-                  />
+                  <StatusChip status={doc.status} />
                   {doc.isControlled && (
                     <Chip label="Controlled" size="small" variant="outlined" color="warning" sx={{ fontSize: '0.68rem' }} />
                   )}
                 </Box>
-                <Typography variant="h6" fontWeight={700} noWrap sx={{ lineHeight: 1.3 }}>
+                <Typography variant="h6" fontWeight={800} sx={{ lineHeight: 1.3 }}>
                   {doc.title}
                 </Typography>
               </>
@@ -342,7 +329,25 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
         {doc && !loading && (
           <>
             {/* ── Action buttons ── */}
-            {(availableActions.length > 0 || doc.status === 'EFFECTIVE') && (
+            {/* ── Key facts ── */}
+            <Box sx={{ px: 2.5, py: 2, display: 'grid', gap: 2, gridTemplateColumns: 'repeat(3, minmax(0,1fr))',
+                       borderBottom: '1px solid', borderColor: 'divider' }}>
+              <Fact label="Type">{categoryLabel(doc.category)}</Fact>
+              <Fact label="Owner">{doc.ownerName}</Fact>
+              <Fact label="Department">{doc.department}</Fact>
+              <Fact label="Effective">{doc.effectiveDate ? formatDate(doc.effectiveDate) : null}</Fact>
+              <Fact label="Next review">
+                {doc.status === 'EFFECTIVE' && doc.reviewDate
+                  ? <ReviewCell date={doc.reviewDate} daysLeft={reviewLeft} />
+                  : (doc.reviewDate ? formatDate(doc.reviewDate) : null)}
+              </Fact>
+              <Fact label="Expires">{doc.expiryDate ? formatDate(doc.expiryDate) : 'No expiry'}</Fact>
+            </Box>
+            {doc.status === 'REJECTED' && doc.rejectionReason && (
+              <Alert severity="error" sx={{ mx: 2.5, mt: 1.5 }}><strong>Returned:</strong> {doc.rejectionReason}</Alert>
+            )}
+
+            {(availableActions.length > 0 || !['OBSOLETE', 'SUPERSEDED', 'WITHDRAWN'].includes(doc.status)) && (
               <Box sx={{
                 px: 2.5, py: 1.5,
                 display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center',
@@ -365,7 +370,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
                     </Button>
                   );
                 })}
-                {doc.status === 'EFFECTIVE' && (
+                {doc.status === 'EFFECTIVE' && canManage && (
                   <Button
                     size="small"
                     variant="outlined"
@@ -374,7 +379,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
                     onClick={() => setNewVerOpen(true)}
                     sx={{ fontSize: '0.75rem' }}
                   >
-                    New Version
+                    New version
                   </Button>
                 )}
                 <Box sx={{ flex: 1 }} />
@@ -405,8 +410,8 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
             <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
               <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth">
                 <Tab icon={<InfoIcon fontSize="small" />} iconPosition="start" label="Details"   sx={{ minHeight: 44, fontSize: '0.8rem' }} />
-                <Tab icon={<HistoryIcon fontSize="small" />} iconPosition="start" label="Versions"  sx={{ minHeight: 44, fontSize: '0.8rem' }} />
-                <Tab icon={<ApprovalIcon fontSize="small" />} iconPosition="start" label="Approvals" sx={{ minHeight: 44, fontSize: '0.8rem' }} />
+                {canManage && <Tab icon={<HistoryIcon fontSize="small" />} iconPosition="start" label="Versions"  sx={{ minHeight: 44, fontSize: '0.8rem' }} />}
+                {canManage && <Tab icon={<ApprovalIcon fontSize="small" />} iconPosition="start" label="Approvals" sx={{ minHeight: 44, fontSize: '0.8rem' }} />}
               </Tabs>
             </Box>
 
@@ -414,26 +419,16 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
               {/* ── Tab 0: Details ── */}
               {tab === 0 && (
                 <Box>
-                  <InfoRow label="Document #"   value={doc.documentNumber} />
-                  <InfoRow label="Title"        value={doc.title} />
-                  <InfoRow label="Category"     value={doc.category} />
-                  <InfoRow label="Version"      value={doc.currentVersion} />
-                  <InfoRow label="Status"       value={doc.status} />
-                  <InfoRow label="Access Level" value={doc.accessLevel} />
-                  <InfoRow label="Department"   value={doc.department} />
-                  <InfoRow label="Owner"
-                    value={doc.owner?.fullName || doc.owner?.username || '—'}
-                  />
-                  <InfoRow label="Effective Date" value={formatDate(doc.effectiveDate)} />
-                  <InfoRow label="Review Date"    value={formatDate(doc.reviewDate)} />
-                  <InfoRow label="Expiry Date"    value={formatDate(doc.expiryDate)} />
-                  <InfoRow label="File Name"      value={doc.fileName} />
-                  <InfoRow label="File Size"      value={fmtSize(doc.fileSize)} />
-                  <InfoRow label="Created By"
-                    value={doc.createdBy?.fullName || doc.createdBy?.username || '—'}
-                  />
-                  <InfoRow label="Created"  value={formatDate(doc.createdAt)} />
-                  <InfoRow label="Updated"  value={formatDate(doc.updatedAt)} />
+                  <InfoRow label="Document number" value={doc.docNumber} />
+                  <InfoRow label="Version"         value={`v${doc.version}`} />
+                  <InfoRow label="Access level"    value={doc.accessLevel} />
+                  <InfoRow label="Controlled copy" value={doc.isControlled ? 'Yes — downloads are logged' : 'No'} />
+                  <InfoRow label="Author"          value={doc.authorName} />
+                  <InfoRow label="Approved by"     value={doc.approvedByName ? `${doc.approvedByName}, ${formatDate(doc.approvedAt)}` : null} />
+                  <InfoRow label="File"            value={doc.originalFilename ? `${doc.originalFilename} (${doc.fileSizeHuman || '—'})` : null} />
+                  <InfoRow label="Downloads"       value={doc.downloadCount ?? 0} />
+                  <InfoRow label="Created"         value={`${formatDate(doc.createdAt)}${doc.createdBy ? ` by ${doc.createdBy}` : ''}`} />
+                  <InfoRow label="Last updated"    value={formatDate(doc.updatedAt)} />
                   {doc.description && (
                     <Box sx={{ mt: 1.5 }}>
                       <Typography variant="caption" color="text.secondary" fontWeight={600}>
@@ -445,18 +440,18 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
                   {doc.changeSummary && (
                     <Box sx={{ mt: 1.5 }}>
                       <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                        Change Summary
+                        Change summary
                       </Typography>
                       <Typography variant="body2" sx={{ mt: 0.5 }}>{doc.changeSummary}</Typography>
                     </Box>
                   )}
-                  {doc.tags?.length > 0 && (
+                  {tags.length > 0 && (
                     <Box sx={{ mt: 1.5 }}>
                       <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mb: 0.5, display: 'block' }}>
                         Tags
                       </Typography>
                       <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                        {doc.tags.map((t) => <Chip key={t} label={t} size="small" variant="outlined" />)}
+                        {tags.map((t) => <Chip key={t} label={t} size="small" variant="outlined" />)}
                       </Box>
                     </Box>
                   )}
@@ -475,7 +470,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
                       <Table size="small">
                         <TableHead>
                           <TableRow>
-                            {['Version', 'Status', 'Created By', 'Created', 'Change Summary'].map((h) => (
+                            {['Version', 'Status', 'Author', 'Created', 'Change summary'].map((h) => (
                               <TableCell key={h} sx={{ fontWeight: 600, bgcolor: 'grey.50', whiteSpace: 'nowrap' }}>
                                 {h}
                               </TableCell>
@@ -484,22 +479,21 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
                         </TableHead>
                         <TableBody>
                           {versions.map((v) => {
-                            const vm = STATUS_META[v.status] || { label: v.status, color: 'default' };
                             const isCurrent = v.id === doc.id;
                             return (
                               <TableRow key={v.id} sx={{ bgcolor: isCurrent ? 'primary.50' : 'inherit' }}>
                                 <TableCell>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                    <Typography variant="body2" fontWeight={600}>v{v.currentVersion}</Typography>
-                                    {isCurrent && <Chip label="current" size="small" color="primary" sx={{ fontSize: '0.6rem', height: 16 }} />}
+                                    <Typography variant="body2" fontWeight={600}>v{v.version}</Typography>
+                                    {isCurrent && <Chip label="this one" size="small" color="primary" sx={{ fontSize: '0.6rem', height: 16 }} />}
                                   </Box>
                                 </TableCell>
                                 <TableCell>
-                                  <Chip label={vm.label} size="small" color={vm.color} />
+                                  <StatusChip status={v.status} />
                                 </TableCell>
                                 <TableCell>
                                   <Typography variant="caption">
-                                    {v.createdBy?.fullName || v.createdBy?.username || '—'}
+                                    {v.authorName || '—'}
                                   </Typography>
                                 </TableCell>
                                 <TableCell>
@@ -533,10 +527,11 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated }) => {
                           <Paper key={a.id ?? i} variant="outlined" sx={{ p: 1.5, borderRadius: 1.5 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
                               <Typography variant="body2" fontWeight={600}>
-                                {a.approver?.fullName || a.approver?.username || `Approver #${i + 1}`}
+                                {a.approverName || `Approver #${i + 1}`}
+                                {a.reviewCycle > 1 && <Typography component="span" variant="caption" color="text.secondary"> · review round {a.reviewCycle}</Typography>}
                               </Typography>
                               <Chip
-                                label={a.decision || a.status || 'PENDING'}
+                                label={isApproved ? 'Approved' : a.decision === 'REJECTED' ? 'Returned' : 'Pending'}
                                 size="small"
                                 color={isApproved ? 'success' : a.decision === 'REJECTED' ? 'error' : 'default'}
                               />

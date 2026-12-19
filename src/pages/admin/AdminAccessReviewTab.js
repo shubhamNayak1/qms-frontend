@@ -13,7 +13,8 @@ import {
   attestLineApi, closeCycleApi, createCycleApi, cycleLinesApi, cycleSummaryApi,
   listCyclesApi, myPendingLinesApi, openCycleApi,
 } from '../../api/accessReviewApi';
-import { getUsersApi } from '../../api/userApi';
+import { getAllUsersApi } from '../../api/userApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7M — Access Review page.
@@ -36,10 +37,8 @@ const VERDICT_OPTIONS = [
 const useUserMap = () => {
   const [map, setMap] = useState({});
   useEffect(() => {
-    getUsersApi({ size: 500, isActive: true })
-      .then(({ data }) => {
-        const payload = data?.data || data;
-        const items   = payload?.content || payload || [];
+    getAllUsersApi({ isActive: true })
+      .then((items) => {
         const out = {};
         for (const u of items) out[u.id] = u;
         setMap(out);
@@ -140,7 +139,7 @@ const NewCycleDialog = ({ open, onClose, onCreated }) => {
 // ── Cycles list panel ────────────────────────────────────────────────
 const CyclesPanel = ({ onInspect }) => {
   const [rows, setRows]       = useState([]);
-  const [loading, setLoad]    = useState(false);
+  const [loading, setLoad]    = useState(true);
   const [error, setError]     = useState(null);
   const [newOpen, setNewOpen] = useState(false);
 
@@ -174,7 +173,7 @@ const CyclesPanel = ({ onInspect }) => {
           New cycle
         </Button>
       </Stack>
-      {loading && <CircularProgress size={18} />}
+      {loading && <RowsSkeleton rows={4} />}
       {error   && <Alert severity="error">{error}</Alert>}
       {!loading && !error && rows.length === 0 && (
         <Typography color="text.secondary">No review cycles yet.</Typography>
@@ -335,7 +334,7 @@ const CycleDetailDialog = ({ cycle, open, onClose, userMap }) => {
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        {loading && <CircularProgress size={22} />}
+        {loading && <RowsSkeleton rows={4} />}
         {error   && <Alert severity="error">{error}</Alert>}
         {!loading && !error && (
           <>
@@ -407,7 +406,7 @@ const CycleDetailDialog = ({ cycle, open, onClose, userMap }) => {
 // ── My queue panel (current reviewer's pending lines) ────────────────
 const MyQueuePanel = ({ userMap }) => {
   const [rows, setRows]    = useState([]);
-  const [loading, setLoad] = useState(false);
+  const [loading, setLoad] = useState(true);
   const [error, setError]  = useState(null);
   const [attestLine, setAttest] = useState(null);
 
@@ -430,7 +429,7 @@ const MyQueuePanel = ({ userMap }) => {
           <IconButton size="small" onClick={reload}><RefreshIcon fontSize="small" /></IconButton>
         </Tooltip>
       </Stack>
-      {loading && <CircularProgress size={18} />}
+      {loading && <RowsSkeleton rows={4} />}
       {error   && <Alert severity="error">{error}</Alert>}
       {!loading && !error && rows.length === 0 && (
         <Typography color="text.secondary">No lines waiting for your attestation.</Typography>

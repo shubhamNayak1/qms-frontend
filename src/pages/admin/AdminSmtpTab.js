@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Box, Paper, Typography, Button, Alert, Chip, Stack, TextField,
-  FormControlLabel, Switch, CircularProgress, Divider, IconButton, Tooltip,
+  FormControlLabel, Switch, Divider, IconButton, Tooltip,
   Dialog, DialogTitle, DialogContent, DialogActions,
 } from '@mui/material';
 import {
@@ -11,6 +11,7 @@ import {
 import {
   getSmtpConfigApi, saveSmtpConfigApi, smtpTestSendApi,
 } from '../../api/smtpConfigApi';
+import { SettingsSkeleton } from '../../components/ui';
 
 /*
  * AdminSmtpTab — Phase 4 Stage 8L.
@@ -34,7 +35,7 @@ import {
 
 const AdminSmtpTab = () => {
   const [row, setRow] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving]   = useState(false);
   const [err, setErr]         = useState('');
   const [testOpen, setTestOpen] = useState(false);
@@ -129,7 +130,7 @@ const AdminSmtpTab = () => {
       {err ? <Alert severity="error" sx={{ mb: 2 }} onClose={() => setErr('')}>{err}</Alert> : null}
 
       {loading ? (
-        <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
+        <SettingsSkeleton sections={1} rows={6} />
       ) : (
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Stack spacing={2}>

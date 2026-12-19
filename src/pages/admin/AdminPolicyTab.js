@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Paper, Typography, Button, Alert, Chip, Stack, Table, TableHead,
-  TableRow, TableCell, TableBody, IconButton, Tooltip, CircularProgress,
+  Box, Typography, Button, Alert, Chip, Stack, Table, TableHead,
+  TableRow, TableCell, TableBody, IconButton, Tooltip,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, FormControlLabel, Switch,
 } from '@mui/material';
 import {
@@ -11,8 +11,11 @@ import {
   Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import PasswordPolicyDialog from '../users/PasswordPolicyDialog';
+import { getActivePolicyApi } from '../../api/passwordPolicyApi';
+import { SettingsSection, SettingRow, SettingValue } from '../../components/SettingsSection';
 import { listTcdPolicyApi, updateTcdPolicyApi } from '../../api/tcdPolicyApi';
 import useESignGuard from '../../hooks/useESignGuard';
+import { RowsSkeleton } from '../../components/ui';
 
 /*
  * AdminPolicyTab — Policy tab for the unified /admin page.
@@ -37,27 +40,46 @@ const MODULE_LABEL = {
   CHANGE_CONTROL:   'Change Control',
 };
 
-const Section = ({ icon, title, subtitle, status, actions, children }) => (
-  <Paper variant="outlined" sx={{ mb: 2 }}>
-    <Box sx={{ p: 2.5, display: 'flex', gap: 2, alignItems: 'flex-start', borderBottom: 1, borderColor: 'divider' }}>
-      <Box sx={{
-        width: 44, height: 44, borderRadius: 2, display: 'grid', placeItems: 'center',
-        bgcolor: 'primary.light', color: 'primary.contrastText',
-      }}>
-        {icon}
-      </Box>
-      <Box sx={{ flex: 1 }}>
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography variant="subtitle1" fontWeight={700}>{title}</Typography>
-          {status && <Chip label={status} size="small" color="success" variant="outlined" />}
+const fmtDate = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`)
+  .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Read-only summary of the active password policy, one setting per row. */
+const PasswordPolicyRows = ({ p }) => {
+  const classes = [
+    p.upperCaseMin > 0 && `${p.upperCaseMin} upper-case`,
+    p.alphaMin > 0 && `${p.alphaMin} letter`,
+    p.numericMin > 0 && `${p.numericMin} number`,
+    p.specialCharMin > 0 && `${p.specialCharMin} special`,
+  ].filter(Boolean);
+  return (
+    <>
+      <SettingRow label="Length" hint="Minimum and maximum number of characters.">
+        <SettingValue>{p.passwordLengthMin}–{p.passwordLengthMax} characters</SettingValue>
+      </SettingRow>
+      <SettingRow label="Must contain" hint="At least this many of each character type.">
+        <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+          {classes.length ? classes.map((c) => <Chip key={c} label={c} size="small" />) : <SettingValue muted>No requirement</SettingValue>}
+          {p.dictionaryCheck && <Chip label="Not a common word" size="small" variant="outlined" />}
         </Stack>
-        <Typography variant="body2" color="text.secondary">{subtitle}</Typography>
-      </Box>
-      {actions}
-    </Box>
-    {children}
-  </Paper>
-);
+      </SettingRow>
+      <SettingRow label="Expiry" hint="Users must change their password after this many days.">
+        <SettingValue>{p.validPeriod ? `Every ${plural(p.validPeriod, 'day')}` : 'Never'}
+          {p.gracePeriodDays > 0 && ` · ${plural(p.gracePeriodDays, 'day')} grace`}</SettingValue>
+      </SettingRow>
+      <SettingRow label="Re-use" hint="Recent passwords that cannot be used again.">
+        <SettingValue>{p.previousPasswordAttemptTrack ? `Last ${plural(p.previousPasswordAttemptTrack, 'password')} blocked` : 'No restriction'}</SettingValue>
+      </SettingRow>
+      <SettingRow label="Lockout" hint="Failed sign-ins before the account is locked, and for how long.">
+        <SettingValue>After {plural(p.numberOfLoginAttempts, 'failed attempt')} · locked {plural(p.lockoutMinutes, 'minute')}</SettingValue>
+      </SettingRow>
+      <SettingRow label="In force since" hint="Who set this version.">
+        <SettingValue muted>{fmtDate(p.effectiveDate)}{p.createdBy ? ` · by ${p.createdBy}` : ''}
+          {p.updatedAt ? ` · updated ${fmtDate(p.updatedAt)}` : ''}</SettingValue>
+      </SettingRow>
+    </>
+  );
+};
 
 const TcdEditDialog = ({ open, row, onClose, onSaved }) => {
   const [form, setForm] = useState(row || {});
@@ -141,6 +163,20 @@ const TcdEditDialog = ({ open, row, onClose, onSaved }) => {
 
 const AdminPolicyTab = () => {
   const [pwOpen, setPwOpen] = useState(false);
+  const [pw, setPw]         = useState(null);
+  const [pwState, setPwState] = useState('loading'); // loading | ok | none | error
+
+  const fetchPw = async () => {
+    setPwState('loading');
+    try {
+      const { data } = await getActivePolicyApi();
+      const p = data?.data || null;
+      setPw(p); setPwState(p ? 'ok' : 'none');
+    } catch {
+      setPwState('error');
+    }
+  };
+  useEffect(() => { fetchPw(); }, []);
 
   const [tcdRows, setTcdRows]       = useState([]);
   const [tcdLoading, setTcdLoading] = useState(true);
@@ -167,39 +203,49 @@ const AdminPolicyTab = () => {
   };
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1040, mx: 'auto' }}>
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 0.5 }}>Policies</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-        Tenant-wide rules enforced across every QMS workflow.
-      </Typography>
+    <Box>
+      <Box sx={{ mb: 2.5 }}>
+        <Typography variant="h6" fontWeight={700}>Policies</Typography>
+        <Typography variant="body2" color="text.secondary">Tenant-wide rules enforced across every QMS workflow.</Typography>
+      </Box>
 
-      <Section
+      <SettingsSection
         icon={<PasswordIcon />}
-        title="Password Policy"
-        subtitle="Minimum length, character classes, expiry window, re-use lookback and lockout thresholds."
-        status="Active"
-        actions={
+        title="Password policy"
+        description="Applies to every user at their next password change or sign-in."
+        badge={pwState === 'ok' && <Chip label="Active" size="small" color="success" variant="outlined" />}
+        action={
           <Button variant="outlined" size="small" startIcon={<EditIcon />} onClick={() => setPwOpen(true)}>
-            Edit
+            Edit policy
           </Button>
         }
-      />
+      >
+        {pwState === 'loading' && (
+          <Box sx={{ px: 3 }}><RowsSkeleton rows={6} /></Box>
+        )}
+        {pwState === 'error' && (
+          <Box sx={{ p: 2 }}><Alert severity="error" action={<Button size="small" onClick={fetchPw}>Retry</Button>}>
+            Failed to load the password policy.</Alert></Box>
+        )}
+        {pwState === 'none' && (
+          <Box sx={{ p: 2 }}><Alert severity="info">No active password policy. Use Edit policy to create one.</Alert></Box>
+        )}
+        {pwState === 'ok' && <PasswordPolicyRows p={pw} />}
+      </SettingsSection>
 
-      <Section
+      <SettingsSection
         icon={<TcdIcon />}
-        title="TCD Policy — Target Closure Days"
-        subtitle="Per-module due-date config: max days, warning window and extension cap. One row per QMS module."
-        status="Active"
-        actions={
-          <Tooltip title="Refresh"><IconButton size="small" onClick={fetchTcd}>
+        title="Target closure days"
+        description="Due-date rules for each QMS record type: how long it may stay open, when it turns amber, and how many extensions it may take."
+        badge={<Chip label="Active" size="small" color="success" variant="outlined" />}
+        action={
+          <Tooltip title="Refresh"><IconButton size="small" onClick={fetchTcd} aria-label="Refresh target closure days">
             <RefreshIcon fontSize="small" />
           </IconButton></Tooltip>
         }
       >
         {tcdLoading ? (
-          <Box sx={{ display: 'grid', placeItems: 'center', py: 4 }}>
-            <CircularProgress size={24} />
-          </Box>
+          <Box sx={{ px: 3 }}><RowsSkeleton rows={5} /></Box>
         ) : tcdError ? (
           <Box sx={{ p: 2 }}><Alert severity="error">{tcdError}</Alert></Box>
         ) : (
@@ -262,17 +308,16 @@ const AdminPolicyTab = () => {
             </TableBody>
           </Table>
         )}
-      </Section>
+      </SettingsSection>
 
-      <Alert severity="info" variant="outlined" sx={{ mt: 2 }}>
+      <Alert severity="info" variant="outlined">
         <Typography variant="body2">
-          Phase 1 stores the TCD config and surfaces it here. Phase 2 wires each workflow
-          service to read from this table instead of its hard-coded due-date constant, so
-          compliance can tune limits without a code deploy.
+          Target closure days are stored here but workflows don't read them yet: each record type still
+          uses its built-in due-date limit until the workflow services are switched over.
         </Typography>
       </Alert>
 
-      <PasswordPolicyDialog open={pwOpen} onClose={() => setPwOpen(false)} />
+      <PasswordPolicyDialog open={pwOpen} onClose={() => { setPwOpen(false); fetchPw(); }} />
       <TcdEditDialog open={!!editing} row={editing} onClose={() => setEditing(null)} onSaved={onSaved} />
     </Box>
   );

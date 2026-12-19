@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box, Button, Chip, IconButton, Tooltip, TextField, MenuItem, Grid, Paper,
-  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Typography, Stack,
+  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Typography, Stack, Skeleton,
 } from '@mui/material';
 import {
   Add as AddIcon, Refresh as RefreshIcon, AssignmentInd as AssignIcon,
@@ -46,7 +46,7 @@ const LicensesPage = () => {
   const [page, setPage]       = useState(0);
   const [rowsPerPage, setRpp] = useState(10);
   const [total, setTotal]     = useState(0);
-  const [loading, setLoad]    = useState(false);
+  const [loading, setLoad]    = useState(true);
   const [error, setError]     = useState(null);
 
   // ── Generate dialog ──────────────────────────────────────
@@ -171,7 +171,7 @@ const LicensesPage = () => {
       </Box>
     )},
     { field: 'status', headerName: 'Status', minWidth: 110, renderCell: (row) => (
-      <Chip size="small" label={row.status} color={STATUS_COLOR[row.status] || 'default'} />
+      <Chip size="small" label={String(row.status || "").replace(/_/g, " ")} color={STATUS_COLOR[row.status] || 'default'} />
     )},
     { field: 'assignedToUsername', headerName: 'Assigned To', minWidth: 160,
       renderCell: (row) => row.assignedToUsername || <em style={{ opacity: 0.5 }}>—</em> },
@@ -217,7 +217,14 @@ const LicensesPage = () => {
         }
       />
 
-      {/* Stats */}
+      {/* Stats (placeholder tiles until they load) */}
+      {!stats && loading && (
+        <Grid container spacing={2} sx={{ mb: 2 }} aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <Grid item xs={6} sm={3} key={i}><Skeleton variant="rounded" animation="wave" height={84} sx={{ borderRadius: 2 }} /></Grid>
+          ))}
+        </Grid>
+      )}
       {stats && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           <Grid item xs={6} sm={3}><StatTile label="Total"     value={stats.total}     color="primary"  /></Grid>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Paper, Typography, Alert, Stack, Table, TableRow,
-  TableCell, TableBody, Switch, CircularProgress, Tooltip, Chip,
+  TableCell, TableBody, Switch, Tooltip, Chip,
   IconButton, Divider, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import {
@@ -12,6 +12,7 @@ import {
   myNotifyPrefsApi, setMyNotifyPrefApi, myDeliveryLogApi,
   myDigestApi, setMyDigestApi,
 } from '../../api/notifyPrefApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /*
  * NotificationPreferencesPage — Phase 4 Stage 8K.
@@ -57,7 +58,7 @@ const NotificationPreferencesPage = () => {
   const [log, setLog]           = useState([]);
   const [digest, setDigest]     = useState('IMMEDIATE');
   const [savingDigest, setSavingDigest] = useState(false);
-  const [loading, setLoading]   = useState(false);
+  const [loading, setLoading]   = useState(true);
   const [savingCode, setSavingCode] = useState(null);
   const [err, setErr]           = useState('');
 
@@ -169,7 +170,7 @@ const NotificationPreferencesPage = () => {
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
         <Paper variant="outlined" sx={{ flex: 2 }}>
           {loading ? (
-            <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
+            <Box sx={{ px: 2 }}><RowsSkeleton rows={8} /></Box>
           ) : (
             <>
               {GROUPS.map((grp) => (
@@ -223,7 +224,7 @@ const NotificationPreferencesPage = () => {
             code, outcome, and when it was dispatched.
           </Typography>
           <Divider sx={{ my: 1 }} />
-          {log.length === 0 ? (
+          {loading ? <RowsSkeleton rows={4} /> : log.length === 0 ? (
             <Typography variant="body2" color="text.secondary">No recent notifications.</Typography>
           ) : (
             <Stack spacing={1}>

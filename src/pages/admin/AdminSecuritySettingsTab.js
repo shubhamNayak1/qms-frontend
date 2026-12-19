@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Box, Paper, Typography, Button, Alert, Stack, Table, TableHead,
-  TableRow, TableCell, TableBody, IconButton, Tooltip, CircularProgress,
+  TableRow, TableCell, TableBody, IconButton, Tooltip,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
 } from '@mui/material';
 import { Edit as EditIcon, Refresh as RefreshIcon, Lock as LockIcon } from '@mui/icons-material';
@@ -9,6 +9,7 @@ import {
   listSecuritySettingsApi,
   saveSecuritySettingApi,
 } from '../../api/securitySettingsApi';
+import { RowsSkeleton } from '../../components/ui';
 
 /*
  * AdminSecuritySettingsTab — Phase 4 Stage 8J.
@@ -36,7 +37,7 @@ const KNOWN_KEYS = [
 
 const AdminSecuritySettingsTab = () => {
   const [rows, setRows]       = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);   // row object being edited
   const [editValue, setEditValue] = useState(''); // dialog input
   const [saving, setSaving]       = useState(false);
@@ -108,7 +109,7 @@ const AdminSecuritySettingsTab = () => {
 
       <Paper variant="outlined">
         {loading ? (
-          <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress /></Box>
+          <Box sx={{ px: 2 }}><RowsSkeleton rows={6} /></Box>
         ) : (
           <Table size="small">
             <TableHead>

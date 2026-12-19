@@ -6,6 +6,7 @@ import { AuthProvider } from './store/AuthContext';
 import { I18nProvider } from './i18n/I18nProvider';
 import { LiveAnnouncerProvider } from './a11y/LiveAnnouncer';
 import AppRoutes from './routes/AppRoutes';
+import ESignProvider from './components/ESignProvider';
 
 const App = () => (
   <ThemeProvider theme={theme}>
@@ -14,7 +15,9 @@ const App = () => (
       <LiveAnnouncerProvider>
         <BrowserRouter>
           <AuthProvider>
-            <AppRoutes />
+            <ESignProvider>
+              <AppRoutes />
+            </ESignProvider>
           </AuthProvider>
         </BrowserRouter>
       </LiveAnnouncerProvider>
