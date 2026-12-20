@@ -61,16 +61,16 @@ const ESignDialog = ({
 
   const handleSubmit = async (e) => {
     e?.preventDefault?.();
-    if (!password || comment.trim().length < 3) return;
+    if (!password) return;
     setBusy(true); setError(null);
     try {
       const res = await eSignApi({
         username,
         password,
         meaning: (meaning || 'Workflow transition').slice(0, 200),
-        // 21 CFR Part 11 — the signer's reason is kept on the audit trail of
-        // every entry this change writes and shown in reports.
-        comment: comment.trim(),
+        // 21 CFR Part 11 — password only. A reason the user already gave on
+        // the page (void reason, workflow remark) goes to the audit trail.
+        comment: comment.trim() || undefined,
       });
       // Token the change request carries (X-ESign-Token); see api/esignSession.
       const d = res?.data?.data;
@@ -131,21 +131,8 @@ const ESignDialog = ({
           sx={{ mb: 2 }}
           helperText="Locked to the logged-in user"
         />
-        {/* P1 · Batch-1 — optional free-text comment. Appended to the
-            audit entry alongside the automated "meaning" so inspectors
-            see the signer's own words, not just the system's label. */}
         <TextField
-          label="Reason for this change" required autoFocus
-          fullWidth multiline rows={2}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder="Why are you making this change? It is kept on the audit trail and shown in reports."
-          helperText={comment && comment.trim().length < 3 ? 'At least 3 characters' : ' '}
-          inputProps={{ maxLength: 500, autoComplete: 'off' }}
-          sx={{ mb: 2 }}
-        />
-        <TextField
-          label="Password" type="password" required fullWidth
+          label="Password" type="password" required fullWidth autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           /* Round-N (2026-07-04) tester CC-Point-2 · Issue 8: Chrome was
@@ -166,7 +153,7 @@ const ESignDialog = ({
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
         <Button type="submit" variant="contained" color="primary"
-                disabled={busy || !password || comment.trim().length < 3}>
+                disabled={busy || !password}>
           {busy ? 'Verifying…' : actionLabel}
         </Button>
       </DialogActions>
