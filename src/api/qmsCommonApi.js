@@ -24,7 +24,7 @@ export const updateLineItemApi = (recordType, recordId, lineItemId, data) =>
 
 // Rows inside a record are never deleted: they are voided with a reason and stay on the record.
 export const voidLineItemApi = (recordType, recordId, lineItemId, reason) =>
-  apiClient.post(`${root(recordType, recordId)}/line-items/${lineItemId}/void`, { reason });
+  apiClient.post(`${root(recordType, recordId)}/line-items/${lineItemId}/void`, { reason }, { esignReason: reason });
 
 // ── Department comments (multi-dept fan-out) ──
 export const listDeptCommentsApi = (recordType, recordId) =>
@@ -42,7 +42,7 @@ export const fillDeptCommentApi = (recordType, recordId, commentRowId, payload) 
 // Round-L (2026-06-27): soft-delete a PENDING dept-comment row so QA
 // can fix an accidental invite. Backend rejects COMPLETED rows.
 export const voidDeptCommentApi = (recordType, recordId, commentRowId, reason) =>
-  apiClient.post(`${root(recordType, recordId)}/department-comments/${commentRowId}/void`, { reason });
+  apiClient.post(`${root(recordType, recordId)}/department-comments/${commentRowId}/void`, { reason }, { esignReason: reason });
 
 // ── Round-N (2026-07-04) tester CC-Point-2 · Issue 6 ────────────
 // Department Action Items — each dept-comment row can carry many
@@ -63,7 +63,7 @@ export const updateDeptActionItemApi = (recordType, recordId, commentRowId, item
   apiClient.put(`${actionRoot(recordType, recordId, commentRowId)}/${itemId}`, payload);
 
 export const voidDeptActionItemApi = (recordType, recordId, commentRowId, itemId, reason) =>
-  apiClient.post(`${actionRoot(recordType, recordId, commentRowId)}/${itemId}/void`, { reason });
+  apiClient.post(`${actionRoot(recordType, recordId, commentRowId)}/${itemId}/void`, { reason }, { esignReason: reason });
 
 // ── Department attachments (per-dept file upload + Head QA approval) ──
 //
@@ -116,7 +116,7 @@ export const decideDeptAttachmentApi = (recordType, recordId, rowId, payload) =>
 
 // Soft-delete a non-APPROVED row (e.g. invited the wrong dept).
 export const voidDeptAttachmentApi = (recordType, recordId, rowId, reason) =>
-  apiClient.post(`${root(recordType, recordId)}/department-attachments/${rowId}/void`, { reason });
+  apiClient.post(`${root(recordType, recordId)}/department-attachments/${rowId}/void`, { reason }, { esignReason: reason });
 
 // Upload history for one dept-attachment row — newest first.
 export const getDeptAttachmentVersionsApi = (recordType, recordId, rowId) =>
