@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { Lock as LockIcon } from '@mui/icons-material';
 import { eSignApi } from '../api/authApi';
+import { setSignature } from '../api/esignSession';
 import { useAuth } from '../store/AuthContext';
 import useResponsiveDialog from '../hooks/useResponsiveDialog';
 
@@ -37,6 +38,7 @@ const ESignDialog = ({
   meaning,
   recordRef,
   actionLabel = 'Sign & continue',
+  defaultReason = '',
 }) => {
   const { user } = useAuth();
   const dlg = useResponsiveDialog();
@@ -49,26 +51,30 @@ const ESignDialog = ({
   useEffect(() => {
     if (open) {
       setPassword('');
-      setComment('');
+      setComment(defaultReason || '');
       setError(null);
       setBusy(false);
     }
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const username = user?.username || user?.email || '';
 
   const handleSubmit = async (e) => {
     e?.preventDefault?.();
-    if (!password) return;
+    if (!password || comment.trim().length < 3) return;
     setBusy(true); setError(null);
     try {
-      await eSignApi({
+      const res = await eSignApi({
         username,
         password,
-        meaning: meaning || 'Workflow transition',
-        // P1 · Batch-1 — optional signer comment goes to the audit entry.
-        comment: comment.trim() || undefined,
+        meaning: (meaning || 'Workflow transition').slice(0, 200),
+        // 21 CFR Part 11 — the signer's reason is kept on the audit trail of
+        // every entry this change writes and shown in reports.
+        comment: comment.trim(),
       });
+      // Token the change request carries (X-ESign-Token); see api/esignSession.
+      const d = res?.data?.data;
+      setSignature(d?.signatureToken, d?.expiresInSeconds);
       // success — hand the password + comment up to the caller.
       // Callers that pipe the signed workflow call into a single server-side
       // transition (which re-checks the password and writes the dedicated
@@ -129,16 +135,17 @@ const ESignDialog = ({
             audit entry alongside the automated "meaning" so inspectors
             see the signer's own words, not just the system's label. */}
         <TextField
-          label="Comment (optional)"
+          label="Reason for this change" required autoFocus
           fullWidth multiline rows={2}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Anything you want on the audit trail alongside this signature…"
+          placeholder="Why are you making this change? It is kept on the audit trail and shown in reports."
+          helperText={comment && comment.trim().length < 3 ? 'At least 3 characters' : ' '}
           inputProps={{ maxLength: 500, autoComplete: 'off' }}
           sx={{ mb: 2 }}
         />
         <TextField
-          label="Password" type="password" required fullWidth autoFocus
+          label="Password" type="password" required fullWidth
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           /* Round-N (2026-07-04) tester CC-Point-2 · Issue 8: Chrome was
@@ -159,7 +166,7 @@ const ESignDialog = ({
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
         <Button type="submit" variant="contained" color="primary"
-                disabled={busy || !password}>
+                disabled={busy || !password || comment.trim().length < 3}>
           {busy ? 'Verifying…' : actionLabel}
         </Button>
       </DialogActions>

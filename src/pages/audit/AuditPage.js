@@ -121,6 +121,8 @@ const normTrailRow = (r) => ({
   action: r.action || '-',
   module: r.module || r.entityType || '-',
   description: r.description || '-',
+  signatureReason: r.signatureReason || null,
+  signatureMeaning: r.signatureMeaning || null,
   ipAddress: r.ipAddress || '-',
   sessionId: r.sessionId || '-',
   userAgent: r.userAgent || '-',
@@ -1076,6 +1078,15 @@ const AuditPage = () => {
                                 the full rich-text diff in DiffViewer. */}
                             <SafeHtml html={row.description} plain maxLines={2}
                                       sx={{ fontSize: 12 }} />
+                            {row.signatureReason && (
+                              <Tooltip arrow placement="top"
+                                       title={row.signatureMeaning ? `Signed for: ${row.signatureMeaning}` : ''}>
+                                <Typography variant="caption" color="text.secondary"
+                                            sx={{ display: 'block', mt: 0.3, fontStyle: 'italic' }}>
+                                  Reason: {row.signatureReason}
+                                </Typography>
+                              </Tooltip>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Typography variant="caption" fontFamily="monospace" color="text.secondary">{row.ipAddress}</Typography>

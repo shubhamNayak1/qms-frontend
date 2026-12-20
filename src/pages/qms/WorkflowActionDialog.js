@@ -130,6 +130,7 @@ const WorkflowActionDialog = ({ open, onClose, onConfirm, action, actionLabel, r
         meaning={`${label}${recordTitle ? ' — ' + recordTitle : ''}`}
         recordRef={recordTitle}
         actionLabel={loading ? 'Processing…' : label}
+        defaultReason={comment.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)}
       />
     </Dialog>
   );

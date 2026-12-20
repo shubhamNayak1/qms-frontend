@@ -1,6 +1,10 @@
 import axios from 'axios';
-import { getToken, removeToken } from '../utils/helpers';
+import { getToken, removeToken, getUser } from '../utils/helpers';
 import { ROUTES } from '../utils/constants';
+import { requestESignature } from '../components/ESignProvider';
+import {
+  ESIGN_HEADER, needsSignature, describeChange, takeSignature, touchSignature, clearSignature,
+} from './esignSession';
 
 // All successful API calls return response.data where:
 //   response.data.success       = true/false
@@ -31,13 +35,63 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+// 21 CFR Part 11 — every change (create / update / disable / void / workflow
+// move) is electronically signed. A change request with no signature of the
+// current action opens the signature dialog (password + reason); the server
+// verifies the password and answers with a token, sent here as X-ESign-Token.
+// Several requests at once share one dialog.
+let signing = null;
+
+const currentUserId = () => getUser()?.id ?? null;
+
+const signFor = (config) => {
+  if (!signing) {
+    signing = requestESignature({
+      meaning: config.esignMeaning || describeChange(config.method, config.url),
+      recordRef: config.esignRecordRef,
+      defaultReason: config.esignReason,
+      actionLabel: 'Sign & save',
+    }).then(() => takeSignature())
+      .finally(() => { signing = null; });
+  }
+  return signing;
+};
+
+apiClient.interceptors.request.use(async (config) => {
+  if (!getToken() || config.skipESign || config.headers?.[ESIGN_HEADER]) return config;
+  if (!needsSignature(config.method, config.url, currentUserId())) return config;
+  let sig = takeSignature();
+  if (!sig) sig = await signFor(config);
+  if (!sig) {
+    return Promise.reject(Object.assign(new Error('Electronic signature required'), {
+      response: { data: { message: 'Electronic signature required. The change was not saved.' } },
+    }));
+  }
+  config.headers[ESIGN_HEADER] = sig;
+  return config;
+});
+
 // Handle 401 — only redirect to login when we truly have no valid session.
 // 401 on a DATA endpoint while a token exists = Spring Security returning 401
 // instead of 403 for insufficient permissions → don't logout, just reject.
 apiClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
+  (response) => {
+    const sig = response.config?.headers?.[ESIGN_HEADER];
+    if (sig) touchSignature(sig);
+    return response;
+  },
+  async (error) => {
     const status = error.response?.status;
+    const cfg = error.config;
+
+    // Signature expired or not accepted: sign again once, then resend.
+    if (status === 428 && error.response?.data?.code === 'ESIGN_REQUIRED' && cfg && !cfg._esignRetried) {
+      clearSignature();
+      cfg._esignRetried = true;
+      if (cfg.headers) delete cfg.headers[ESIGN_HEADER];
+      return apiClient(cfg);
+    }
+    if (cfg?.headers?.[ESIGN_HEADER]) touchSignature(cfg.headers[ESIGN_HEADER]);
     const url = error.config?.url || '';
     const hasToken = !!getToken();
 

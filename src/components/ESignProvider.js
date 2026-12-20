@@ -18,7 +18,7 @@ import ESignDialog from './ESignDialog';
 
 let opener = null;
 
-export const SIGNATURE_CANCELLED = 'Electronic signature cancelled. The record was not moved.';
+export const SIGNATURE_CANCELLED = 'Electronic signature cancelled. Nothing was changed.';
 
 export const requestESignature = (cfg = {}) => {
   if (!opener) {
@@ -66,6 +66,7 @@ const ESignProvider = ({ children }) => {
         meaning={pending?.cfg?.meaning}
         recordRef={pending?.cfg?.recordRef}
         actionLabel={pending?.cfg?.actionLabel || 'Sign & continue'}
+        defaultReason={pending?.cfg?.defaultReason}
       />
     </>
   );
