@@ -22,7 +22,8 @@ import { RowsSkeleton } from '../../components/ui';
  */
 
 const RECORD_TYPES = ['CAPA', 'DEVIATION', 'CHANGE_CONTROL', 'INCIDENT', 'MARKET_COMPLAINT', 'AUDIT_EVENT'];
-const ACTIONS      = ['NOOP', 'ARCHIVE', 'PURGE'];
+// Nothing is ever deleted: the strongest retention action is Archive (record kept, read-only).
+const ACTIONS      = ['NOOP', 'ARCHIVE'];
 
 const actionColor = (a) => ({ NOOP: 'default', ARCHIVE: 'warning', PURGE: 'error' }[a] || 'default');
 
@@ -83,7 +84,8 @@ const PolicyDialog = ({ open, onClose, initial, onSaved }) => {
                      helperText="How long to keep after record's terminal date (e.g. 2555 ≈ 7 years)"
                      fullWidth required />
           <TextField select label="Action at expiry" value={action}
-                     onChange={(e) => setAction(e.target.value)} fullWidth>
+                     onChange={(e) => setAction(e.target.value)} fullWidth
+                     helperText="Archive keeps the record and marks it archived. Records are never deleted.">
             {ACTIONS.map((a) => <MenuItem key={a} value={a}>{a}</MenuItem>)}
           </TextField>
           <FormControlLabel
@@ -126,7 +128,7 @@ const PoliciesPanel = () => {
   useEffect(reload, [reload]);
 
   const handleRunNow = () => {
-    if (!window.confirm('Run the retention sweep now? Archives / purges are not reversible.')) return;
+    if (!window.confirm('Run the retention sweep now? Closed records past their retention period will be archived (kept, not deleted).')) return;
     setSweep(true); setSweepRes(null);
     runRetentionSweepApi()
       .then(({ data }) => setSweepRes(data?.data || data || {}))
