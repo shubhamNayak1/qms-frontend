@@ -20,9 +20,10 @@ export const activeWorkflowApi   = (recordType) =>
 export const currentWorkflowApi  = (recordType) =>
   apiClient.get(`/api/v1/admin/workflows/current/${recordType}`);
 
-// The server fills the new draft with a copy of the live workflow.
-export const createWorkflowDraftApi = (body) =>
-  apiClient.post('/api/v1/admin/workflows/drafts', body);
+// One save for everything changed in the designer: { id?, recordType, name, narrative, moves, fields }.
+// Without an id the server creates the next version first. All changes are saved, or none.
+export const saveWorkflowDraftApi = (body) =>
+  apiClient.post('/api/v1/admin/workflows/drafts', body, { esignMeaning: 'Save workflow draft' });
 
 export const activateWorkflowApi = (id, signaturePassword, reason) =>
   apiClient.post(`/api/v1/admin/workflows/${id}/activate`, null, {
@@ -38,16 +39,8 @@ export const useBuiltInWorkflowApi = (recordType, signaturePassword, reason) =>
 export const listTransitionsApi = (id) =>
   apiClient.get(`/api/v1/admin/workflows/${id}/transitions`);
 
-export const saveTransitionApi = (definitionId, body) =>
-  apiClient.post(`/api/v1/admin/workflows/${definitionId}/transitions`, body);
-
 // The form of every step in a version: { STATUS: [{ key, label, locked, canRequire, visible, required }] }.
 export const workflowFieldsApi = (id) => apiClient.get(`/api/v1/admin/workflows/${id}/fields`);
-export const saveWorkflowFieldApi = (id, body) => apiClient.put(`/api/v1/admin/workflows/${id}/fields`, body);
-
-// Transitions are never deleted: they are disabled and can be enabled again.
-export const disableTransitionApi = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/disable`);
-export const enableTransitionApi  = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/enable`);
 
 export const effectiveRuleApi = (recordType, fromStatus) =>
   apiClient.get(`/api/v1/admin/workflows/effective/${recordType}/${fromStatus}`);

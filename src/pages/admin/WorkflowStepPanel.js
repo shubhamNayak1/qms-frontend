@@ -39,7 +39,7 @@ const WorkflowStepPanel = ({ stage, who, editable, busy, nextOptions, onNext, on
       )}
       <Stack spacing={1}>
         {stage.moves.map((m) => (
-          <Stack key={m.id || m.toStatus} direction="row" alignItems="center" spacing={1} sx={{ opacity: m.disabled ? 0.6 : 1 }}>
+          <Stack key={m.toStatus} direction="row" alignItems="center" spacing={1} sx={{ opacity: m.disabled ? 0.6 : 1 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="body2" fontWeight={600}>{m.actionLabel}</Typography>
               <Typography variant="caption" color="text.secondary">
