@@ -529,7 +529,10 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           {record.incidentSubType && <Grid item xs={6}><Typography variant="body2"><strong>Sub-Type:</strong> {record.incidentSubType}</Typography></Grid>}
           {record.location && <Grid item xs={6}><Typography variant="body2"><strong>Location:</strong> {record.location}</Typography></Grid>}
           {record.occurrenceDate && <Grid item xs={6}><Typography variant="body2"><strong>Occurrence Date:</strong> {formatDate(record.occurrenceDate)}</Typography></Grid>}
-          {record.immediateAction && <Grid item xs={12}><Typography variant="body2"><strong>Immediate Action:</strong> {record.immediateAction}</Typography></Grid>}
+          <Grid item xs={12}>
+            {roHtml('Description', record.description)}
+            {roHtml('Immediate Action', record.immediateAction)}
+          </Grid>
         </Grid>
       );
       case 'PENDING_HOD': return <>{roHtml('Investigation Details', record.investigationDetails)}{roHtml('Risk Assessment', record.riskAssessment)}</>;

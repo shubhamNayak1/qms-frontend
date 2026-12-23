@@ -22,6 +22,7 @@ import RichTextField from '../../components/RichTextField';
 import { liveActions, liveStages, missingExtra } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
+import { CAPA_SOURCES } from './qmsConstants';
 
 /**
  * CapaStagePanel — stage-aware editable form for CAPA.
@@ -819,13 +820,10 @@ const CapaStagePanel = ({ record, onUpdated }) => {
                 options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
               { key: 'capaType',    label: 'CAPA Type',   type: 'select',   xs: 6,
                 options: ['Corrective','Preventive','Both'] },
-              /* P1 · Batch-4 — CAPA Source is a canonical TRackQS picklist.
-                  The first three (System / Equipment / Other) are the Baseras
-                  additions; the rest are the historical seed list kept so
-                  existing records keep rendering their source. */
+              /* An older source that is no longer offered still shows on its record. */
               { key: 'source',      label: 'Source',      type: 'select',   xs: 12,
-                options: ['System', 'Equipment', 'Other',
-                          'Audit', 'Complaint', 'Deviation', 'Inspection', 'Internal'] },
+                options: !record.source || CAPA_SOURCES.includes(record.source)
+                  ? CAPA_SOURCES : [...CAPA_SOURCES, record.source] },
               { key: 'description', label: 'Description', type: 'richtext', xs: 12 },
             ]}
           />

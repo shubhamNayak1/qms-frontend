@@ -22,6 +22,7 @@ import { listDepartmentsApi } from '../../api/orgApi';
 import ESignDialog from '../../components/ESignDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import RichTextField from '../../components/RichTextField';
+import { CAPA_SOURCES } from './qmsConstants';
 import { getDocumentsApi } from '../../api/dmsApi';
 import { useAuth } from '../../store/AuthContext';
 import { FieldHelpProvider, useFieldHelpContext } from '../../hooks/FieldHelpProvider';
@@ -457,9 +458,7 @@ const CapaDialogBody = ({ p, form, setForm, isExisting, user }) => {
         that cover a CAPA raised for a system / equipment failure with
         no upstream Deviation; the rest are the historical seed list. */}
     <F {...p} label="Source" name="source"
-       options={['System', 'Equipment', 'Other',
-                 'Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
-                 'Deviation', 'Change Control', 'Market Complaint']} />
+       options={CAPA_SOURCES} />
     <F {...p} label="Reference Document No." name="referenceDocumentNo"
        helperText="SOP / protocol / spec this CAPA traces back to." />
     <F {...p} label="Product Name" name="productName" />
