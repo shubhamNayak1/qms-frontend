@@ -48,7 +48,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Initiation',
     actor: 'Initiator',
     helper: 'Review what you captured below. When ready, click Submit for Review to forward the complaint to a peer reviewer.',
-    fields: ['title','priority','customerName','productMaterial','batchNumber','complaintDescription'],
+    fields: ['title','priority','customerName','productName','batchNumber','description'],
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -276,9 +276,9 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           title:                form.title                ?? record.title,
           priority:             form.priority             ?? record.priority,
           customerName:         form.customerName         ?? '',
-          productMaterial:      form.productMaterial      ?? '',
+          productName:          form.productName          ?? '',
           batchNumber:          form.batchNumber          ?? '',
-          complaintDescription: form.complaintDescription ?? '',
+          description:          form.description          ?? '',
         });
       }
       // Step 1 — persist field updates if any (non-DRAFT stages only).
@@ -382,6 +382,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           {record.batchNumber && <Grid item xs={6}><Typography variant="body2"><strong>Batch:</strong> {record.batchNumber}</Typography></Grid>}
           {record.complaintCategory && <Grid item xs={6}><Typography variant="body2"><strong>Category:</strong> {record.complaintCategory}</Typography></Grid>}
           {record.receivedDate && <Grid item xs={6}><Typography variant="body2"><strong>Received:</strong> {formatDate(record.receivedDate)}</Typography></Grid>}
+          <Grid item xs={12}>{roHtml('Complaint Description', record.description)}</Grid>
         </Grid>
       );
       case 'PENDING_HOD': return null;
@@ -508,9 +509,9 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
               { key: 'priority',             label: 'Priority',           type: 'select',   xs: 6,
                 options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
               { key: 'customerName',         label: 'Customer Name',      type: 'text',     xs: 6 },
-              { key: 'productMaterial',      label: 'Product / Material', type: 'text',     xs: 6 },
+              { key: 'productName',          label: 'Product / Material', type: 'text',     xs: 6 },
               { key: 'batchNumber',          label: 'Batch No.',          type: 'text',     xs: 6 },
-              { key: 'complaintDescription', label: 'Complaint Description', type: 'textarea', xs: 12 },
+              { key: 'description',          label: 'Complaint Description', type: 'richtext', xs: 12 },
             ]}
           />
         </Box>

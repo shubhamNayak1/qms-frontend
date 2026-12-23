@@ -458,6 +458,10 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           priority:      form.priority      ?? record.priority,
           deviationType: form.deviationType ?? '',
           productBatch:  form.productBatch  ?? '',
+          batchNumber:   form.batchNumber   ?? '',
+          arNumber:      form.arNumber      ?? '',
+          equipmentNo:   form.equipmentNo   ?? '',
+          documentNo:    form.documentNo    ?? '',
           processArea:   form.processArea   ?? '',
           description:   form.description   ?? '',
         });
@@ -562,8 +566,13 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       case 'DRAFT': return (
         <Grid container spacing={1}>
           {record.deviationType && <Grid item xs={6}><Typography variant="body2"><strong>Type:</strong> {record.deviationType}</Typography></Grid>}
-          {record.productBatch && <Grid item xs={6}><Typography variant="body2"><strong>Batch:</strong> {record.productBatch}</Typography></Grid>}
+          {record.productBatch && <Grid item xs={6}><Typography variant="body2"><strong>Product / Batch:</strong> {record.productBatch}</Typography></Grid>}
           {record.processArea && <Grid item xs={6}><Typography variant="body2"><strong>Process Area:</strong> {record.processArea}</Typography></Grid>}
+          {record.batchNumber && <Grid item xs={6}><Typography variant="body2"><strong>Batch No.:</strong> {record.batchNumber}</Typography></Grid>}
+          {record.arNumber && <Grid item xs={6}><Typography variant="body2"><strong>AR No.:</strong> {record.arNumber}</Typography></Grid>}
+          {record.equipmentNo && <Grid item xs={6}><Typography variant="body2"><strong>Equipment No.:</strong> {record.equipmentNo}</Typography></Grid>}
+          {record.documentNo && <Grid item xs={6}><Typography variant="body2"><strong>Document / SOP No.:</strong> {record.documentNo}</Typography></Grid>}
+          <Grid item xs={12}>{roHtml('Description', record.description)}</Grid>
           {record.impactAssessment && <Grid item xs={12}><Typography variant="body2"><strong>Impact:</strong> {record.impactAssessment}</Typography></Grid>}
         </Grid>
       );
@@ -571,8 +580,9 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       case 'PENDING_QA_REVIEW': return null;
       case 'PENDING_RA_REVIEW': return (
         <Typography variant="body2">
-          Regulatory Submission Required: <strong>{record.regulatorySubmissionRequired ? 'Yes' : 'No'}</strong>
-          {record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
+          Regulatory Submission Required: <strong>{record.regulatorySubmissionRequired == null ? 'Not recorded'
+            : record.regulatorySubmissionRequired ? 'Yes' : 'No'}</strong>
+          {record.regulatorySubmissionRequired && record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
         </Typography>
       );
       case 'PENDING_HEAD_QA': return null;

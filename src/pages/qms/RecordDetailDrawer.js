@@ -1259,14 +1259,12 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             Round-3 R14 + R30: For every module that has a per-stage embedded
             action bar (CC + CAPA + Deviation + Incident + MarketComplaint),
             hide this drawer footer at the stages where the panel renders its
-            own bottom bar. DRAFT and terminal states have no panel buttons,
-            so the drawer footer remains so the Initiator can Submit and so
-            terminal records can be reopened. */}
+            own bottom bar. Terminal states have no panel buttons, so the
+            drawer footer remains so those records can be reopened. */}
         {record && (() => {
-          // Round-5 I1: CC now has a DRAFT descriptor + Submit handler in
-          // the panel, so DRAFT joins the panel-owns-buttons list (CC only).
-          // Other modules' DRAFT still uses the drawer footer.
+          // DRAFT included: a second Submit down here would skip saving the form's edits.
           const panelStages = [
+            'DRAFT',
             // Round-L (2026-06-27): PENDING_REVIEW added — every module's
             // panel now owns the action buttons at the peer-review stage
             // (Submit-to-HOD + Send-back-to-Initiator live on the
@@ -1278,11 +1276,9 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             'PENDING_HEAD_QA','PENDING_INVESTIGATION','PENDING_ATTACHMENTS',
             'PENDING_VERIFICATION','PENDING_VERIFICATION_REVIEW',
           ];
-          const ccOwnsDraft = moduleKey === 'changeControl' && record.status === 'DRAFT';
           const panelOwnsButtons = (['changeControl','capa','deviation',
                                      'incident','marketComplaint'].includes(moduleKey)
-                                   && panelStages.includes(record.status))
-                                 || ccOwnsDraft;
+                                   && panelStages.includes(record.status));
           if (panelOwnsButtons) return null;
           return (
             <Paper elevation={3} sx={{ px: 3, py: 2, borderTop: '1px solid', borderColor: 'divider' }}>
