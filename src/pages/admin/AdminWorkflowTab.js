@@ -88,7 +88,9 @@ const draftStages = (flow, transitions, fields) => {
       status,
       fields: fields[status] || [],
       moves: rows.map((t) => ({ ...t, kind: kindOf(t),
-        performedBy: liveMoves.find((m) => m.toStatus === t.toStatus)?.performedBy }))
+        performedBy: (liveMoves.find((m) => m.toStatus === t.toStatus)
+        // A new move is made by whoever sends records on from this step.
+        || liveMoves.find((m) => m.kind === 'FORWARD'))?.performedBy }))
         .sort((a, b) => (a.disabled ? 1 : 0) - (b.disabled ? 1 : 0) || rank.indexOf(a.kind) - rank.indexOf(b.kind)),
     };
   });
