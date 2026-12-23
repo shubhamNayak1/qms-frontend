@@ -11,6 +11,7 @@ import {
 } from '@mui/icons-material';
 import { formatDate, formatDateTimeAmPm } from '../../utils/helpers';
 import QmsLineItemsSection from './QmsLineItemsSection';
+import RichTextField from '../../components/RichTextField';
 
 /**
  * LinearFlow — shared building blocks for the Round-4 linear-stage layout.
@@ -65,6 +66,9 @@ export const SectionStamp = ({ actor, when, label = 'by' }) => {
   );
 };
 
+// Older descriptions are plain text; keep their line breaks in the rich-text box.
+const asHtml = (v) => (!v || /<[a-z]/i.test(v) ? v || '' : v.replace(/\n/g, '<br>'));
+
 // ── InitiatorSubmissionView ───────────────────────────────────
 // Round-L (2026-06-27): every module's panel needs to surface the
 // Initiator-captured fields at the Initiation (DRAFT) and Peer Review
@@ -97,7 +101,7 @@ export const InitiatorSubmissionView = ({
   // read-only rows via the `extras` list.
   //
   // Schema entry shape:
-  //   { key, label, type: 'text'|'textarea'|'select'|'date',
+  //   { key, label, type: 'text'|'textarea'|'richtext'|'select'|'date',
   //     options?: string[], xs?: number, required?: boolean }
   editable = false,
   form,
@@ -176,6 +180,11 @@ export const InitiatorSubmissionView = ({
                   {(f.options || []).map((o) =>
                     <option key={o} value={o}>{o}</option>)}
                 </TextField>
+              ) : f.type === 'richtext' ? (
+                <RichTextField
+                  label={f.label} required={!!f.required}
+                  value={asHtml(form?.[f.key])}
+                  onChange={(v) => setForm?.((p) => ({ ...p, [f.key]: v }))} />
               ) : f.type === 'date' ? (
                 <TextField
                   label={f.label} type="date" fullWidth size="small"

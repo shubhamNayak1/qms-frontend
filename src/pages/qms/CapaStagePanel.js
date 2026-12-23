@@ -19,7 +19,10 @@ import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
+import { CAPA_SOURCES } from './qmsConstants';
 
 /**
  * CapaStagePanel — stage-aware editable form for CAPA.
@@ -336,10 +339,20 @@ const FieldEditor = ({ name, form, setForm }) => {
   }
 };
 
+/** The server asks for a written reason when the target date is over 30 days away. */
+const isLongTargetDate = (date) => {
+  if (!date) return false;
+  const limit = new Date();
+  limit.setHours(0, 0, 0, 0);
+  limit.setDate(limit.getDate() + 30);
+  return new Date(`${String(date).slice(0, 10)}T00:00:00`) > limit;
+};
+
 const CapaStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
 
   const [form, setForm]       = useState({});
   const [comment, setComment] = useState('');
@@ -418,7 +431,14 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             ? 'Every scheduled effectiveness cycle was accepted. The CAPA is verified effective.'
             : 'The CAPA is closed. The responsible department now runs through each scheduled effectiveness cycle below; QA reviews each one.'}
         </Typography>
-        <QmsCapaAssessmentsSection capaId={record.id} onUpdated={onUpdated} />
+        {record.tcdJustification && (
+          <Box sx={{ mb: 1 }}>
+            <Typography variant="caption" fontWeight={700} color="text.secondary"
+                        textTransform="uppercase" letterSpacing={0.4}>TCD Justification</Typography>
+            <SafeHtml html={record.tcdJustification} />
+          </Box>
+        )}
+        <QmsCapaAssessmentsSection capaId={record.id} rights={record.workflow} onUpdated={onUpdated} />
       </Paper>
     );
   }
@@ -440,7 +460,8 @@ const CapaStagePanel = ({ record, onUpdated }) => {
 
   // Special: PENDING_VERIFICATION_REVIEW → CLOSED is the Head QA's closure
   // moment where they ALSO pick the assessment frequency + count.
-  const isClosingMoment = status === 'PENDING_VERIFICATION_REVIEW';
+  const isClosingMoment = live.edited ? live.next === 'CLOSED'
+                                      : status === 'PENDING_VERIFICATION_REVIEW';
 
   // Fields this stage must fill before it can forward (mirrors the
   // backend StageRequiredFields check).
@@ -454,11 +475,22 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       const v = form[k] !== undefined ? form[k] : record?.[k];
       return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
     })
-    .map(([, label]) => label);
+    .map(([, label]) => label)
+    .concat(missingExtra(record, form));
 
-  const submit = async (action) => {
+  // Stages whose actions save the form; the others only move the record.
+  const savesForm = status === 'DRAFT' || desc.fields.length > 0
+                 || isClosingMoment || status === 'PENDING_HEAD_QA';
+  const needsTcdReason = savesForm && isLongTargetDate(record?.targetCompletionDate);
+  const tcdReason = form.tcdJustification ?? record?.tcdJustification ?? '';
+
+  const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
+    if (needsTcdReason && !stripHtmlForRequired(tcdReason)) {
+      setError(`Fill in TCD Justification: the target date (${formatDate(record.targetCompletionDate)}) is more than 30 days away.`);
+      return;
+    }
     if (action === 'approve' && missingRequired.length > 0) {
       setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
       return;
@@ -492,6 +524,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           capaType:    form.capaType    ?? '',
           source:      form.source      ?? '',
           description: form.description ?? '',
+          ...(needsTcdReason && { tcdJustification: tcdReason }),
         });
       }
 
@@ -504,13 +537,14 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           title:    record.title,
           priority: record.priority,
           ...form,
+          ...(needsTcdReason && { tcdJustification: tcdReason }),
         };
-        if (isClosingMoment && action === 'approve') {
+        if (isClosingMoment && (action === 'approve' || action === 'close')) {
           payload.assessmentFrequency = freq;
           payload.assessmentCount = Number(count) || 0;
         }
         // Round-4 G5: at Head QA the workflow Remark IS the Approval Comment.
-        if (status === 'PENDING_HEAD_QA' && action === 'approve') {
+        if (status === 'PENDING_HEAD_QA' && (action === 'approve' || action === 'close')) {
           payload.approvalComments = comment.trim();
         }
         await updateCapaApi(record.id, payload);
@@ -545,6 +579,9 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             comment: comment.trim(),
           });
           break;
+        case 'moveTo':
+          await transitionCapaApi(record.id, { targetStatus: moveTarget, comment: comment.trim() });
+          break;
         case 'transition':
           await transitionCapaApi(record.id, {
             targetStatus: desc.secondary.target,
@@ -563,7 +600,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   };
 
   // ── Round-4 L6 linear-flow ──────────────────────────────────────
-  const CAPA_STAGES = [
+  const CAPA_STAGES = liveStages([
     { key: 'DRAFT',                       title: 'Initiation' },
     // Round-L: peer-review gate between Initiation and HOD.
     { key: 'PENDING_REVIEW',              title: 'Peer Review' },
@@ -579,7 +616,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     { key: 'PENDING_VERIFICATION',        title: 'Verification (Add)' },
     { key: 'PENDING_VERIFICATION_REVIEW', title: 'Verification Review' },
     { key: 'CLOSED',                      title: 'Closed' },
-  ];
+  ], record);
   const capaCurrentIdx = CAPA_STAGES.findIndex((s) => s.key === status);
   const capaStageState = (stage, idx) => {
     if (stage.optional && stage.skipReason && idx < capaCurrentIdx) return 'skipped';
@@ -738,6 +775,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentAttachmentsSection
             commonSlug="capa"
+            rights={record.workflow}
             recordId={record.id}
             currentUser={currentUser}
           />
@@ -782,14 +820,11 @@ const CapaStagePanel = ({ record, onUpdated }) => {
                 options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
               { key: 'capaType',    label: 'CAPA Type',   type: 'select',   xs: 6,
                 options: ['Corrective','Preventive','Both'] },
-              /* P1 · Batch-4 — CAPA Source is a canonical TRackQS picklist.
-                  The first three (System / Equipment / Other) are the Baseras
-                  additions; the rest are the historical seed list kept so
-                  existing records keep rendering their source. */
+              /* An older source that is no longer offered still shows on its record. */
               { key: 'source',      label: 'Source',      type: 'select',   xs: 12,
-                options: ['System', 'Equipment', 'Other',
-                          'Audit', 'Complaint', 'Deviation', 'Inspection', 'Internal'] },
-              { key: 'description', label: 'Description', type: 'textarea', xs: 12 },
+                options: !record.source || CAPA_SOURCES.includes(record.source)
+                  ? CAPA_SOURCES : [...CAPA_SOURCES, record.source] },
+              { key: 'description', label: 'Description', type: 'richtext', xs: 12 },
             ]}
           />
         </Box>
@@ -797,6 +832,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
 
       {/* Round-M (2026-06-27) — skip at DRAFT since InitiatorSubmissionView
           already renders the editable Initiator fields above. */}
+      <ExtraRequiredNote record={record} form={form} />
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
@@ -804,6 +840,16 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           ))}
         </Grid>
       )}
+
+      {needsTcdReason ? (
+        <Box sx={{ mb: 2 }}>
+          <RichTextField
+            label="TCD Justification" required
+            value={tcdReason}
+            onChange={(val) => setForm((p) => ({ ...p, tcdJustification: val }))}
+            placeholder={`Why the target completion date (${formatDate(record.targetCompletionDate)}) is more than 30 days away.`} />
+        </Box>
+      ) : roField('TCD Justification', record.tcdJustification)}
 
       {/* Closure moment — Head QA picks the effectiveness assessment schedule. */}
       {isClosingMoment && (
@@ -864,6 +910,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -882,6 +929,14 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
+
+        {live.extras.map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
 
         {desc.secondary && (
           <Button variant="outlined" onClick={() => submit('transition')}
@@ -890,7 +945,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {status === 'PENDING_HOD' && !live.edited && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"
@@ -902,6 +957,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {live.canReject && (
         <Tooltip title="Reject this record">
           <span>
             <Button
@@ -914,6 +970,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
       </StickyActionBar>
     </Box>
   );

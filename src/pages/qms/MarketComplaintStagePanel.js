@@ -18,6 +18,8 @@ import {
 } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
 /**
@@ -46,7 +48,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Initiation',
     actor: 'Initiator',
     helper: 'Review what you captured below. When ready, click Submit for Review to forward the complaint to a peer reviewer.',
-    fields: ['title','priority','customerName','productMaterial','batchNumber','complaintDescription'],
+    fields: ['title','priority','customerName','productName','batchNumber','description'],
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -179,7 +181,8 @@ const FieldEditor = ({ name, form, setForm }) => {
 // ──────────────────────────────────────────────────────────────────
 const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
 
   const [form, setForm]       = useState({});
   const [comment, setComment] = useState('');
@@ -246,9 +249,10 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
       const v = form[k] !== undefined ? form[k] : record?.[k];
       return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
     })
-    .map(([, label]) => label);
+    .map(([, label]) => label)
+    .concat(missingExtra(record, form));
 
-  const submit = async (action) => {
+  const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
     if (action === 'approve' && missingRequired.length > 0) {
@@ -272,9 +276,9 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           title:                form.title                ?? record.title,
           priority:             form.priority             ?? record.priority,
           customerName:         form.customerName         ?? '',
-          productMaterial:      form.productMaterial      ?? '',
+          productName:          form.productName          ?? '',
           batchNumber:          form.batchNumber          ?? '',
-          complaintDescription: form.complaintDescription ?? '',
+          description:          form.description          ?? '',
         });
       }
       // Step 1 — persist field updates if any (non-DRAFT stages only).
@@ -315,6 +319,9 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
             comment: comment.trim(),
           });
           break;
+        case 'moveTo':
+          await transitionComplaintApi(record.id, { targetStatus: moveTarget, comment: comment.trim() });
+          break;
         case 'transition':
           await transitionComplaintApi(record.id, {
             targetStatus: desc.secondary.target,
@@ -335,7 +342,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   // ── Round-4 L3 linear-flow ──────────────────────────────────────
   // Walk canonical MC stages. Show past stages with actor stamp; render
   // editable form for current; hide future stages entirely.
-  const MC_STAGES = [
+  const MC_STAGES = liveStages([
     { key: 'DRAFT',                 title: 'Initiation' },
     // Round-L: peer-review gate.
     { key: 'PENDING_REVIEW',        title: 'Peer Review' },
@@ -346,7 +353,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
       skipReason: deptComments.length === 0 ? 'No departments invited' : null },
     { key: 'PENDING_HEAD_QA',       title: 'Approval by Head QA' },
     { key: 'CLOSED',                title: 'Closed' },
-  ];
+  ], record);
   const mcCurrentIdx = MC_STAGES.findIndex((s) => s.key === status);
   const stageState = (stage, idx) => {
     if (stage.optional && stage.skipReason && idx < mcCurrentIdx) return 'skipped';
@@ -375,6 +382,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           {record.batchNumber && <Grid item xs={6}><Typography variant="body2"><strong>Batch:</strong> {record.batchNumber}</Typography></Grid>}
           {record.complaintCategory && <Grid item xs={6}><Typography variant="body2"><strong>Category:</strong> {record.complaintCategory}</Typography></Grid>}
           {record.receivedDate && <Grid item xs={6}><Typography variant="body2"><strong>Received:</strong> {formatDate(record.receivedDate)}</Typography></Grid>}
+          <Grid item xs={12}>{roHtml('Complaint Description', record.description)}</Grid>
         </Grid>
       );
       case 'PENDING_HOD': return null;
@@ -501,14 +509,15 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
               { key: 'priority',             label: 'Priority',           type: 'select',   xs: 6,
                 options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
               { key: 'customerName',         label: 'Customer Name',      type: 'text',     xs: 6 },
-              { key: 'productMaterial',      label: 'Product / Material', type: 'text',     xs: 6 },
+              { key: 'productName',          label: 'Product / Material', type: 'text',     xs: 6 },
               { key: 'batchNumber',          label: 'Batch No.',          type: 'text',     xs: 6 },
-              { key: 'complaintDescription', label: 'Complaint Description', type: 'textarea', xs: 12 },
+              { key: 'description',          label: 'Complaint Description', type: 'richtext', xs: 12 },
             ]}
           />
         </Box>
       )}
 
+      <ExtraRequiredNote record={record} form={form} />
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
@@ -547,6 +556,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -562,6 +572,14 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
+
+        {live.extras.map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
 
         {desc.secondary && (
           <Button variant="outlined" onClick={() => submit('transition')}
@@ -570,7 +588,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {status === 'PENDING_HOD' && !live.edited && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"
@@ -582,6 +600,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {live.canReject && (
         <Tooltip title="Reject this record">
           <span>
             <Button
@@ -594,6 +613,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
       </StickyActionBar>
     </Box>
   );

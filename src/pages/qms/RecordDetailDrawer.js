@@ -30,7 +30,7 @@ import {
   // Round-N (2026-07-04) tester CC-Point-2 · new "Report" ask.
   downloadChangeControlReportPdfApi,
 } from '../../api/qmsApi';
-import { listRecordAttachmentsApi } from '../../api/qmsCommonApi';
+import { listRecordAttachmentsApi, getRecordWorkflowApi } from '../../api/qmsCommonApi';
 import {
   STATUS_COLORS, STATUS_LABELS, PRIORITY_COLORS,
   BRANCH_TRANSITIONS, getPrimaryForward, ACTION_LABELS,
@@ -39,6 +39,7 @@ import {
 import WorkflowActionDialog from './WorkflowActionDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import WorkflowStageStepper from './WorkflowStageStepper';
+import { liveActions } from './liveWorkflow';
 import ChangeControlStagePanel from './ChangeControlStagePanel';
 import MarketComplaintStagePanel from './MarketComplaintStagePanel';
 import DeviationStagePanel from './DeviationStagePanel';
@@ -640,6 +641,8 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
   if (!record) return null;
   const { status, allowedTransitions = [] } = record;
   const primaryForward = getPrimaryForward(allowedTransitions);
+  const submitLabel = record.resendCount > 0 ? 'Resend the Record'
+                    : liveActions(record, { primaryLabel: 'Submit for Review' }).desc.primaryLabel;
 
   return (
     <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
@@ -647,8 +650,8 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
           previously sent it back (resendCount > 0). Per tester Round-2 B3. */}
       {status === 'DRAFT' && (
         <Button variant="contained" size="small" color="primary"
-          onClick={() => onAction('submit', record.resendCount > 0 ? 'Resend the Record' : 'Submit for Review')}>
-          {record.resendCount > 0 ? 'Resend the Record' : 'Submit for Review'}
+          onClick={() => onAction('submit', submitLabel)}>
+          {submitLabel}
         </Button>
       )}
 
@@ -694,8 +697,8 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
           action; an Initiator cancelling mid-flight muddies the audit story.
           Hidden universally — use Reject (HOD) or Resend instead. */}
 
-      {/* Reopen — from CLOSED */}
-      {status === 'CLOSED' && (
+      {/* Reopen — from CLOSED, Head QA only */}
+      {status === 'CLOSED' && record.workflow?.canReopen && (
         <Button variant="outlined" size="small" color="warning"
           onClick={() => onAction('reopen', 'Reopen Record')}>
           Reopen
@@ -810,14 +813,19 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
     setLoading(true);
     setError(null);
     try {
-      const { data } = await apis.getById(recordId);
-      setRecord(data?.data || data);
+      // The live workflow is loaded alongside; without it the screen falls back
+      // to the built-in wording and the server still checks every move.
+      const [{ data }, workflow] = await Promise.all([
+        apis.getById(recordId),
+        commonSlug ? getRecordWorkflowApi(commonSlug, recordId).then((r) => r.data?.data).catch(() => null) : null,
+      ]);
+      setRecord({ ...(data?.data || data), workflow });
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load record.');
     } finally {
       setLoading(false);
     }
-  }, [recordId, apis]);
+  }, [recordId, apis, commonSlug]);
 
   useEffect(() => {
     if (open && recordId) fetchRecord();
@@ -1251,14 +1259,12 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             Round-3 R14 + R30: For every module that has a per-stage embedded
             action bar (CC + CAPA + Deviation + Incident + MarketComplaint),
             hide this drawer footer at the stages where the panel renders its
-            own bottom bar. DRAFT and terminal states have no panel buttons,
-            so the drawer footer remains so the Initiator can Submit and so
-            terminal records can be reopened. */}
+            own bottom bar. Terminal states have no panel buttons, so the
+            drawer footer remains so those records can be reopened. */}
         {record && (() => {
-          // Round-5 I1: CC now has a DRAFT descriptor + Submit handler in
-          // the panel, so DRAFT joins the panel-owns-buttons list (CC only).
-          // Other modules' DRAFT still uses the drawer footer.
+          // DRAFT included: a second Submit down here would skip saving the form's edits.
           const panelStages = [
+            'DRAFT',
             // Round-L (2026-06-27): PENDING_REVIEW added — every module's
             // panel now owns the action buttons at the peer-review stage
             // (Submit-to-HOD + Send-back-to-Initiator live on the
@@ -1270,11 +1276,9 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             'PENDING_HEAD_QA','PENDING_INVESTIGATION','PENDING_ATTACHMENTS',
             'PENDING_VERIFICATION','PENDING_VERIFICATION_REVIEW',
           ];
-          const ccOwnsDraft = moduleKey === 'changeControl' && record.status === 'DRAFT';
           const panelOwnsButtons = (['changeControl','capa','deviation',
                                      'incident','marketComplaint'].includes(moduleKey)
-                                   && panelStages.includes(record.status))
-                                 || ccOwnsDraft;
+                                   && panelStages.includes(record.status));
           if (panelOwnsButtons) return null;
           return (
             <Paper elevation={3} sx={{ px: 3, py: 2, borderTop: '1px solid', borderColor: 'divider' }}>

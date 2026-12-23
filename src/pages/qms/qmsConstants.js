@@ -178,3 +178,10 @@ export const ACTION_LABELS = {
   PENDING_SITE_HEAD:        'Route to Site Head',
   PENDING_CUSTOMER_COMMENT: 'Request Customer Comment',
 };
+
+/** Where a CAPA came from. One list for the create form and the returned draft. */
+export const CAPA_SOURCES = [
+  'System', 'Equipment', 'Other',
+  'Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
+  'Deviation', 'Change Control', 'Market Complaint',
+];

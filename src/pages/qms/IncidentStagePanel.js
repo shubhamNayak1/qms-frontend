@@ -19,6 +19,8 @@ import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
 /**
@@ -270,7 +272,8 @@ const FieldEditor = ({ name, form, setForm, record }) => {
 const IncidentStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
 
   const [form, setForm]       = useState({});
   const [comment, setComment] = useState('');
@@ -351,15 +354,16 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
   const showSpawnDeviation =
         status === 'PENDING_QA_REVIEW'
      && (record?.incidentSubType === 'GENERAL')
-     && (record?.deviationRequired === true);
+     && (record?.deviationRequired === true)
+     && live.allows('DEVIATION_SPAWNED');
 
-  const showInviteDepts =
-        status === 'PENDING_QA_REVIEW'
+  const showInviteDepts = !live.edited
+     && status === 'PENDING_QA_REVIEW'
      && (record?.incidentSubType === 'GENERAL')
      && (record?.deviationRequired !== true);
 
-  const showForwardSiteHead =
-        status === 'PENDING_QA_REVIEW'
+  const showForwardSiteHead = !live.edited
+     && status === 'PENDING_QA_REVIEW'
      && record?.siteHeadRequired === true;
 
   // Fields this stage must fill before it can forward (mirrors the
@@ -373,9 +377,10 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
       const v = form[k] !== undefined ? form[k] : record?.[k];
       return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
     })
-    .map(([, label]) => label);
+    .map(([, label]) => label)
+    .concat(missingExtra(record, form));
 
-  const submit = async (action) => {
+  const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
     if (action === 'approve' && missingRequired.length > 0) {
@@ -457,6 +462,9 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
             comment: comment.trim(),
           });
           break;
+        case 'moveTo':
+          await transitionIncidentApi(record.id, { targetStatus: moveTarget, comment: comment.trim() });
+          break;
         case 'transition':
           await transitionIncidentApi(record.id, {
             targetStatus: desc.secondary.target,
@@ -475,7 +483,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
   };
 
   // ── Round-4 L4 linear-flow ──────────────────────────────────────
-  const INC_STAGES = [
+  const INC_STAGES = liveStages([
     { key: 'DRAFT',                  title: 'Initiation' },
     // Round-L: peer-review gate.
     { key: 'PENDING_REVIEW',         title: 'Peer Review' },
@@ -493,7 +501,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
       skipReason: !deptComments.some((c) => c.actionRequired) ? 'No department flagged Action Required' : null },
     { key: 'PENDING_VERIFICATION',   title: 'Verification' },
     { key: 'CLOSED',                 title: 'Closed' },
-  ];
+  ], record);
   const incCurrentIdx = INC_STAGES.findIndex((s) => s.key === status);
   const incStageState = (stage, idx) => {
     if (stage.optional && stage.skipReason && idx < incCurrentIdx) return 'skipped';
@@ -521,7 +529,10 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           {record.incidentSubType && <Grid item xs={6}><Typography variant="body2"><strong>Sub-Type:</strong> {record.incidentSubType}</Typography></Grid>}
           {record.location && <Grid item xs={6}><Typography variant="body2"><strong>Location:</strong> {record.location}</Typography></Grid>}
           {record.occurrenceDate && <Grid item xs={6}><Typography variant="body2"><strong>Occurrence Date:</strong> {formatDate(record.occurrenceDate)}</Typography></Grid>}
-          {record.immediateAction && <Grid item xs={12}><Typography variant="body2"><strong>Immediate Action:</strong> {record.immediateAction}</Typography></Grid>}
+          <Grid item xs={12}>
+            {roHtml('Description', record.description)}
+            {roHtml('Immediate Action', record.immediateAction)}
+          </Grid>
         </Grid>
       );
       case 'PENDING_HOD': return <>{roHtml('Investigation Details', record.investigationDetails)}{roHtml('Risk Assessment', record.riskAssessment)}</>;
@@ -611,6 +622,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentAttachmentsSection
             commonSlug="incident"
+            rights={record.workflow}
             recordId={record.id}
             currentUser={currentUser}
           />
@@ -654,7 +666,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
               { key: 'severity',        label: 'Severity',    type: 'select',   xs: 6,
                 options: ['Minor','Major','Critical'] },
               { key: 'location',        label: 'Location',    type: 'text',     xs: 12 },
-              { key: 'description',     label: 'Description', type: 'textarea', xs: 12 },
+              { key: 'description',     label: 'Description', type: 'richtext', xs: 12 },
             ]}
           />
         </Box>
@@ -663,6 +675,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
       {/* Round-M (2026-06-27) — at DRAFT the Initiator-editable fields
           are rendered by InitiatorSubmissionView above; don't duplicate
           via FieldEditor here. */}
+      <ExtraRequiredNote record={record} form={form} />
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
@@ -701,6 +714,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -716,6 +730,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
 
         {/* PENDING_QA_REVIEW context-sensitive buttons */}
         {showSpawnDeviation && (
@@ -744,6 +759,13 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
+        {live.extras.map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || spawning || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
+
         {desc.secondary && status !== 'PENDING_QA_REVIEW' && (
           <Button variant="outlined" onClick={() => submit('transition')}
                   disabled={saving || rejecting || spawning || !stripHtmlForRequired(comment)}>
@@ -751,7 +773,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {status === 'PENDING_HOD' && !live.edited && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"
@@ -763,6 +785,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {live.canReject && (
         <Tooltip title="Reject this record">
           <span>
             <Button
@@ -775,6 +798,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
       </StickyActionBar>
     </Box>
   );

@@ -18,6 +18,8 @@ import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
 /**
@@ -359,7 +361,8 @@ const FieldEditor = ({ name, form, setForm }) => {
 const DeviationStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
 
   const [form, setForm]       = useState({});
   const [comment, setComment] = useState('');
@@ -426,9 +429,10 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       const v = form[k] !== undefined ? form[k] : record?.[k];
       return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
     })
-    .map(([, label]) => label);
+    .map(([, label]) => label)
+    .concat(missingExtra(record, form));
 
-  const submit = async (action) => {
+  const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
     if (action === 'approve' && missingRequired.length > 0) {
@@ -454,6 +458,10 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           priority:      form.priority      ?? record.priority,
           deviationType: form.deviationType ?? '',
           productBatch:  form.productBatch  ?? '',
+          batchNumber:   form.batchNumber   ?? '',
+          arNumber:      form.arNumber      ?? '',
+          equipmentNo:   form.equipmentNo   ?? '',
+          documentNo:    form.documentNo    ?? '',
           processArea:   form.processArea   ?? '',
           description:   form.description   ?? '',
         });
@@ -494,6 +502,9 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             comment: comment.trim(),
           });
           break;
+        case 'moveTo':
+          await transitionDeviationApi(record.id, { targetStatus: moveTarget, comment: comment.trim() });
+          break;
         case 'transition':
           await transitionDeviationApi(record.id, {
             targetStatus: desc.secondary.target,
@@ -512,7 +523,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   };
 
   // ── Round-4 L5 linear-flow ──────────────────────────────────────
-  const DEV_STAGES = [
+  const DEV_STAGES = liveStages([
     { key: 'DRAFT',                  title: 'Initiation' },
     // Round-L: peer-review gate.
     { key: 'PENDING_REVIEW',         title: 'Peer Review' },
@@ -530,7 +541,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       optional: true, skipReason: !deptComments.some((c) => c.actionRequired) ? 'No dept flagged Action Required' : null },
     { key: 'PENDING_VERIFICATION',   title: 'Verification' },
     { key: 'CLOSED',                 title: 'Closed' },
-  ];
+  ], record);
   const devCurrentIdx = DEV_STAGES.findIndex((s) => s.key === status);
   const devStageState = (stage, idx) => {
     if (stage.optional && stage.skipReason && idx < devCurrentIdx) return 'skipped';
@@ -555,8 +566,13 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       case 'DRAFT': return (
         <Grid container spacing={1}>
           {record.deviationType && <Grid item xs={6}><Typography variant="body2"><strong>Type:</strong> {record.deviationType}</Typography></Grid>}
-          {record.productBatch && <Grid item xs={6}><Typography variant="body2"><strong>Batch:</strong> {record.productBatch}</Typography></Grid>}
+          {record.productBatch && <Grid item xs={6}><Typography variant="body2"><strong>Product / Batch:</strong> {record.productBatch}</Typography></Grid>}
           {record.processArea && <Grid item xs={6}><Typography variant="body2"><strong>Process Area:</strong> {record.processArea}</Typography></Grid>}
+          {record.batchNumber && <Grid item xs={6}><Typography variant="body2"><strong>Batch No.:</strong> {record.batchNumber}</Typography></Grid>}
+          {record.arNumber && <Grid item xs={6}><Typography variant="body2"><strong>AR No.:</strong> {record.arNumber}</Typography></Grid>}
+          {record.equipmentNo && <Grid item xs={6}><Typography variant="body2"><strong>Equipment No.:</strong> {record.equipmentNo}</Typography></Grid>}
+          {record.documentNo && <Grid item xs={6}><Typography variant="body2"><strong>Document / SOP No.:</strong> {record.documentNo}</Typography></Grid>}
+          <Grid item xs={12}>{roHtml('Description', record.description)}</Grid>
           {record.impactAssessment && <Grid item xs={12}><Typography variant="body2"><strong>Impact:</strong> {record.impactAssessment}</Typography></Grid>}
         </Grid>
       );
@@ -564,8 +580,9 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       case 'PENDING_QA_REVIEW': return null;
       case 'PENDING_RA_REVIEW': return (
         <Typography variant="body2">
-          Regulatory Submission Required: <strong>{record.regulatorySubmissionRequired ? 'Yes' : 'No'}</strong>
-          {record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
+          Regulatory Submission Required: <strong>{record.regulatorySubmissionRequired == null ? 'Not recorded'
+            : record.regulatorySubmissionRequired ? 'Yes' : 'No'}</strong>
+          {record.regulatorySubmissionRequired && record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
         </Typography>
       );
       case 'PENDING_HEAD_QA': return null;
@@ -646,6 +663,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentAttachmentsSection
             commonSlug="deviation"
+            rights={record.workflow}
             recordId={record.id}
             currentUser={currentUser}
           />
@@ -692,7 +710,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
               { key: 'equipmentNo',   label: 'Equipment No.',   type: 'text',     xs: 6 },
               { key: 'documentNo',    label: 'Document / SOP No.', type: 'text',  xs: 6 },
               { key: 'processArea',   label: 'Process Area',    type: 'text',     xs: 6 },
-              { key: 'description',   label: 'Description',     type: 'textarea', xs: 12 },
+              { key: 'description',   label: 'Description',     type: 'richtext', xs: 12 },
             ]}
           />
         </Box>
@@ -700,6 +718,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
 
       {/* Round-M (2026-06-27) — DRAFT edits rendered by
           InitiatorSubmissionView above, not here. */}
+      <ExtraRequiredNote record={record} form={form} />
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
@@ -738,6 +757,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -753,6 +773,14 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
+
+        {live.extras.map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
 
         {desc.secondary && (
           <Button variant="outlined" onClick={() => submit('transition')}
@@ -761,7 +789,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {status === 'PENDING_HOD' && !live.edited && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"
@@ -777,7 +805,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             rejecting your own in-progress deviation is nonsensical and
             TRACKQS doesn't offer it either. Use Cancel instead to kill
             a DRAFT record. */}
-        {status !== 'DRAFT' && (
+        {status !== 'DRAFT' && live.canReject && (
           <Tooltip title="Reject this record">
             <span>
               <Button

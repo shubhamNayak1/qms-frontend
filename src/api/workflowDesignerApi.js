@@ -16,23 +16,31 @@ export const getWorkflowApi      = (id) => apiClient.get(`/api/v1/admin/workflow
 export const activeWorkflowApi   = (recordType) =>
   apiClient.get(`/api/v1/admin/workflows/active/${recordType}`);
 
-export const createWorkflowDraftApi = (body) =>
-  apiClient.post('/api/v1/admin/workflows/drafts', body);
+// The live workflow (active version or built-in flow): every stage with its moves.
+export const currentWorkflowApi  = (recordType) =>
+  apiClient.get(`/api/v1/admin/workflows/current/${recordType}`);
+
+// One save for everything changed in the designer: { id?, recordType, name, narrative, moves, fields }.
+// Without an id the server creates the next version first. All changes are saved, or none.
+export const saveWorkflowDraftApi = (body) =>
+  apiClient.post('/api/v1/admin/workflows/drafts', body, { esignMeaning: 'Save workflow draft' });
 
 export const activateWorkflowApi = (id, signaturePassword, reason) =>
   apiClient.post(`/api/v1/admin/workflows/${id}/activate`, null, {
     params: { signaturePassword, reason },
   });
 
+// Switches the active version off (it stays in the list) so the built-in flow applies again.
+export const useBuiltInWorkflowApi = (recordType, signaturePassword, reason) =>
+  apiClient.post(`/api/v1/admin/workflows/current/${recordType}/use-built-in`, null, {
+    params: { signaturePassword, reason },
+  });
+
 export const listTransitionsApi = (id) =>
   apiClient.get(`/api/v1/admin/workflows/${id}/transitions`);
 
-export const saveTransitionApi = (definitionId, body) =>
-  apiClient.post(`/api/v1/admin/workflows/${definitionId}/transitions`, body);
-
-// Transitions are never deleted: they are disabled and can be enabled again.
-export const disableTransitionApi = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/disable`);
-export const enableTransitionApi  = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/enable`);
+// The form of every step in a version: { STATUS: [{ key, label, locked, canRequire, visible, required }] }.
+export const workflowFieldsApi = (id) => apiClient.get(`/api/v1/admin/workflows/${id}/fields`);
 
 export const effectiveRuleApi = (recordType, fromStatus) =>
   apiClient.get(`/api/v1/admin/workflows/effective/${recordType}/${fromStatus}`);

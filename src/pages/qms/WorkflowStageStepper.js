@@ -7,6 +7,7 @@ import {
   Cancel as TerminalIcon,
 } from '@mui/icons-material';
 import { getWorkflowStages } from './qmsConstants';
+import { liveStages } from './liveWorkflow';
 
 /**
  * Visual pipeline showing where a record is in its workflow.
@@ -35,7 +36,7 @@ const TERMINAL_BANNERS = {
 const POST_CLOSURE = new Set(['EFFECTIVENESS_PENDING', 'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED']);
 
 const WorkflowStageStepper = ({ moduleKey, status, record }) => {
-  const stages = getWorkflowStages(moduleKey);
+  const stages = liveStages(getWorkflowStages(moduleKey), record);
   const theme  = useTheme();
   // Stage 15A (Batch-1 #2): 10 microscopic horizontal stages were unreadable
   // on narrow viewports. Below `lg` we flip to a left-rail vertical stepper

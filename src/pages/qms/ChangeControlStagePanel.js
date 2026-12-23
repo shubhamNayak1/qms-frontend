@@ -24,6 +24,8 @@ import {
   StageSection, StickyActionBar, findStageActor as flowFindStageActor,
 } from './LinearFlow';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 // formatDateTime previously used by Activity History (removed in Round-3 R18).
 
@@ -981,7 +983,8 @@ const RoVerificationView = ({ record }) => (
 // ── Main panel ─────────────────────────────────────────────────────
 const ChangeControlStagePanel = ({ record, onUpdated }) => {
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
   const { user: currentUser } = useAuth();
 
   const [form, setForm]           = useState({});
@@ -1157,6 +1160,10 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
   const qaSkipDepts = status === 'PENDING_QA_REVIEW'
                       && qaPhase === 1
                       && deptTotal === 0;
+  // Where "no departments invited" goes: past Dept Comments to the next stage.
+  const skipDeptsTo = !live.edited ? 'PENDING_RA_REVIEW'
+                    : live.next !== 'PENDING_DEPT_COMMENT' ? live.next
+                    : (live.extras.find((m) => m.kind === 'OPTION')?.to || live.next);
   if (status === 'PENDING_QA_REVIEW') {
     if (qaSkipDepts) {
       // Combined single-pass form (Phase 1 + Phase 2 fields)
@@ -1188,7 +1195,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
   // e-signature. submit(action) validates inputs, then opens the e-sign
   // modal. The actual network calls run inside doSubmit(action) once the
   // server has verified the password.
-  const submit = (action) => {
+  const submit = (action, moveTarget) => {
     if (!record) return;
     setError(null);
 
@@ -1226,11 +1233,11 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     // Stash the action and open the e-sign dialog.
     // The e-signature is collected by the workflow API helper (qmsApi.js),
     // once per action, so go straight to the save + transition.
-    doSubmit(action);
+    doSubmit(action, moveTarget);
   };
 
   // doSubmit — the original network-call body. Runs only after e-sign succeeds.
-  const doSubmit = async (action) => {
+  const doSubmit = async (action, moveTarget) => {
     if (!record) return;
     const effectiveComment = action === 'resend'
       ? resendReason.trim()
@@ -1269,6 +1276,11 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           && form.initialRiskAssessmentRequired
           && !form.initialRiskAssessment?.trim()) {
         setError('Initial Risk Assessment is set to Required — please write the narrative before forwarding.');
+        return;
+      }
+      const extra = action === 'moveTo' ? [] : missingExtra(record, form);
+      if (extra.length > 0) {
+        setError(`Please fill the required field(s) before forwarding: ${extra.join(', ')}.`);
         return;
       }
       if (missing.length > 0) {
@@ -1411,7 +1423,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           // endpoint.
           if (qaSkipDepts) {
             await transitionChangeControlApi(record.id, {
-              targetStatus: 'PENDING_RA_REVIEW',
+              targetStatus: skipDeptsTo,
               comment: effectiveComment,
             });
           } else {
@@ -1435,6 +1447,9 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           });
           setResendReason(''); // clear so a stale value doesn't leak into next round
           setResendTarget('DRAFT');
+          break;
+        case 'moveTo':
+          await transitionChangeControlApi(record.id, { targetStatus: moveTarget, comment: effectiveComment });
           break;
         case 'transition':
           await transitionChangeControlApi(record.id, {
@@ -1468,13 +1483,18 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     // Round-5 H4: PENDING_DEPT_COMMENT (all done) advances to RA from here.
     primaryLabel = 'Approve & forward to RA Evaluation';
   }
+  // Edited workflow: name the step the record really goes to.
+  if (live.edited && !(status === 'DRAFT' && record.resendCount > 0)) {
+    primaryLabel = (qaSkipDepts && live.extras.find((m) => m.to === skipDeptsTo)?.label) || desc.primaryLabel;
+  }
+  if (live.edited && desc.helper !== STAGE_DESCRIPTORS[status].helper) effectiveHelper = desc.helper;
 
   // ── Round-4 linear-flow ────────────────────────────────────────
   // Compute the canonical stage list + a state ('past' | 'current' |
   // 'skipped' | 'future' | 'terminal') for each. Only past, current,
   // skipped, and terminal sections render; future stages stay hidden.
   const hasActionRequiredDept = deptComments.some((c) => c.actionRequired);
-  const CC_STAGES = [
+  const CC_STAGES = liveStages([
     // Round-5 K2: tester wants the section labelled simply "Initiation"
     // (renders "Initiation · Initiator" via the actor stamp). The HOD's
     // editable form sits below it.
@@ -1482,7 +1502,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     // Round-L (2026-06-26): peer-review gate between Initiation and HOD.
     { key: 'PENDING_REVIEW',          title: 'Peer Review' },
     { key: 'PENDING_HOD',             title: 'HOD Assessment' },
-    { key: 'QA_PHASE_1',              title: 'QA Evaluation — Pre-Remark',
+    { key: 'QA_PHASE_1', status: 'PENDING_QA_REVIEW', title: 'QA Evaluation — Pre-Remark',
       matchesStatus: (s) => s === 'PENDING_QA_REVIEW' && qaPhase === 1 },
     // Round-5 H4: PENDING_DEPT_COMMENT is "current" only while at least one
     // dept is still PENDING. Once they're all COMPLETED the QA Phase-2
@@ -1490,7 +1510,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     // + approval routing.
     { key: 'PENDING_DEPT_COMMENT',    title: 'Department-Wise Comments',
       matchesStatus: (s) => s === 'PENDING_DEPT_COMMENT' && !allDeptsDone },
-    { key: 'QA_PHASE_2',              title: 'QA Evaluation — Post-Remark',
+    { key: 'QA_PHASE_2', status: 'PENDING_QA_REVIEW', after: 'PENDING_DEPT_COMMENT', title: 'QA Evaluation — Post-Remark',
       matchesStatus: (s) => (s === 'PENDING_QA_REVIEW' && qaPhase === 2)
                           || (s === 'PENDING_DEPT_COMMENT' && allDeptsDone) },
     { key: 'PENDING_RA_REVIEW',       title: 'RA Evaluation' },
@@ -1509,7 +1529,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
                   ? 'No department flagged Action Required' : null },
     { key: 'PENDING_VERIFICATION',    title: 'Verification of Implementation' },
     { key: 'CLOSED',                  title: 'Closed' },
-  ];
+  ], record);
 
   // currentIdx — which CC_STAGES entry matches the current record state
   let currentIdx = CC_STAGES.findIndex((s) =>
@@ -1647,6 +1667,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           <Box sx={{ mb: 2 }}>
             <QmsDepartmentAttachmentsSection
               commonSlug="change-control"
+              rights={record.workflow}
               recordId={record.id}
               currentUser={currentUser}
             />
@@ -1671,6 +1692,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         )}
 
         {/* Editable fields */}
+        <ExtraRequiredNote record={record} form={form} />
         {effectiveFields.length > 0 && (
           <Grid container spacing={2} sx={{ mb: 2 }}>
             {effectiveFields.map((f) => {
@@ -1800,6 +1822,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       case 'PENDING_ATTACHMENTS':      return (
         <QmsDepartmentAttachmentsSection
           commonSlug="change-control"
+          rights={record.workflow}
           recordId={record.id}
           currentUser={currentUser}
         />
@@ -1917,6 +1940,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot forward — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -1932,6 +1956,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
 
         {/* Round-N (2026-07-04) tester CC-Point-2 · Issue 3: the "Send
             Back" button is now available on every reviewer / dept-comment
@@ -1957,6 +1982,13 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {live.extras.filter((m) => !(qaSkipDepts && m.to === skipDeptsTo) && m.to !== 'DRAFT').map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || resending || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
+
         {desc.secondary && (
           <Button variant="outlined" onClick={() => submit('transition')}
                   disabled={saving || rejecting || resending || !stripHtmlForRequired(comment)}>
@@ -1964,7 +1996,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {(live.edited ? live.allows('REJECTED') : status === 'PENDING_HOD') && live.canReject && (
           <Tooltip title="Rejecting ends this record. The initiator must raise a new one.">
             <span>
               <Button

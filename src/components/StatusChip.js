@@ -24,6 +24,7 @@ const STATUS_MAP = {
   PENDING_CUSTOMER_COMMENT:  'pending',
   PENDING_SITE_HEAD:         'pending',
   PENDING_HEAD_QA:           'pending',
+  PENDING_INVESTIGATION:     'pending',
   PENDING_ATTACHMENTS:       'pending',
   PENDING_VERIFICATION:      'pending',
   PENDING_VERIFICATION_REVIEW:'pending',
@@ -53,7 +54,7 @@ export const STATUS_TEXT = {
   PENDING_INVESTIGATION: 'Pending QA investigation', PENDING_ATTACHMENTS: 'Pending dept attachments',
   PENDING_VERIFICATION: 'Pending verification', PENDING_VERIFICATION_REVIEW: 'Pending verification review',
   EFFECTIVENESS_PENDING: 'Effectiveness check due', EFFECTIVENESS_REVIEW: 'Effectiveness review',
-  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', IN_PROGRESS: 'In progress',
+  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', DEVIATION_SPAWNED: 'Deviation raised', IN_PROGRESS: 'In progress',
 };
 export const statusText = (status) => {
   const k = String(status || '').toUpperCase();
