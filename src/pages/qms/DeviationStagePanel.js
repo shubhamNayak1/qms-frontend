@@ -18,6 +18,7 @@ import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages } from './liveWorkflow';
 import SafeHtml from '../../components/SafeHtml';
 
 /**
@@ -359,7 +360,8 @@ const FieldEditor = ({ name, form, setForm }) => {
 const DeviationStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
 
   const [form, setForm]       = useState({});
   const [comment, setComment] = useState('');
@@ -428,7 +430,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     })
     .map(([, label]) => label);
 
-  const submit = async (action) => {
+  const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
     if (action === 'approve' && missingRequired.length > 0) {
@@ -494,6 +496,9 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             comment: comment.trim(),
           });
           break;
+        case 'moveTo':
+          await transitionDeviationApi(record.id, { targetStatus: moveTarget, comment: comment.trim() });
+          break;
         case 'transition':
           await transitionDeviationApi(record.id, {
             targetStatus: desc.secondary.target,
@@ -512,7 +517,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   };
 
   // ── Round-4 L5 linear-flow ──────────────────────────────────────
-  const DEV_STAGES = [
+  const DEV_STAGES = liveStages([
     { key: 'DRAFT',                  title: 'Initiation' },
     // Round-L: peer-review gate.
     { key: 'PENDING_REVIEW',         title: 'Peer Review' },
@@ -530,7 +535,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       optional: true, skipReason: !deptComments.some((c) => c.actionRequired) ? 'No dept flagged Action Required' : null },
     { key: 'PENDING_VERIFICATION',   title: 'Verification' },
     { key: 'CLOSED',                 title: 'Closed' },
-  ];
+  ], record);
   const devCurrentIdx = DEV_STAGES.findIndex((s) => s.key === status);
   const devStageState = (stage, idx) => {
     if (stage.optional && stage.skipReason && idx < devCurrentIdx) return 'skipped';
@@ -738,6 +743,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -753,6 +759,14 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
+
+        {live.extras.map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
 
         {desc.secondary && (
           <Button variant="outlined" onClick={() => submit('transition')}
@@ -761,7 +775,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {status === 'PENDING_HOD' && !live.edited && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"
@@ -777,7 +791,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             rejecting your own in-progress deviation is nonsensical and
             TRACKQS doesn't offer it either. Use Cancel instead to kill
             a DRAFT record. */}
-        {status !== 'DRAFT' && (
+        {status !== 'DRAFT' && live.canReject && (
           <Tooltip title="Reject this record">
             <span>
               <Button

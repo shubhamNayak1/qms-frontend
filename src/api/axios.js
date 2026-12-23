@@ -99,7 +99,8 @@ apiClient.interceptors.response.use(
     //   • we have no token (genuinely unauthenticated), OR
     //   • it's an auth/me endpoint (token confirmed invalid by the server)
     if (status === 401) {
-      if (!hasToken || url.includes('/auth/me') || url.includes('/auth/login')) {
+      // A refused sign-in stays on the login page, which shows the reason.
+      if (!url.includes('/auth/login') && (!hasToken || url.includes('/auth/me'))) {
         removeToken();
         window.location.href = ROUTES.LOGIN;
       }

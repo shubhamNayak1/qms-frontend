@@ -19,6 +19,7 @@ import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { liveActions, liveStages } from './liveWorkflow';
 import SafeHtml from '../../components/SafeHtml';
 
 /**
@@ -339,7 +340,8 @@ const FieldEditor = ({ name, form, setForm }) => {
 const CapaStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
-  const desc   = STAGE_DESCRIPTORS[status];
+  const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
+  const desc   = live.desc;
 
   const [form, setForm]       = useState({});
   const [comment, setComment] = useState('');
@@ -440,7 +442,8 @@ const CapaStagePanel = ({ record, onUpdated }) => {
 
   // Special: PENDING_VERIFICATION_REVIEW → CLOSED is the Head QA's closure
   // moment where they ALSO pick the assessment frequency + count.
-  const isClosingMoment = status === 'PENDING_VERIFICATION_REVIEW';
+  const isClosingMoment = live.edited ? live.next === 'CLOSED'
+                                      : status === 'PENDING_VERIFICATION_REVIEW';
 
   // Fields this stage must fill before it can forward (mirrors the
   // backend StageRequiredFields check).
@@ -456,7 +459,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     })
     .map(([, label]) => label);
 
-  const submit = async (action) => {
+  const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
     if (action === 'approve' && missingRequired.length > 0) {
@@ -505,12 +508,12 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           priority: record.priority,
           ...form,
         };
-        if (isClosingMoment && action === 'approve') {
+        if (isClosingMoment && (action === 'approve' || action === 'close')) {
           payload.assessmentFrequency = freq;
           payload.assessmentCount = Number(count) || 0;
         }
         // Round-4 G5: at Head QA the workflow Remark IS the Approval Comment.
-        if (status === 'PENDING_HEAD_QA' && action === 'approve') {
+        if (status === 'PENDING_HEAD_QA' && (action === 'approve' || action === 'close')) {
           payload.approvalComments = comment.trim();
         }
         await updateCapaApi(record.id, payload);
@@ -545,6 +548,9 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             comment: comment.trim(),
           });
           break;
+        case 'moveTo':
+          await transitionCapaApi(record.id, { targetStatus: moveTarget, comment: comment.trim() });
+          break;
         case 'transition':
           await transitionCapaApi(record.id, {
             targetStatus: desc.secondary.target,
@@ -563,7 +569,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   };
 
   // ── Round-4 L6 linear-flow ──────────────────────────────────────
-  const CAPA_STAGES = [
+  const CAPA_STAGES = liveStages([
     { key: 'DRAFT',                       title: 'Initiation' },
     // Round-L: peer-review gate between Initiation and HOD.
     { key: 'PENDING_REVIEW',              title: 'Peer Review' },
@@ -579,7 +585,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     { key: 'PENDING_VERIFICATION',        title: 'Verification (Add)' },
     { key: 'PENDING_VERIFICATION_REVIEW', title: 'Verification Review' },
     { key: 'CLOSED',                      title: 'Closed' },
-  ];
+  ], record);
   const capaCurrentIdx = CAPA_STAGES.findIndex((s) => s.key === status);
   const capaStageState = (stage, idx) => {
     if (stage.optional && stage.skipReason && idx < capaCurrentIdx) return 'skipped';
@@ -864,6 +870,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {desc.primary && (
         <Tooltip title={blockForward
             ? `Cannot advance — ${deptPending} department comment(s) still pending`
             : ''}>
@@ -882,6 +889,14 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
+
+        {live.extras.map((m) => (
+          <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
+            {m.label}
+          </Button>
+        ))}
 
         {desc.secondary && (
           <Button variant="outlined" onClick={() => submit('transition')}
@@ -890,7 +905,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && (
+        {status === 'PENDING_HOD' && !live.edited && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"
@@ -902,6 +917,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           </Tooltip>
         )}
 
+        {live.canReject && (
         <Tooltip title="Reject this record">
           <span>
             <Button
@@ -914,6 +930,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             </Button>
           </span>
         </Tooltip>
+        )}
       </StickyActionBar>
     </Box>
   );

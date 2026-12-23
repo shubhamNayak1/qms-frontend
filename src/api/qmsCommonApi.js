@@ -161,3 +161,8 @@ export const downloadRecordAttachmentApi = (id) =>
 // MARKET_COMPLAINT).
 export const listRecordAttachmentsApi = (recordType, recordId) =>
   apiClient.get('/api/v1/qms/attachments', { params: { recordType, recordId } });
+
+// The workflow live for this record: route, next moves, and whether the
+// signed-in user may reopen or reject it.
+export const getRecordWorkflowApi = (commonSlug, recordId) =>
+  apiClient.get(`/api/v1/qms/${commonSlug}/${recordId}/workflow`);
