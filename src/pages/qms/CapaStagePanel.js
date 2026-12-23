@@ -16,10 +16,10 @@ import { useAuth } from '../../store/AuthContext';
 import QmsCapaAssessmentsSection from './QmsCapaAssessmentsSection';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
-import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
+import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 import { CAPA_SOURCES } from './qmsConstants';
@@ -89,7 +89,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Evaluation by QA',
     actor: 'QA Reviewer',
     helper:
-      'Evaluate the proposed CAPA. Invite other departments for comment if needed, set whether Site Head concurrence is required, then forward to Head QA.',
+      'Evaluate the proposed CAPA. Invite other departments for comment if needed, set whether Site Head concurrence is required, then forward to Head QA or the Site Head.',
     fields: ['siteHeadRequired'],
     primary: 'approve',
     primaryLabel: 'Approve & forward to Head QA',
@@ -484,6 +484,8 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   const needsTcdReason = savesForm && isLongTargetDate(record?.targetCompletionDate);
   const tcdReason = form.tcdJustification ?? record?.tcdJustification ?? '';
 
+  const detour = requiredOptionalNext(record, form);
+
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
@@ -792,6 +794,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         && record?.id && (
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentCommentsSection
+            rights={record.workflow}
             commonSlug="capa"
             recordId={record.id}
             currentUser={currentUser}
@@ -810,7 +813,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           <InitiatorSubmissionView
             record={record}
             commonSlug="capa"
-            editable
+            editable={live.canEdit}
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
@@ -891,12 +894,12 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       <StickyActionBar
         helperText={blockForward
           ? `${deptPending} department comment(s) still pending — forward is blocked.`
-          : null}
+          : live.readOnly ? READ_ONLY_NOTE : null}
       >
         {/* Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: Save
             Draft button at DRAFT so Initiator edits persist without
             forwarding. */}
-        {status === 'DRAFT' && (
+        {status === 'DRAFT' && live.canEdit && (
           <Tooltip title="Save edits without forwarding — record stays at Initiation">
             <span>
               <Button
@@ -925,27 +928,33 @@ const CapaStagePanel = ({ record, onUpdated }) => {
               onClick={() => submit(desc.primary || 'approve')}
               disabled={saving || savingDraft || rejecting || !stripHtmlForRequired(comment) || blockForward}
             >
-              {saving ? 'Saving…' : (isClosingMoment ? 'Approve & Close CAPA' : desc.primaryLabel)}
+              {saving ? 'Saving…' : (isClosingMoment ? 'Approve & Close CAPA' : (detour?.label || desc.primaryLabel))}
             </Button>
           </span>
         </Tooltip>
         )}
 
-        {live.extras.map((m) => (
+        {live.extras.filter((m) => m.to !== detour?.toStatus).map((m) => (
           <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
                   disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {m.label}
           </Button>
         ))}
 
-        {desc.secondary && (
+        {desc.secondary && desc.secondary.target !== detour?.toStatus && !coveredBySendBack(record, desc.secondary.target) && (
           <Button variant="outlined" onClick={() => submit('transition')}
                   disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {desc.secondary.label}
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && !live.edited && (
+        <SendBackButton record={record} moduleKey="capa" disabled={saving || rejecting}
+          onSubmit={async (targetStatus, reason) => {
+            await transitionCapaApi(record.id, { targetStatus, comment: reason });
+            await onUpdated?.();
+          }} />
+
+        {status === 'PENDING_HOD' && !live.edited && !sendBackTargets(record) && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"

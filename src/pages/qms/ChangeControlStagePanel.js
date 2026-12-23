@@ -2,13 +2,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Typography, Grid, TextField, MenuItem, Stack, Button,
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box, Divider,
-  Dialog, DialogTitle, DialogContent, DialogActions,
 } from '@mui/material';
 import ESignDialog from '../../components/ESignDialog';
 import StageAttachments from './StageAttachments';
 import {
   Save as SaveIcon, ArrowForward as ForwardIcon, Cancel as RejectIcon,
-  Undo as ResendIcon,
 } from '@mui/icons-material';
 import {
   updateChangeControlApi, approveChangeControlApi, rejectChangeControlApi,
@@ -21,10 +19,10 @@ import QmsLineItemsSection from './QmsLineItemsSection';
 import { useAuth } from '../../store/AuthContext';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import {
-  StageSection, StickyActionBar, findStageActor as flowFindStageActor,
+  StageSection, StickyActionBar, findStageActor as flowFindStageActor, SendBackButton,
 } from './LinearFlow';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 // formatDateTime previously used by Activity History (removed in Round-3 R18).
@@ -145,14 +143,15 @@ const STAGE_DESCRIPTORS = {
     fields: ['regulatorySubmissionRequired', 'regulatorySubmissionReference', 'regulatorySubmissionCountry'],
     requiredFields: [],
     primary: 'approve',
-    primaryLabel: 'Approve & forward',
+    primaryLabel: 'Approve & forward to Head QA',
   },
   PENDING_SITE_HEAD: {
     title: 'Site Head Concurrence',
     actor: 'Site Head',
-    helper: 'Record the Site Head\'s concurrence remark and forward.',
-    fields: ['comments'],
-    requiredFields: ['comments'],
+    helper: 'Record the Site Head\'s concurrence in the remark below, then forward.',
+    // The remark is the concurrence; `comments` holds QA's post remark.
+    fields: [],
+    requiredFields: [],
     primary: 'approve',
     primaryLabel: 'Concurrence & forward to Head QA',
   },
@@ -928,12 +927,6 @@ const RoRaView = ({ record }) => (
   </Grid>
 );
 
-const RoSiteHeadView = ({ record }) => (
-  record.comments
-    ? <SafeHtml html={record.comments} />
-    : <Typography variant="caption" color="text.secondary">No site head concurrence remark recorded.</Typography>
-);
-
 const RoCustomerView = ({ record }) => (
   <Grid container spacing={1}>
     {record.customerRepresentative && (
@@ -991,17 +984,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
   const [comment, setComment]     = useState('');
   const [saving, setSaving]       = useState(false);
   const [rejecting, setRejecting] = useState(false);
-  const [resending, setResending] = useState(false);
   const [error, setError]         = useState(null);
-  const [resendDialog, setResendDialog] = useState(false);
-  // Dedicated Resend reason — kept separate from the main Remark / Justification
-  // so the user can resend without first scrolling up to fill the panel field.
-  // (Round-2 C5: the resend silently no-op'd when the panel field was empty.)
-  const [resendReason, setResendReason] = useState('');
-  // Round-N (2026-07-04) tester CC-Point-2 · Issue 3: user picks the
-  // target stage the record should be bounced back to. Defaults to
-  // DRAFT (Initiator) which is the historic behaviour.
-  const [resendTarget, setResendTarget] = useState('DRAFT');
   // Round-2 E3: e-sign gate before executing a workflow transition.
   // pendingAction holds the action key while the e-sign dialog is open;
   // on success doSubmit() runs the original network calls.
@@ -1209,24 +1192,15 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       return;
     }
 
-    // Resend uses its own dedicated reason (gathered in the Resend dialog),
-    // so the main panel's "Remark / Justification" can stay empty when the
-    // reviewer is sending back without first filling other fields. Other
-    // actions still require the main remark for audit-trail purposes.
-    const effectiveComment = action === 'resend'
-      ? resendReason.trim()
-      : comment.trim();
+    const effectiveComment = comment.trim();
 
     // Round-3 R21: at QA Phase 1 with depts invited, the workflow Remark
     // is OPTIONAL — QA is still mid-flow. Other transitions stay strict.
-    const remarkOptional = action !== 'resend'
-                        && status === 'PENDING_QA_REVIEW'
+    const remarkOptional = status === 'PENDING_QA_REVIEW'
                         && qaPhase === 1
                         && deptTotal > 0;
     if (!effectiveComment && !remarkOptional) {
-      setError(action === 'resend'
-        ? 'A reason is required for Resend — please enter it in the dialog.'
-        : 'A Remark / Justification is required for this action — it is recorded on the audit trail.');
+      setError('A Remark / Justification is required for this action — it is recorded on the audit trail.');
       return;
     }
 
@@ -1239,11 +1213,9 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
   // doSubmit — the original network-call body. Runs only after e-sign succeeds.
   const doSubmit = async (action, moveTarget) => {
     if (!record) return;
-    const effectiveComment = action === 'resend'
-      ? resendReason.trim()
-      : comment.trim();
+    const effectiveComment = comment.trim();
 
-    if (action !== 'reject' && action !== 'resend') {
+    if (action !== 'reject') {
       // Required-field validation
       const missing = effectiveRequired.filter((f) => {
         // Risk Assessment narrative is conditionally required (Phase 2 only when toggle is YES)
@@ -1291,7 +1263,6 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     }
 
     const flag = action === 'reject'    ? setRejecting
-              : action === 'resend'     ? setResending
               : action === 'saveDraft'  ? setSavingDraft
                                         : setSaving;
     flag(true);
@@ -1313,7 +1284,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         });
       }
 
-      if (effectiveFields.length > 0 && action !== 'reject' && action !== 'resend'
+      if (effectiveFields.length > 0 && action !== 'reject'
           && action !== 'saveDraft') {
         // Map UI keys back onto backend column names where needed
         const payload = {
@@ -1436,18 +1407,6 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         case 'reject':
           await rejectChangeControlApi(record.id, effectiveComment);
           break;
-        case 'resend':
-          // Round-N (2026-07-04) tester CC-Point-2 · Issue 3: send back
-          // to any prior stage chosen by the user (was DRAFT-only). The
-          // backend transition() now allows any status that appears in
-          // status_history + is non-terminal.
-          await transitionChangeControlApi(record.id, {
-            targetStatus: resendTarget || 'DRAFT',
-            comment: effectiveComment,
-          });
-          setResendReason(''); // clear so a stale value doesn't leak into next round
-          setResendTarget('DRAFT');
-          break;
         case 'moveTo':
           await transitionChangeControlApi(record.id, { targetStatus: moveTarget, comment: effectiveComment });
           break;
@@ -1483,10 +1442,13 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     // Round-5 H4: PENDING_DEPT_COMMENT (all done) advances to RA from here.
     primaryLabel = 'Approve & forward to RA Evaluation';
   }
+  // QA asked for the Site Head or the customer: the record goes there next.
+  const detour = requiredOptionalNext(record, form);
   // Edited workflow: name the step the record really goes to.
   if (live.edited && !(status === 'DRAFT' && record.resendCount > 0)) {
     primaryLabel = (qaSkipDepts && live.extras.find((m) => m.to === skipDeptsTo)?.label) || desc.primaryLabel;
   }
+  if (detour) primaryLabel = detour.label;
   if (live.edited && desc.helper !== STAGE_DESCRIPTORS[status].helper) effectiveHelper = desc.helper;
 
   // ── Round-4 linear-flow ────────────────────────────────────────
@@ -1650,6 +1612,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           && record?.id && (
           <Box sx={{ mb: 2 }}>
             <QmsDepartmentCommentsSection
+              rights={record.workflow}
               commonSlug="change-control"
               recordId={record.id}
               currentUser={currentUser}
@@ -1816,7 +1779,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       case 'PENDING_DEPT_COMMENT':     return <RoDeptCommentsView deptComments={deptComments} />;
       case 'QA_PHASE_2':               return <RoQaPhase2View record={record} />;
       case 'PENDING_RA_REVIEW':        return <RoRaView record={record} />;
-      case 'PENDING_SITE_HEAD':        return <RoSiteHeadView record={record} />;
+      case 'PENDING_SITE_HEAD':        return null;   // the signed remark is shown under the stage card
       case 'PENDING_CUSTOMER_COMMENT': return <RoCustomerView record={record} />;
       case 'PENDING_HEAD_QA':          return <RoHeadQaView record={record} />;
       case 'PENDING_ATTACHMENTS':      return (
@@ -1919,20 +1882,20 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       <StickyActionBar
         helperText={blockForward
           ? `${deptPending} department comment(s) still pending — forward is blocked.`
-          : null}
+          : live.readOnly ? READ_ONLY_NOTE : null}
       >
         {/* Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6:
             "Save Draft" persists Initiator edits without forwarding
             the record. Rendered only at DRAFT so it doesn't clutter
             downstream stages. */}
-        {status === 'DRAFT' && (
+        {status === 'DRAFT' && live.canEdit && (
           <Tooltip title="Save Initiator edits without forwarding — record stays at Initiation">
             <span>
               <Button
                 variant="outlined" color="primary"
                 startIcon={<SaveIcon />}
                 onClick={() => submit('saveDraft')}
-                disabled={saving || savingDraft || rejecting || resending}
+                disabled={saving || savingDraft || rejecting}
               >
                 {savingDraft ? 'Saving…' : 'Save Draft'}
               </Button>
@@ -1950,7 +1913,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
               startIcon={desc.primary === 'close' ? <SaveIcon /> : <ForwardIcon />}
               color={desc.primary === 'close' ? 'success' : 'primary'}
               onClick={() => submit(desc.primary)}
-              disabled={saving || savingDraft || rejecting || resending || (!stripHtmlForRequired(comment) && !(status === 'PENDING_QA_REVIEW' && qaPhase === 1 && deptTotal > 0)) || blockForward}
+              disabled={saving || savingDraft || rejecting || (!stripHtmlForRequired(comment) && !(status === 'PENDING_QA_REVIEW' && qaPhase === 1 && deptTotal > 0)) || blockForward}
             >
               {saving ? 'Saving…' : primaryLabel}
             </Button>
@@ -1958,52 +1921,34 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         </Tooltip>
         )}
 
-        {/* Round-N (2026-07-04) tester CC-Point-2 · Issue 3: the "Send
-            Back" button is now available on every reviewer / dept-comment
-            stage (was previously missing on PENDING_DEPT_COMMENT +
-            PENDING_ATTACHMENTS). The dialog lets the user pick which
-            prior stage to bounce the record to; the historic
-            "Resend to Initiator" is still the default. */}
-        {['PENDING_HOD','PENDING_QA_REVIEW','PENDING_DEPT_COMMENT',
-          'PENDING_RA_REVIEW','PENDING_SITE_HEAD','PENDING_CUSTOMER_COMMENT',
-          'PENDING_HEAD_QA','PENDING_ATTACHMENTS','PENDING_VERIFICATION']
-          .includes(status) && (
-          <Tooltip title="Send the record back to an earlier stage (Initiator by default)">
-            <span>
-              <Button
-                variant="outlined" color="warning"
-                startIcon={<ResendIcon />}
-                onClick={() => { setResendTarget('DRAFT'); setResendDialog(true); }}
-                disabled={saving || rejecting || resending}
-              >
-                {resending ? 'Sending…' : 'Send Back'}
-              </Button>
-            </span>
-          </Tooltip>
-        )}
+        <SendBackButton record={record} moduleKey="changeControl" disabled={saving || rejecting}
+          onSubmit={async (targetStatus, reason) => {
+            await transitionChangeControlApi(record.id, { targetStatus, comment: reason });
+            await onUpdated?.();
+          }} />
 
-        {live.extras.filter((m) => !(qaSkipDepts && m.to === skipDeptsTo) && m.to !== 'DRAFT').map((m) => (
+        {live.extras.filter((m) => !(qaSkipDepts && m.to === skipDeptsTo) && m.to !== 'DRAFT' && m.to !== detour?.toStatus).map((m) => (
           <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
-                  disabled={saving || rejecting || resending || !stripHtmlForRequired(comment)}>
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {m.label}
           </Button>
         ))}
 
-        {desc.secondary && (
+        {desc.secondary && desc.secondary.target !== detour?.toStatus && !coveredBySendBack(record, desc.secondary.target) && (
           <Button variant="outlined" onClick={() => submit('transition')}
-                  disabled={saving || rejecting || resending || !stripHtmlForRequired(comment)}>
+                  disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {desc.secondary.label}
           </Button>
         )}
 
         {(live.edited ? live.allows('REJECTED') : status === 'PENDING_HOD') && live.canReject && (
-          <Tooltip title="Rejecting ends this record. The initiator must raise a new one.">
+          <Tooltip title="Reject this record. The person who raised it can return it to draft, correct it and submit it again.">
             <span>
               <Button
                 variant="outlined" color="error"
                 startIcon={<RejectIcon />}
                 onClick={() => submit('reject')}
-                disabled={saving || rejecting || resending || !stripHtmlForRequired(comment)}
+                disabled={saving || rejecting || !stripHtmlForRequired(comment)}
               >
                 {rejecting ? 'Rejecting…' : 'Reject'}
               </Button>
@@ -2012,82 +1957,11 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         )}
       </StickyActionBar>
 
-      {/* Resend confirmation — has its own Reason field so the reviewer
-          doesn't need to first fill the panel-level Remark to use it.
-          Round-2 fix for C5: the silent fail when the panel remark was empty. */}
-      <Dialog open={resendDialog}
-              onClose={(_e, reason) => {
-                if (reason === 'backdropClick' || reason === 'escapeKeyDown') return;
-                setResendDialog(false);
-              }}
-              disableEscapeKeyDown
-              maxWidth="xs" fullWidth>
-        <DialogTitle>Send record back?</DialogTitle>
-        <DialogContent>
-          {/* Round-N (2026-07-04) tester CC-Point-2 · Issue 3: target-
-              stage picker. Options are drawn from the record's status
-              history so the user can bounce it back to any stage the
-              record has previously been in. Defaults to DRAFT (Initiator).
-              Terminal statuses (REJECTED, CANCELLED, CLOSED, etc.) are
-              stripped so the picker only offers legitimate returns. */}
-          <TextField
-            label="Send back to" select fullWidth sx={{ mb: 2 }} required
-            value={resendTarget} onChange={(e) => setResendTarget(e.target.value)}
-            helperText="Pick which prior stage to bounce the record to. Initiator = DRAFT.">
-            {(() => {
-              const excluded = new Set([status, 'REJECTED','CANCELLED','CLOSED',
-                                        'REOPENED','DEVIATION_SPAWNED','EFFECTIVENESS_VERIFIED']);
-              const seen = new Set();
-              (record?.statusHistory || []).forEach((h) => {
-                if (h?.fromStatus) seen.add(h.fromStatus);
-              });
-              seen.add('DRAFT'); // Initiator is always a valid target.
-              const options = [...seen].filter((s) => !excluded.has(s));
-              const humanize = (s) => s === 'DRAFT' ? 'Initiator (Draft)'
-                                    : s.replace(/^PENDING_/, '').replace(/_/g, ' ');
-              return options.map((s) =>
-                <MenuItem key={s} value={s}>{humanize(s)}</MenuItem>);
-            })()}
-          </TextField>
-
-          <Typography variant="body2" sx={{ mb: 2 }}>
-            The record's <code>status</code> will change to the picked stage.
-            {' '}The current-stage actor's notification is cleared and the
-            {' '}stage's actor(s) receive an inbox notification.
-            {' '}This is different from <em>Reject</em> — Reject terminates
-            the record; Send Back keeps it alive for revision.
-          </Typography>
-          <RichTextField
-            label="Reason for send-back" required
-            value={resendReason} onChange={setResendReason}
-            placeholder="Explain what needs to be revised. Appears in the recipient's inbox notification and is logged on the audit trail."
-            error={resendDialog && !stripHtmlForRequired(resendReason) && resending === false && Boolean(error) ? ' ' : undefined}
-            helperText="Required — minimum 5 characters." />
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => { setResendDialog(false); setResendReason(''); }} disabled={resending}>
-            Cancel
-          </Button>
-          <Button variant="contained" color="warning"
-                  onClick={async () => {
-                    if (stripHtmlForRequired(resendReason).length < 5) {
-                      setError('Please enter at least 5 characters of reason for send-back.');
-                      return;
-                    }
-                    setResendDialog(false);
-                    await submit('resend');
-                  }}
-                  disabled={resending || stripHtmlForRequired(resendReason).length < 5}>
-            {resending ? 'Sending…' : 'Yes, Resend'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
       {/* Round-2 E3 — 21 CFR Part 11 e-signature gate. Opened by submit()
           and closed by doSubmit() once the workflow API resolves. */}
       <ESignDialog
         open={eSignOpen}
-        onClose={() => !saving && !rejecting && !resending && setESignOpen(false)}
+        onClose={() => !saving && !rejecting && setESignOpen(false)}
         onSigned={async () => {
           try {
             await doSubmit(pendingAction);
@@ -2099,13 +1973,11 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         meaning={pendingAction
           ? `${pendingAction === 'approve' ? 'Approve / Forward'
               : pendingAction === 'reject'  ? 'Reject record'
-              : pendingAction === 'resend'  ? 'Send back to initiator'
               : pendingAction === 'close'   ? 'Close record'
               : 'Workflow transition'} — ${record?.recordNumber || record?.title || ''}`
           : ''}
         recordRef={record?.recordNumber}
         actionLabel={pendingAction === 'reject' ? 'Sign & reject'
-                    : pendingAction === 'resend' ? 'Sign & resend'
                     : pendingAction === 'close'  ? 'Sign & close'
                     : 'Sign & forward'}
       />

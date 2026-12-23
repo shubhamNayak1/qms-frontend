@@ -33,7 +33,8 @@ import { formatDate, formatDateTime } from '../../utils/helpers';
  */
 const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
   // Until the rights have loaded, show the buttons and let the server refuse.
-  const canReview = rights ? rights.qa : true;
+  const canReview = rights ? rights.can.includes('QA_EFFECTIVENESS_REVIEW') : true;
+  const canSubmit = rights ? rights.can.includes('DEPT_EFFECTIVENESS_SUBMIT') : true;
   const [rows, setRows]     = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState(null);
@@ -254,7 +255,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                 )}
                 <Box sx={{ flex: 1 }} />
                 {/* Submit / re-submit (PENDING or REJECTED rows) */}
-                {(r.status === 'PENDING' || r.status === 'REJECTED') && (
+                {canSubmit && (r.status === 'PENDING' || r.status === 'REJECTED') && (
                   <Tooltip title={r.status === 'REJECTED'
                       ? 'Re-submit this cycle (rejected by QA)'
                       : 'Fill this assessment cycle'}>

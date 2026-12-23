@@ -690,14 +690,21 @@ const UsersPage = () => {
                          placeholder="QA Officer / Production Engineer / …"
                          inputProps={{ autoComplete: 'off' }} />
             </Grid>
-            {selectedDept?.deptType === 'QA' && (
+            {selectedDept && (
               <Grid item xs={12}>
-                <Stack direction="row" spacing={2}>
-                  <FormControlLabel
+                <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+                  <Tooltip title={`Checks records raised in ${selectedDept.name} before they go to the HOD`}>
+                    <FormControlLabel
+                      control={<Switch checked={form.isDeptReviewer}
+                                       onChange={(e) => setForm({ ...form, isDeptReviewer: e.target.checked })} />}
+                      label="Department Reviewer (Peer Review)"
+                    />
+                  </Tooltip>
+                  {selectedDept.deptType === 'QA' && <FormControlLabel
                     control={<Switch checked={form.isQaReviewer}
                                      onChange={(e) => setForm({ ...form, isQaReviewer: e.target.checked })} />}
                     label="QA Reviewer"
-                  />
+                  />}
                 </Stack>
               </Grid>
             )}

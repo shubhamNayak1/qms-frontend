@@ -1,16 +1,18 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Box, Typography, Stack, Chip, Paper, Divider, Alert, Grid, TextField,
-  Dialog, DialogTitle, DialogContent, DialogActions, Button, MenuItem,
+  Dialog, DialogTitle, DialogContent, DialogActions, Button, MenuItem, Tooltip,
 } from '@mui/material';
 import {
   CheckCircle as PastIcon,
   RadioButtonChecked as CurrentIcon,
   RemoveCircleOutline as SkippedIcon,
   Lock as TerminalIcon,
+  Undo as SendBackIcon,
 } from '@mui/icons-material';
 import { formatDate, formatDateTimeAmPm } from '../../utils/helpers';
 import QmsLineItemsSection from './QmsLineItemsSection';
+import { getWorkflowStages } from './qmsConstants';
 import RichTextField from '../../components/RichTextField';
 
 /**
@@ -410,87 +412,70 @@ export const computeStageState = ({
 };
 
 
-// ── ResendDialog ─────────────────────────────────────────────
-// Round-N (2026-07-04) tester CC-Point-2 · Issue 3: shared
-// "Send record back" dialog with a target-stage picker. Used by
-// every module's stage panel so the UX is uniform: pick which prior
-// stage to bounce the record to, add a reason, click Send Back.
-//
-// Props:
-//   open           : boolean
-//   onClose        : () => void
-//   record         : the current record — used to enumerate prior stages
-//                    from record.statusHistory.
-//   currentStatus  : the record's current status (excluded from picker)
-//   onSubmit(target, reason)
-//                  : called when the user confirms. Parent is responsible
-//                    for the actual API call.
-//   busy           : disables buttons while the parent is talking to the API.
-//   error          : optional string surfaced above the form.
-export const ResendDialog = ({
-  open, onClose, record, currentStatus, onSubmit, busy = false, error = null,
-}) => {
-  const [target, setTarget] = useState('DRAFT');
+// ── SendBackButton ──────────────────────────────────────────────────
+// One "Send back" action for every module: the user picks which earlier
+// stage the record returns to and says why. The server lists the stages.
+export const SendBackButton = ({ record, moduleKey, onSubmit, disabled = false }) => {
+  const [open, setOpen]     = useState(false);
+  const [target, setTarget] = useState('');
   const [reason, setReason] = useState('');
-  useEffect(() => {
-    if (open) { setTarget('DRAFT'); setReason(''); }
-  }, [open]);
+  const [busy, setBusy]     = useState(false);
+  const [error, setError]   = useState(null);
 
-  // Build the list of valid target statuses from the record's history.
-  // Excludes the current status + terminal / non-return states.
-  const options = useMemo(() => {
-    const excluded = new Set([currentStatus, 'REJECTED','CANCELLED','CLOSED',
-                              'REOPENED','DEVIATION_SPAWNED','EFFECTIVENESS_VERIFIED']);
-    const seen = new Set();
-    (record?.statusHistory || []).forEach((h) => {
-      if (h?.fromStatus) seen.add(h.fromStatus);
-    });
-    seen.add('DRAFT'); // Initiator is always a valid target.
-    return [...seen].filter((s) => !excluded.has(s));
-  }, [record?.statusHistory, currentStatus]);
+  const stages  = getWorkflowStages(moduleKey);
+  const options = (record?.workflow?.sendBackTo || []).map((key) => {
+    const st = stages.find((x) => x.key === key);
+    return { key, label: st ? `${st.label} (${st.actor})` : key };
+  });
+  if (options.length === 0) return null;
 
-  const humanize = (s) =>
-    s === 'DRAFT' ? 'Initiator (Draft)'
-                  : s.replace(/^PENDING_/, '').replace(/_/g, ' ');
-
-  const handleConfirm = () => {
-    if (reason.trim().length < 5) return;
-    onSubmit(target || 'DRAFT', reason.trim());
+  const start = () => {
+    setTarget(options.length === 1 ? options[0].key : '');
+    setReason(''); setError(null); setOpen(true);
+  };
+  const confirm = async () => {
+    setBusy(true); setError(null);
+    try {
+      await onSubmit(target, reason.trim());
+      setOpen(false);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'The record could not be sent back.');
+    } finally { setBusy(false); }
   };
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Send record back?</DialogTitle>
-      <DialogContent>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        <TextField
-          label="Send back to" select fullWidth sx={{ mb: 2 }} required
-          value={target} onChange={(e) => setTarget(e.target.value)}
-          helperText="Pick which prior stage to bounce the record to. Initiator = DRAFT.">
-          {options.map((s) =>
-            <MenuItem key={s} value={s}>{humanize(s)}</MenuItem>)}
-        </TextField>
-        <Typography variant="body2" sx={{ mb: 2 }}>
-          The record&apos;s <code>status</code> will change to the picked stage.
-          {' '}This is different from <em>Reject</em> — Reject terminates the
-          record; Send Back keeps it alive for revision.
-        </Typography>
-        <TextField
-          label="Reason for send-back" required multiline rows={3} fullWidth autoFocus
-          value={reason} onChange={(e) => setReason(e.target.value)}
-          placeholder="Explain what needs to be revised. Appears on the audit trail and in the recipient's inbox."
-          helperText="Required — minimum 5 characters."
-          inputProps={{ autoComplete: 'off' }}
-        />
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button variant="contained" color="warning"
-                onClick={handleConfirm}
-                disabled={busy || reason.trim().length < 5}>
-          {busy ? 'Sending…' : 'Send Back'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <>
+      <Tooltip title="Return the record to an earlier stage that you choose">
+        <span>
+          <Button variant="outlined" color="warning" startIcon={<SendBackIcon />}
+                  onClick={start} disabled={disabled || busy}>
+            Send back
+          </Button>
+        </span>
+      </Tooltip>
+      <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Send this record back</DialogTitle>
+        <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          <TextField label="Send back to" select fullWidth required sx={{ mt: 1, mb: 2 }}
+                     value={target} onChange={(e) => setTarget(e.target.value)}
+                     helperText="The record continues from this stage and passes the later stages again. Text typed on this page and not saved yet is not kept.">
+            {options.map((o) => <MenuItem key={o.key} value={o.key}>{o.label}</MenuItem>)}
+          </TextField>
+          <TextField label="Reason" required multiline rows={3} fullWidth
+                     value={reason} onChange={(e) => setReason(e.target.value)}
+                     placeholder="What needs to be corrected?"
+                     helperText="At least 5 characters. Saved in the audit trail."
+                     inputProps={{ autoComplete: 'off' }} />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+          <Button variant="contained" color="warning" onClick={confirm}
+                  disabled={busy || !target || reason.trim().length < 5}>
+            {busy ? 'Sending…' : 'Send back'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 };

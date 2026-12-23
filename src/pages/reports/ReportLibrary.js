@@ -8,6 +8,7 @@ import {
   Inventory2Outlined as BundleIcon, SchoolOutlined as TrainingIcon, ManageSearchOutlined as TrailIcon,
   AssessmentOutlined as ReviewIcon, ArrowForward as GoIcon,
 } from '@mui/icons-material';
+import { useAuth } from '../../store/AuthContext';
 import apiClient from '../../api/axios';
 import { exportQmsLogReportApi, exportQmsSummaryReportApi, downloadBlob } from '../../api/qmsReportsApi';
 import { exportAuditCsvApi } from '../../api/auditApi';
@@ -177,7 +178,13 @@ const RecordReportDialog = ({ open, onClose, module, kind, onDone, onError }) =>
 
 /* ── Library ─────────────────────────────────────────────────────────── */
 
+const NO_EXPORT = 'You need the Export permission of this module.';
+const permType  = (m) => (m.code === 'MARKET_COMPLAINT' ? 'COMPLAINT' : m.code);
+
 const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview, onOpenTrail }) => {
+  const { canQms, isSuperAdmin } = useAuth();
+  const mayExport = (m) => isSuperAdmin || canQms(permType(m), 'EXPORT');
+  const mayPrint  = (m) => isSuperAdmin || canQms(permType(m), 'PRINT_REPORT');
   const navigate = useNavigate();
   // Report types this person may build (the backend lists only those).
   const [allowed, setAllowed] = useState(null);
@@ -226,15 +233,16 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
         {QMS_MODULES.map((m) => (
           <Panel key={m.code} title={m.label} subtitle={m.blurb} bodySx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <ReportButton icon={<SheetIcon />} label="Log" format="XLSX" busy={busy[`${m.code}-log`]}
-                          hint={`Every change to ${m.label} records, ${periodLabel}`}
+                          disabled={!mayExport(m)}
+                          hint={mayExport(m) ? `Every change to ${m.label} records, ${periodLabel}` : NO_EXPORT}
                           onClick={() => run(`${m.code}-log`, () => exportQmsLogReportApi(m.code, { format: 'xlsx', ...range }),
                                              `${m.code.toLowerCase()}-log.xlsx`, `${m.label} log downloaded.`)} />
-            <ReportButton icon={<PdfIcon />} label="Summary" format="PDF" busy={busy[`${m.code}-sum`]}
-                          hint="Counts by status, category and priority, plus the oldest open records"
+            <ReportButton icon={<PdfIcon />} label="Summary" format="PDF" busy={busy[`${m.code}-sum`]} disabled={!mayExport(m)}
+                          hint={mayExport(m) ? 'Counts by status, category and priority, plus the oldest open records' : NO_EXPORT}
                           onClick={() => run(`${m.code}-sum`, () => exportQmsSummaryReportApi(m.code, { format: 'pdf' }),
                                              `${m.code.toLowerCase()}-summary.pdf`, `${m.label} summary downloaded.`)} />
-            <ReportButton icon={<RecordIcon />} label="One record" format="PDF"
-                          hint="Printable form for a single record"
+            <ReportButton icon={<RecordIcon />} label="One record" format="PDF" disabled={!mayPrint(m)}
+                          hint={mayPrint(m) ? 'Printable form for a single record' : 'You need the Print Report permission of this module.'}
                           onClick={() => setPicker({ open: true, module: m.code, kind: 'pdf' })} />
           </Panel>
         ))}

@@ -16,10 +16,10 @@ import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import { useAuth } from '../../store/AuthContext';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
-import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
+import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import { READ_ONLY_NOTE, canGo, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
@@ -355,16 +355,14 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
         status === 'PENDING_QA_REVIEW'
      && (record?.incidentSubType === 'GENERAL')
      && (record?.deviationRequired === true)
-     && live.allows('DEVIATION_SPAWNED');
+     && live.allows('DEVIATION_SPAWNED')
+     && canGo(record, 'DEVIATION_SPAWNED');
 
   const showInviteDepts = !live.edited
      && status === 'PENDING_QA_REVIEW'
      && (record?.incidentSubType === 'GENERAL')
-     && (record?.deviationRequired !== true);
-
-  const showForwardSiteHead = !live.edited
-     && status === 'PENDING_QA_REVIEW'
-     && record?.siteHeadRequired === true;
+     && (record?.deviationRequired !== true)
+     && canGo(record, 'PENDING_DEPT_COMMENT');
 
   // Fields this stage must fill before it can forward (mirrors the
   // backend StageRequiredFields check).
@@ -379,6 +377,8 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
     })
     .map(([, label]) => label)
     .concat(missingExtra(record, form));
+
+  const detour = requiredOptionalNext(record, form);
 
   const submit = async (action, moveTarget) => {
     if (!record) return;
@@ -453,12 +453,6 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
         case 'transitionDeptComment':
           await transitionIncidentApi(record.id, {
             targetStatus: 'PENDING_DEPT_COMMENT',
-            comment: comment.trim(),
-          });
-          break;
-        case 'transitionSiteHead':
-          await transitionIncidentApi(record.id, {
-            targetStatus: 'PENDING_SITE_HEAD',
             comment: comment.trim(),
           });
           break;
@@ -537,6 +531,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
       );
       case 'PENDING_HOD': return <>{roHtml('Investigation Details', record.investigationDetails)}{roHtml('Risk Assessment', record.riskAssessment)}</>;
       case 'PENDING_QA_REVIEW': return roHtml('Abnormality / remedial action', record.abnormalityRemedialAction);
+      case 'PENDING_SITE_HEAD': return roHtml('Site Head comment', record.comments);
       case 'PENDING_HEAD_QA': return null;
       case 'PENDING_VERIFICATION': return roHtml('Verification', record.verificationNarrative);
       case 'CLOSED': return (
@@ -635,6 +630,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
         && record?.id && (
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentCommentsSection
+            rights={record.workflow}
             commonSlug="incident"
             recordId={record.id}
             currentUser={currentUser}
@@ -651,7 +647,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           <InitiatorSubmissionView
             record={record}
             commonSlug="incident"
-            editable
+            editable={live.canEdit}
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
@@ -697,10 +693,10 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
       <StickyActionBar
         helperText={blockForward
           ? `${deptPending} department comment(s) still pending — forward is blocked.`
-          : null}
+          : live.readOnly ? READ_ONLY_NOTE : null}
       >
         {/* Round-M (2026-06-27) — Save Draft at DRAFT. */}
-        {status === 'DRAFT' && (
+        {status === 'DRAFT' && live.canEdit && (
           <Tooltip title="Save edits without forwarding — record stays at Initiation">
             <span>
               <Button
@@ -726,7 +722,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
               onClick={() => submit(desc.primary)}
               disabled={saving || savingDraft || rejecting || spawning || !stripHtmlForRequired(comment) || blockForward}
             >
-              {saving ? 'Saving…' : desc.primaryLabel}
+              {saving ? 'Saving…' : (detour?.label || desc.primaryLabel)}
             </Button>
           </span>
         </Tooltip>
@@ -752,28 +748,27 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {showForwardSiteHead && (
-          <Button variant="outlined" onClick={() => submit('transitionSiteHead')}
-                  disabled={saving || rejecting || spawning || !stripHtmlForRequired(comment)}>
-            Forward to Site Head
-          </Button>
-        )}
-
-        {live.extras.map((m) => (
+        {live.extras.filter((m) => m.to !== detour?.toStatus).map((m) => (
           <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
                   disabled={saving || rejecting || spawning || !stripHtmlForRequired(comment)}>
             {m.label}
           </Button>
         ))}
 
-        {desc.secondary && status !== 'PENDING_QA_REVIEW' && (
+        {desc.secondary && status !== 'PENDING_QA_REVIEW' && !coveredBySendBack(record, desc.secondary.target) && (
           <Button variant="outlined" onClick={() => submit('transition')}
                   disabled={saving || rejecting || spawning || !stripHtmlForRequired(comment)}>
             {desc.secondary.label}
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && !live.edited && (
+        <SendBackButton record={record} moduleKey="incident" disabled={saving || rejecting}
+          onSubmit={async (targetStatus, reason) => {
+            await transitionIncidentApi(record.id, { targetStatus, comment: reason });
+            await onUpdated?.();
+          }} />
+
+        {status === 'PENDING_HOD' && !live.edited && !sendBackTargets(record) && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"

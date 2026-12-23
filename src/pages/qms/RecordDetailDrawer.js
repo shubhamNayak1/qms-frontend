@@ -39,7 +39,7 @@ import {
 import WorkflowActionDialog from './WorkflowActionDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import WorkflowStageStepper from './WorkflowStageStepper';
-import { liveActions } from './liveWorkflow';
+import { canOn, liveActions } from './liveWorkflow';
 import ChangeControlStagePanel from './ChangeControlStagePanel';
 import MarketComplaintStagePanel from './MarketComplaintStagePanel';
 import DeviationStagePanel from './DeviationStagePanel';
@@ -697,6 +697,20 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
           action; an Initiator cancelling mid-flight muddies the audit story.
           Hidden universally — use Reject (HOD) or Resend instead. */}
 
+      {/* Rejected or reopened: the raiser takes it back to draft, corrects it and submits it again. */}
+      {['REJECTED', 'REOPENED'].includes(status) && record.workflow && (
+        record.workflow.canReturnToDraft ? (
+          <Button variant="contained" size="small"
+            onClick={() => onAction('transition', 'Return to Draft', 'DRAFT')}>
+            Return to Draft
+          </Button>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            The person who raised this record can return it to draft, correct it and submit it again.
+          </Typography>
+        )
+      )}
+
       {/* Reopen — from CLOSED, Head QA only */}
       {status === 'CLOSED' && record.workflow?.canReopen && (
         <Button variant="outlined" size="small" color="warning"
@@ -947,7 +961,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                 Control. Only visible on CC records; server generates the
                 Vinfro-style multi-page form. Deliverable for the tester's
                 new "Report" ask. */}
-            {moduleKey === 'changeControl' && record?.id && (
+            {moduleKey === 'changeControl' && record?.id && canOn(record, 'PRINT_REPORT') && (
               <Tooltip title="Download Change Control PDF report">
                 <span>
                   <IconButton size="small" onClick={handleDownloadPdf}
@@ -1220,6 +1234,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                       </AccordionSummary>
                       <AccordionDetails>
                         <TargetDateExtensionPanel
+                          canRequest={canOn(record, 'EXTENSION_REQUEST')}
                           commonSlug={commonSlug}
                           recordId={recordId}
                           currentTargetDate={record.targetCompletionDate}

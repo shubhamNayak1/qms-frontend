@@ -154,6 +154,12 @@ export const AuthProvider = ({ children }) => {
     return names.some((n) => permissionSet.has(n));
   }, [permissionSet]);
 
+  // QMS record rights, e.g. canQms('CAPA', 'CREATE'). The system administrator
+  // reads QMS records but never works on them, whatever the override says.
+  const canQms = useCallback((type, action) => (
+    !isSuperAdmin && !permissionSet.has('SYSTEM_OVERRIDE') && permissionSet.has(`${type}_${action}`)
+  ), [permissionSet, isSuperAdmin]);
+
   return (
     <AuthContext.Provider value={{
       token, user, loading, bootstrapping, error,
@@ -165,6 +171,7 @@ export const AuthProvider = ({ children }) => {
       isSuperAdmin,
       hasPermission,
       hasAnyPermission,
+      canQms,
       permissions: permissionSet,
     }}>
       {children}
