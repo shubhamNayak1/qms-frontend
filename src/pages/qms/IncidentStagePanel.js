@@ -663,7 +663,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
               { key: 'severity',        label: 'Severity',    type: 'select',   xs: 6,
                 options: ['Minor','Major','Critical'] },
               { key: 'location',        label: 'Location',    type: 'text',     xs: 12 },
-              { key: 'description',     label: 'Description', type: 'textarea', xs: 12 },
+              { key: 'description',     label: 'Description', type: 'richtext', xs: 12 },
             ]}
           />
         </Box>

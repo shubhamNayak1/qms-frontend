@@ -66,6 +66,9 @@ export const SectionStamp = ({ actor, when, label = 'by' }) => {
   );
 };
 
+// Older descriptions are plain text; keep their line breaks in the rich-text box.
+const asHtml = (v) => (!v || /<[a-z]/i.test(v) ? v || '' : v.replace(/\n/g, '<br>'));
+
 // ── InitiatorSubmissionView ───────────────────────────────────
 // Round-L (2026-06-27): every module's panel needs to surface the
 // Initiator-captured fields at the Initiation (DRAFT) and Peer Review
@@ -180,7 +183,7 @@ export const InitiatorSubmissionView = ({
               ) : f.type === 'richtext' ? (
                 <RichTextField
                   label={f.label} required={!!f.required}
-                  value={form?.[f.key] ?? ''}
+                  value={asHtml(form?.[f.key])}
                   onChange={(v) => setForm?.((p) => ({ ...p, [f.key]: v }))} />
               ) : f.type === 'date' ? (
                 <TextField

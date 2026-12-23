@@ -710,7 +710,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
               { key: 'equipmentNo',   label: 'Equipment No.',   type: 'text',     xs: 6 },
               { key: 'documentNo',    label: 'Document / SOP No.', type: 'text',  xs: 6 },
               { key: 'processArea',   label: 'Process Area',    type: 'text',     xs: 6 },
-              { key: 'description',   label: 'Description',     type: 'textarea', xs: 12 },
+              { key: 'description',   label: 'Description',     type: 'richtext', xs: 12 },
             ]}
           />
         </Box>

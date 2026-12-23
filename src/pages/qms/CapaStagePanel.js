@@ -826,7 +826,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
               { key: 'source',      label: 'Source',      type: 'select',   xs: 12,
                 options: ['System', 'Equipment', 'Other',
                           'Audit', 'Complaint', 'Deviation', 'Inspection', 'Internal'] },
-              { key: 'description', label: 'Description', type: 'textarea', xs: 12 },
+              { key: 'description', label: 'Description', type: 'richtext', xs: 12 },
             ]}
           />
         </Box>
