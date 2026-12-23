@@ -337,6 +337,15 @@ const FieldEditor = ({ name, form, setForm }) => {
   }
 };
 
+/** The server asks for a written reason when the target date is over 30 days away. */
+const isLongTargetDate = (date) => {
+  if (!date) return false;
+  const limit = new Date();
+  limit.setHours(0, 0, 0, 0);
+  limit.setDate(limit.getDate() + 30);
+  return new Date(`${String(date).slice(0, 10)}T00:00:00`) > limit;
+};
+
 const CapaStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
@@ -420,6 +429,13 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             ? 'Every scheduled effectiveness cycle was accepted. The CAPA is verified effective.'
             : 'The CAPA is closed. The responsible department now runs through each scheduled effectiveness cycle below; QA reviews each one.'}
         </Typography>
+        {record.tcdJustification && (
+          <Box sx={{ mb: 1 }}>
+            <Typography variant="caption" fontWeight={700} color="text.secondary"
+                        textTransform="uppercase" letterSpacing={0.4}>TCD Justification</Typography>
+            <SafeHtml html={record.tcdJustification} />
+          </Box>
+        )}
         <QmsCapaAssessmentsSection capaId={record.id} rights={record.workflow} onUpdated={onUpdated} />
       </Paper>
     );
@@ -459,9 +475,19 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     })
     .map(([, label]) => label);
 
+  // Stages whose actions save the form; the others only move the record.
+  const savesForm = status === 'DRAFT' || desc.fields.length > 0
+                 || isClosingMoment || status === 'PENDING_HEAD_QA';
+  const needsTcdReason = savesForm && isLongTargetDate(record?.targetCompletionDate);
+  const tcdReason = form.tcdJustification ?? record?.tcdJustification ?? '';
+
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
+    if (needsTcdReason && !stripHtmlForRequired(tcdReason)) {
+      setError(`Fill in TCD Justification: the target date (${formatDate(record.targetCompletionDate)}) is more than 30 days away.`);
+      return;
+    }
     if (action === 'approve' && missingRequired.length > 0) {
       setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
       return;
@@ -495,6 +521,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           capaType:    form.capaType    ?? '',
           source:      form.source      ?? '',
           description: form.description ?? '',
+          ...(needsTcdReason && { tcdJustification: tcdReason }),
         });
       }
 
@@ -507,6 +534,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           title:    record.title,
           priority: record.priority,
           ...form,
+          ...(needsTcdReason && { tcdJustification: tcdReason }),
         };
         if (isClosingMoment && (action === 'approve' || action === 'close')) {
           payload.assessmentFrequency = freq;
@@ -811,6 +839,16 @@ const CapaStagePanel = ({ record, onUpdated }) => {
           ))}
         </Grid>
       )}
+
+      {needsTcdReason ? (
+        <Box sx={{ mb: 2 }}>
+          <RichTextField
+            label="TCD Justification" required
+            value={tcdReason}
+            onChange={(val) => setForm((p) => ({ ...p, tcdJustification: val }))}
+            placeholder={`Why the target completion date (${formatDate(record.targetCompletionDate)}) is more than 30 days away.`} />
+        </Box>
+      ) : roField('TCD Justification', record.tcdJustification)}
 
       {/* Closure moment — Head QA picks the effectiveness assessment schedule. */}
       {isClosingMoment && (
