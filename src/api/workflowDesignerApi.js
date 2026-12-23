@@ -16,6 +16,11 @@ export const getWorkflowApi      = (id) => apiClient.get(`/api/v1/admin/workflow
 export const activeWorkflowApi   = (recordType) =>
   apiClient.get(`/api/v1/admin/workflows/active/${recordType}`);
 
+// The live workflow (active version or built-in flow): every stage with its moves.
+export const currentWorkflowApi  = (recordType) =>
+  apiClient.get(`/api/v1/admin/workflows/current/${recordType}`);
+
+// The server fills the new draft with a copy of the live workflow.
 export const createWorkflowDraftApi = (body) =>
   apiClient.post('/api/v1/admin/workflows/drafts', body);
 
