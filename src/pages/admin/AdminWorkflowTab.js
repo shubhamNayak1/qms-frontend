@@ -13,11 +13,12 @@ import {
   CheckCircle as ActiveIcon,
   HourglassBottom as DraftIcon,
   EditOutlined as EditIcon,
+  SettingsBackupRestore as BuiltInIcon,
   ArrowForward as ArrowIcon,
 } from '@mui/icons-material';
 import {
   listWorkflowsApi, listTransitionsApi, createWorkflowDraftApi,
-  activateWorkflowApi, currentWorkflowApi, saveTransitionApi, disableTransitionApi, enableTransitionApi,
+  activateWorkflowApi, currentWorkflowApi, useBuiltInWorkflowApi as restoreBuiltInWorkflow, saveTransitionApi, disableTransitionApi, enableTransitionApi,
 } from '../../api/workflowDesignerApi';
 import useESignGuard from '../../hooks/useESignGuard';
 import { SkeletonTableRows } from '../../components/ui';
@@ -128,6 +129,9 @@ const AdminWorkflowTab = () => {
   const [txDialog, setTxDialog] = useState(null); // { fromStatus, toStatus, actionLabel, roleGate, requireEsign, sortOrder }
   const [txErr, setTxErr] = useState(null);
 
+  const [switchDialog, setSwitchDialog] = useState(null); // { title, text, button, meaning, recordRef, run }
+  const [switchReason, setSwitchReason] = useState('');
+
   const esign = useESignGuard();
 
   const refresh = useCallback(async () => {
@@ -200,19 +204,37 @@ const AdminWorkflowTab = () => {
     } catch (err) { setDraftErr(err.response?.data?.message || 'Failed to create draft.'); }
   };
 
-  const onActivate = () => {
-    if (!selected) return;
+  // Both switches change the rules for live records: confirm, give a reason, then sign.
+  const askSwitch = (cfg) => { setSwitchReason(''); setSwitchDialog(cfg); };
+
+  const onActivate = () => askSwitch({
+    title: `Activate v${selected.version} for ${typeLabel}?`,
+    text: `"${selected.name}" will replace the current ${typeLabel} workflow for every existing record.`,
+    button: 'Activate',
+    meaning: `Activate workflow: ${recordType} v${selected.version}`,
+    recordRef: `${recordType}·v${selected.version}`,
+    run: (password, reason) => activateWorkflowApi(selected.id, password, reason),
+  });
+
+  const onUseBuiltIn = () => askSwitch({
+    title: `Use the built-in ${typeLabel} workflow?`,
+    text: `v${flow.version} — ${flow.name} will stop applying to every existing ${typeLabel} record. `
+      + 'It stays in the list and can be activated again.',
+    button: 'Use built-in workflow',
+    meaning: `Use built-in workflow: ${recordType}`,
+    recordRef: `${recordType}·v${flow.version}`,
+    run: (password, reason) => restoreBuiltInWorkflow(recordType, password, reason),
+  });
+
+  const confirmSwitch = () => {
+    const { run, meaning, recordRef } = switchDialog;
+    const reason = switchReason.trim();
+    setSwitchDialog(null);
     esign.request({
-      meaning: `Activate workflow: ${selected.recordType} v${selected.version}`,
-      recordRef: { type: 'WORKFLOW', id: selected.id, display: `${selected.recordType}·v${selected.version}` },
+      meaning,
+      recordRef,
       action: async (password) => {
-        const reason = window.prompt(
-          `Activate workflow "${selected.name}" (v${selected.version}) for ${selected.recordType}?\n\n`
-          + 'This changes which transitions are allowed across every live record of this type.\n\n'
-          + 'Reason for activation:'
-        );
-        if (!reason || !reason.trim()) throw new Error('A reason is required.');
-        await activateWorkflowApi(selected.id, password, reason.trim());
+        await run(password, reason);
         await Promise.all([refresh(), loadFlow(recordType)]);
         setSelectedId(CURRENT);
       },
@@ -282,6 +304,11 @@ const AdminWorkflowTab = () => {
         <Tooltip title="Refresh">
           <IconButton aria-label="Refresh" onClick={() => { refresh(); loadFlow(recordType); }}><RefreshIcon /></IconButton>
         </Tooltip>
+        {selectedId === CURRENT && flow?.source === 'CUSTOM' && (
+          <Button variant="outlined" startIcon={<BuiltInIcon />} onClick={onUseBuiltIn}>
+            Use built-in workflow
+          </Button>
+        )}
         {selected && !selected.active ? (
           <Button variant="contained" color="success" startIcon={<ActivateIcon />} onClick={onActivate}>
             Activate…
@@ -450,6 +477,24 @@ const AdminWorkflowTab = () => {
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setDraftOpen(false)}>Cancel</Button>
           <Button variant="contained" onClick={submitDraft} disabled={!draftName.trim()}>Create draft</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Confirm a switch of the live workflow */}
+      <Dialog open={!!switchDialog} onClose={() => setSwitchDialog(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{switchDialog?.title}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{switchDialog?.text}</Typography>
+          <TextField
+            label="Reason" fullWidth required autoFocus multiline minRows={2}
+            value={switchReason} onChange={(e) => setSwitchReason(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setSwitchDialog(null)}>Cancel</Button>
+          <Button variant="contained" onClick={confirmSwitch} disabled={!switchReason.trim()}>
+            {switchDialog?.button}
+          </Button>
         </DialogActions>
       </Dialog>
 

@@ -29,6 +29,12 @@ export const activateWorkflowApi = (id, signaturePassword, reason) =>
     params: { signaturePassword, reason },
   });
 
+// Switches the active version off (it stays in the list) so the built-in flow applies again.
+export const useBuiltInWorkflowApi = (recordType, signaturePassword, reason) =>
+  apiClient.post(`/api/v1/admin/workflows/current/${recordType}/use-built-in`, null, {
+    params: { signaturePassword, reason },
+  });
+
 export const listTransitionsApi = (id) =>
   apiClient.get(`/api/v1/admin/workflows/${id}/transitions`);
 
