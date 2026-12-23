@@ -24,7 +24,8 @@ import {
   StageSection, StickyActionBar, findStageActor as flowFindStageActor,
 } from './LinearFlow';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages } from './liveWorkflow';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 // formatDateTime previously used by Activity History (removed in Round-3 R18).
 
@@ -1277,6 +1278,11 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         setError('Initial Risk Assessment is set to Required — please write the narrative before forwarding.');
         return;
       }
+      const extra = action === 'moveTo' ? [] : missingExtra(record, form);
+      if (extra.length > 0) {
+        setError(`Please fill the required field(s) before forwarding: ${extra.join(', ')}.`);
+        return;
+      }
       if (missing.length > 0) {
         const labels = missing.map((f) => FIELD_LABELS[f] || f).join(', ');
         setError(`Please fill the required field(s) before forwarding: ${labels}.`);
@@ -1686,6 +1692,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         )}
 
         {/* Editable fields */}
+        <ExtraRequiredNote record={record} form={form} />
         {effectiveFields.length > 0 && (
           <Grid container spacing={2} sx={{ mb: 2 }}>
             {effectiveFields.map((f) => {

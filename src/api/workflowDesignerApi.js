@@ -41,6 +41,10 @@ export const listTransitionsApi = (id) =>
 export const saveTransitionApi = (definitionId, body) =>
   apiClient.post(`/api/v1/admin/workflows/${definitionId}/transitions`, body);
 
+// The form of every step in a version: { STATUS: [{ key, label, locked, canRequire, visible, required }] }.
+export const workflowFieldsApi = (id) => apiClient.get(`/api/v1/admin/workflows/${id}/fields`);
+export const saveWorkflowFieldApi = (id, body) => apiClient.put(`/api/v1/admin/workflows/${id}/fields`, body);
+
 // Transitions are never deleted: they are disabled and can be enabled again.
 export const disableTransitionApi = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/disable`);
 export const enableTransitionApi  = (transitionId) => apiClient.patch(`/api/v1/admin/workflows/transitions/${transitionId}/enable`);

@@ -1,28 +1,26 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   Box, Paper, Stack, Typography, Button, Chip, IconButton, Tooltip, MenuItem,
-  TextField, Table, TableHead, TableRow, TableCell, TableBody,
-  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Divider, Tabs, Tab,
+  TextField, Table, TableBody, Switch, FormControlLabel,
+  Dialog, DialogTitle, DialogContent, DialogActions, Alert, Tabs, Tab,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
-  AddCircleOutline as AddIcon,
   PlayArrow as ActivateIcon,
-  Block as DisableIcon,
-  CheckCircleOutline as EnableIcon,
   CheckCircle as ActiveIcon,
   HourglassBottom as DraftIcon,
   EditOutlined as EditIcon,
   SettingsBackupRestore as BuiltInIcon,
-  ArrowForward as ArrowIcon,
 } from '@mui/icons-material';
 import {
   listWorkflowsApi, listTransitionsApi, createWorkflowDraftApi,
   activateWorkflowApi, currentWorkflowApi, useBuiltInWorkflowApi as restoreBuiltInWorkflow, saveTransitionApi, disableTransitionApi, enableTransitionApi,
+  workflowFieldsApi, saveWorkflowFieldApi,
 } from '../../api/workflowDesignerApi';
 import useESignGuard from '../../hooks/useESignGuard';
+import WorkflowFlowChart, { stepName } from './WorkflowFlowChart';
+import WorkflowStepPanel from './WorkflowStepPanel';
 import { SkeletonTableRows } from '../../components/ui';
-import StatusChip, { statusText } from '../../components/StatusChip';
 
 /**
  * Phase 4 Stage 9D — Admin workflow designer surface.
@@ -33,14 +31,15 @@ import StatusChip, { statusText } from '../../components/StatusChip';
  *
  * Flow:
  *   • Pick a module. Its current workflow (active version, or the
- *     built-in flow when none is active) is shown stage by stage.
+ *     built-in flow when none is active) is shown as a flow chart;
+ *     clicking a step shows who acts, its buttons and its form fields.
  *   • "Edit workflow" creates a draft that starts as a copy of it.
  *   • The View dropdown switches between the current workflow and
  *     every saved version.
  *   • "Activate" fires useESignGuard → captures password + reason,
  *     posts them as query params to /activate (Part-11 attestation).
- *   • A draft is editable: add, edit, disable transitions. The active
- *     version is read-only; the server rejects transition edits on it
+ *   • A draft is editable: next step, buttons and form fields. The active
+ *     version is read-only; the server rejects edits on it
  *     with a bad-request.
  */
 
@@ -53,72 +52,62 @@ const RECORD_TYPES = [
 ];
 const CURRENT = 'current';
 
-const MOVE_COLORS = { FORWARD: 'success', OPTION: 'info', BACK: 'warning', REJECT: 'error', CANCEL: 'default' };
+const NOT_ONWARD = ['DRAFT', 'REJECTED', 'CANCELLED', 'REOPENED'];
+const NOT_A_NEXT_STEP = [...NOT_ONWARD, 'DEVIATION_SPAWNED'];
 
-/** Read-only picture of the live workflow: the main path, then every stage and its moves. */
-const CurrentWorkflow = ({ flow }) => (
-  <>
-    <Paper sx={{ p: 2, mb: 2 }}>
-      <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1.5 }}>Main path</Typography>
-      <Stack direction="row" alignItems="center" sx={{ flexWrap: 'wrap', gap: 1 }}>
-        {flow.mainPath.map((status, i) => (
-          <React.Fragment key={status}>
-            {i > 0 && <ArrowIcon fontSize="small" color="disabled" />}
-            <StatusChip status={status} />
-          </React.Fragment>
-        ))}
-      </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-        This is the route a record takes when every stage chooses Approve. Optional stages and
-        send-backs are in the table below.
-      </Typography>
-    </Paper>
-    <Paper sx={{ overflowX: 'auto' }}>
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell>Stage</TableCell>
-            <TableCell>Action</TableCell>
-            <TableCell>Goes to</TableCell>
-            <TableCell>Who can do it</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {flow.stages.map((stage) => (stage.moves.length === 0 ? (
-            <TableRow key={stage.status}>
-              <TableCell><StatusChip status={stage.status} /></TableCell>
-              <TableCell colSpan={3} sx={{ color: 'text.secondary' }}>End of the workflow</TableCell>
-            </TableRow>
-          ) : stage.moves.map((m, i) => (
-            <TableRow key={`${stage.status}-${m.toStatus}`}>
-              {i === 0 && (
-                <TableCell rowSpan={stage.moves.length} sx={{ verticalAlign: 'top' }}>
-                  <StatusChip status={stage.status} />
-                </TableCell>
-              )}
-              <TableCell>
-                <Chip size="small" variant="outlined" color={MOVE_COLORS[m.kind]} label={m.actionLabel} />
-              </TableCell>
-              <TableCell>{statusText(m.toStatus)}</TableCell>
-              <TableCell>{m.performedBy}{m.roleGate ? ` + role: ${m.roleGate}` : ''}</TableCell>
-            </TableRow>
-          ))))}
-        </TableBody>
-      </Table>
-    </Paper>
-  </>
-);
+// Step names inside generated button names; same wording as the server's.
+const LABEL_NAMES = {
+  PENDING_REVIEW: 'peer review', PENDING_DEPT_COMMENT: 'dept comments', PENDING_CUSTOMER_COMMENT: 'customer comment',
+  PENDING_ATTACHMENTS: 'dept attachments', PENDING_VERIFICATION: 'verification',
+  PENDING_VERIFICATION_REVIEW: 'verification review', EFFECTIVENESS_PENDING: 'effectiveness check',
+  EFFECTIVENESS_REVIEW: 'effectiveness review', EFFECTIVENESS_VERIFIED: 'effectiveness verified',
+};
+const labelName = (s) => LABEL_NAMES[s] || stepName(s);
+const forwardLabel = (from, to) => (to === 'CLOSED' ? 'Close record'
+  : `${from === 'DRAFT' ? 'Submit for' : 'Forward to'} ${labelName(to)}`);
+const isForwardLabel = (label) => /^(approve|submit|send|send for review|forward.*)$/i.test((label || '').trim());
+
+/** A draft's transitions in the shape of the live flow, using the server's rule for what Approve does. */
+const draftStages = (flow, transitions, fields) => {
+  const order = flow.stages.map((x) => x.status);
+  return flow.stages.map(({ status, moves: liveMoves }) => {
+    const rows = transitions.filter((t) => t.fromStatus === status).sort((a, b) => a.sortOrder - b.sortOrder);
+    const on = rows.filter((t) => !t.disabled);
+    const next = on.find((t) => isForwardLabel(t.actionLabel))
+      || (status === 'CLOSED' ? null : on.find((t) => !NOT_ONWARD.includes(t.toStatus)));
+    const kindOf = (t) => (t === next ? 'FORWARD' : t.toStatus === 'CANCELLED' ? 'CANCEL'
+      : t.toStatus === 'REJECTED' ? 'REJECT'
+        : t.toStatus !== 'REOPENED' && order.indexOf(t.toStatus) < order.indexOf(status) ? 'BACK' : 'OPTION');
+    const rank = ['FORWARD', 'OPTION', 'BACK', 'REJECT', 'CANCEL'];
+    return {
+      status,
+      fields: fields[status] || [],
+      moves: rows.map((t) => ({ ...t, kind: kindOf(t),
+        performedBy: liveMoves.find((m) => m.toStatus === t.toStatus)?.performedBy }))
+        .sort((a, b) => (a.disabled ? 1 : 0) - (b.disabled ? 1 : 0) || rank.indexOf(a.kind) - rank.indexOf(b.kind)),
+    };
+  });
+};
+
+/** What a record of a step looks like to compare a draft with the live flow. */
+const fingerprint = (st) => JSON.stringify([
+  st.moves.filter((m) => !m.disabled).map((m) => `${m.kind}|${m.toStatus}|${m.actionLabel}|${m.roleGate || ''}`).sort(),
+  st.fields.map((f) => `${f.key}|${f.visible}|${f.required}`),
+]);
 
 const AdminWorkflowTab = () => {
   const [recordType, setRecordType] = useState('CAPA');
   const [defs, setDefs] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedId, setSelectedId] = useState(CURRENT);
   const [flow, setFlow] = useState(null);
   const wantedType = useRef('CAPA');
   const [transitions, setTransitions] = useState([]);
+  const [fields, setFields] = useState({});
   const [txLoading, setTxLoading] = useState(false);
+  const [step, setStep] = useState('DRAFT');
+  const [showBacks, setShowBacks] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   // dialogs
   const [draftOpen, setDraftOpen] = useState(false);
@@ -135,13 +124,13 @@ const AdminWorkflowTab = () => {
   const esign = useESignGuard();
 
   const refresh = useCallback(async () => {
-    setLoading(true); setError(null);
+    setError(null);
     try {
       const { data } = await listWorkflowsApi();
       setDefs(data?.data || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load workflow definitions.');
-    } finally { setLoading(false); }
+    }
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
@@ -168,23 +157,74 @@ const AdminWorkflowTab = () => {
 
   useEffect(() => { loadFlow(recordType); }, [recordType, loadFlow]);
 
-  const pickType = (type) => { setSelectedId(CURRENT); setRecordType(type); };
+  const pickType = (type) => { setSelectedId(CURRENT); setStep('DRAFT'); setRecordType(type); };
 
   // Fetch transitions whenever a saved version is picked.
   useEffect(() => {
-    setTransitions([]);
+    setTransitions([]); setFields({});
     if (selectedId === CURRENT) return undefined;
     let stale = false;
     setTxLoading(true);
-    listTransitionsApi(selectedId)
-      .then(({ data }) => { if (!stale) setTransitions(data?.data || []); })
-      .catch((err) => { if (!stale) setError(err.response?.data?.message || 'Failed to load transitions.'); })
+    Promise.all([listTransitionsApi(selectedId), workflowFieldsApi(selectedId)])
+      .then(([t, f]) => { if (!stale) { setTransitions(t.data?.data || []); setFields(f.data?.data || {}); } })
+      .catch((err) => { if (!stale) setError(err.response?.data?.message || 'Failed to load this version.'); })
       .finally(() => { if (!stale) setTxLoading(false); });
     return () => { stale = true; };
   }, [selectedId]);
 
   const typeLabel = RECORD_TYPES.find((t) => t.key === recordType)?.label;
   const statuses = (flow?.stages || []).map((x) => x.status);
+
+  const editable = !!selected && !selected.active;
+  const stages = useMemo(() => {
+    if (!flow) return [];
+    return selectedId === CURRENT ? flow.stages : draftStages(flow, transitions, fields);
+  }, [flow, selectedId, transitions, fields]);
+  const ready = !!flow && (selectedId === CURRENT || (!txLoading && transitions.length > 0));
+  const changed = useMemo(() => new Set(!editable ? [] : stages.filter((st) => fingerprint(st)
+    !== fingerprint(flow.stages.find((x) => x.status === st.status))).map((st) => st.status)), [editable, stages, flow]);
+
+  const who = (status) => {
+    if (status === 'DRAFT') return 'Initiator';
+    const st = flow?.stages.find((x) => x.status === status);
+    if (!st?.moves.length) return 'End';
+    if (status === 'CLOSED') return 'Record is closed';
+    const owner = (st.moves.find((m) => m.kind === 'FORWARD') || st.moves.find((m) => m.kind === 'OPTION') || st.moves[0]).performedBy;
+    return owner === 'No specific role' ? 'Any user' : owner;
+  };
+
+  /** Run a change to the draft, then reload it. */
+  const change = async (work) => {
+    setBusy(true); setError(null);
+    try { await work(); } catch (err) { setError(err.response?.data?.message || 'The change was not saved.'); }
+    try {
+      const [t, f] = await Promise.all([listTransitionsApi(selectedId), workflowFieldsApi(selectedId)]);
+      setTransitions(t.data?.data || []); setFields(f.data?.data || {});
+    } catch { setError('Could not reload this version. Choose Refresh.'); }
+    setBusy(false);
+  };
+
+  // The next step is the first "forward" button of the step, so the chosen one
+  // goes first and the old one becomes an ordinary "Route to" button.
+  const setNext = (to) => change(async () => {
+    const rows = transitions.filter((t) => t.fromStatus === step);
+    const body = (t, over) => ({ id: t?.id, fromStatus: step, toStatus: t?.toStatus, actionLabel: t?.actionLabel,
+      roleGate: t?.roleGate || '', expression: t?.expression, requireEsign: t?.requireEsign ?? true, sortOrder: t?.sortOrder, ...over });
+    const old = rows.find((t) => t.toStatus === to);
+    for (const t of rows) {
+      if (t !== old && (isForwardLabel(t.actionLabel) || t.actionLabel === forwardLabel(step, t.toStatus)) && t.toStatus !== 'CLOSED') {
+        // eslint-disable-next-line no-await-in-loop
+        await saveTransitionApi(selected.id, body(t, { actionLabel: `Route to ${labelName(t.toStatus)}` }));
+      }
+    }
+    await saveTransitionApi(selected.id, body(old, { toStatus: to, actionLabel: forwardLabel(step, to),
+      sortOrder: Math.min(0, ...rows.map((t) => t.sortOrder)) - 10 }));
+    if (old?.disabled) await enableTransitionApi(old.id);
+  });
+
+  const setField = (f, value) => change(() => saveWorkflowFieldApi(selected.id, {
+    status: step, fieldKey: f.key, visible: value !== 'Hidden', required: value === 'Required',
+  }));
 
   const openDraft = () => {
     setDraftName(''); setDraftNarrative(''); setDraftErr(null);
@@ -244,7 +284,7 @@ const AdminWorkflowTab = () => {
   const openTx = () => {
     setTxErr(null);
     setTxDialog({
-      fromStatus: '', toStatus: '', actionLabel: '', roleGate: '',
+      fromStatus: step, toStatus: '', actionLabel: '', roleGate: '',
       requireEsign: true, sortOrder: Math.max(0, ...transitions.map((t) => t.sortOrder)) + 10,
     });
   };
@@ -259,28 +299,21 @@ const AdminWorkflowTab = () => {
 
   const submitTx = async () => {
     if (!txDialog) return;
-    if (!txDialog.fromStatus || !txDialog.toStatus) { setTxErr('Choose both statuses.'); return; }
-    if (!txDialog.actionLabel.trim()) { setTxErr('Action label is required.'); return; }
+    if (!txDialog.fromStatus || !txDialog.toStatus) { setTxErr('Choose where the button goes.'); return; }
+    if (!txDialog.actionLabel.trim()) { setTxErr('Button name is required.'); return; }
     if (txDialog.fromStatus === txDialog.toStatus) {
-      setTxErr('From and To must differ.'); return;
+      setTxErr('A button must go to another step.'); return;
     }
     setTxErr(null);
     try {
       await saveTransitionApi(selected.id, txDialog);
       setTxDialog(null);
-      const { data } = await listTransitionsApi(selected.id);
-      setTransitions(data?.data || []);
-    } catch (err) { setTxErr(err.response?.data?.message || 'Failed to save transition.'); }
+      await change(async () => {});
+    } catch (err) { setTxErr(err.response?.data?.message || 'Failed to save the button.'); }
   };
 
-  // Transitions are never deleted: a disabled transition stays listed and is ignored at runtime.
-  const toggleTx = async (t) => {
-    const turnOff = !t.disabled;
-    try {
-      await (turnOff ? disableTransitionApi(t.id) : enableTransitionApi(t.id));
-      setTransitions((prev) => prev.map((x) => (x.id === t.id ? { ...x, disabled: turnOff } : x)));
-    } catch (err) { setError(err.response?.data?.message || (turnOff ? 'Disable failed.' : 'Enable failed.')); }
-  };
+  // Buttons are never deleted: one that is off stays listed and is ignored by records.
+  const toggleTx = (t) => change(() => (t.disabled ? enableTransitionApi(t.id) : disableTransitionApi(t.id)));
 
   return (
     <Box>
@@ -330,8 +363,8 @@ const AdminWorkflowTab = () => {
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {selected && !selected.active
-          ? `This draft is not live. Activating it replaces the current ${typeLabel} workflow for every existing record. If all moves from a status are disabled, that status keeps its built-in moves.`
-          : 'To change this workflow, choose Edit workflow. You get a draft copy to work on; nothing changes for live records until you activate it.'}
+          ? `This draft is not live. Click a step to change its next step, buttons and form fields. Activating the draft applies it to every existing ${typeLabel} record. • marks a step that differs from the live workflow.`
+          : 'Click a step to see who acts, its buttons and its form fields. To change them, choose Edit workflow: you work on a draft copy, and live records change only when you activate it.'}
       </Typography>
 
       {error && <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>{error}</Alert>}
@@ -350,7 +383,6 @@ const AdminWorkflowTab = () => {
               <Typography variant="body2" color="text.secondary">Activated by {flow.activatedByName}</Typography>
             )}
           </Stack>
-          <CurrentWorkflow flow={flow} />
         </>
       )}
 
@@ -376,81 +408,26 @@ const AdminWorkflowTab = () => {
         </Paper>
       )}
 
-      {/* Transitions of a saved version */}
-      {selected && <Paper sx={{ overflowX: 'auto' }}>
-        <Stack direction="row" spacing={2} alignItems="center" sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Typography variant="subtitle1" fontWeight={600}>Transitions</Typography>
-          <Box sx={{ flex: 1 }} />
-          <Button
-            variant="outlined" size="small" startIcon={<AddIcon />}
-            disabled={selected.active}
-            onClick={openTx}
-          >
-            Add transition
-          </Button>
-        </Stack>
-        <Divider />
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Order</TableCell>
-              <TableCell>From</TableCell>
-              <TableCell>→ To</TableCell>
-              <TableCell>Action label</TableCell>
-              <TableCell>Role gate</TableCell>
-              <TableCell>E-sign</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {(txLoading || loading) && <SkeletonTableRows rows={5} cols={7} />}
-            {!txLoading && !loading && transitions.length === 0 && (
-              <TableRow><TableCell colSpan={7} align="center">
-                <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
-                  No transitions defined on this version.
-                </Typography>
-              </TableCell></TableRow>
-            )}
-            {transitions.map((t) => (
-              <TableRow key={t.id} sx={t.disabled ? { '& td': { color: 'text.disabled' }, opacity: 0.7 } : undefined}>
-                <TableCell>
-                  {t.sortOrder}
-                  {t.disabled && <Chip size="small" variant="outlined" label="Disabled" sx={{ ml: 1, height: 20, fontSize: 11 }} />}
-                </TableCell>
-                <TableCell><StatusChip status={t.fromStatus} /></TableCell>
-                <TableCell><StatusChip status={t.toStatus} /></TableCell>
-                <TableCell>{t.actionLabel}</TableCell>
-                <TableCell>{t.roleGate || <em>usual role</em>}</TableCell>
-                <TableCell>{t.requireEsign ? <Chip size="small" color="warning" label="required" /> : '—'}</TableCell>
-                <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                  <Tooltip title={selected?.active ? 'Active versions are read-only.' : 'Edit transition'}>
-                    <span>
-                      <IconButton
-                        size="small" disabled={selected?.active} onClick={() => editTx(t)}
-                        aria-label={`Edit transition ${t.actionLabel}`}
-                      >
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title={selected?.active ? 'Active definitions are read-only. Draft a new version to edit.' : t.disabled ? 'Enable transition' : 'Disable transition'}>
-                    <span>
-                      <IconButton
-                        size="small" color={t.disabled ? 'success' : 'error'}
-                        disabled={selected?.active}
-                        onClick={() => toggleTx(t)}
-                        aria-label={`${t.disabled ? 'Enable' : 'Disable'} transition ${t.actionLabel}`}
-                      >
-                        {t.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Paper>}
+      {selected && !ready && !error && (
+        <Paper><Table size="small"><TableBody><SkeletonTableRows rows={6} cols={4} /></TableBody></Table></Paper>
+      )}
+      {ready && (
+        <>
+          <FormControlLabel sx={{ mb: 1 }} label="Show all send-backs"
+            control={<Switch size="small" checked={showBacks} onChange={(e) => setShowBacks(e.target.checked)} />} />
+          <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 400px' } }}>
+            <WorkflowFlowChart stages={stages.map((st) => ({ ...st, moves: st.moves.filter((m) => !m.disabled) }))}
+                               selected={step} onSelect={setStep} showBacks={showBacks} who={who} changed={changed} />
+            <Box sx={{ position: { lg: 'sticky' }, top: { lg: 80 }, maxHeight: { lg: 'calc(100vh - 100px)' }, overflowY: { lg: 'auto' } }}>
+              {stages.filter((st) => st.status === step).map((st) => (
+                <WorkflowStepPanel key={st.status} stage={st} who={who(st.status)} editable={editable} busy={busy}
+                  nextOptions={statuses.filter((x) => x !== step && !NOT_A_NEXT_STEP.includes(x) && !x.startsWith('EFFECTIVENESS'))}
+                  onNext={setNext} onToggle={toggleTx} onEdit={editTx} onAdd={openTx} onField={setField} />
+              ))}
+            </Box>
+          </Box>
+        </>
+      )}
 
       {/* New draft dialog */}
       <Dialog open={draftOpen} onClose={() => setDraftOpen(false)} maxWidth="xs" fullWidth>
@@ -500,60 +477,36 @@ const AdminWorkflowTab = () => {
 
       {/* Add-transition dialog */}
       <Dialog open={!!txDialog} onClose={() => setTxDialog(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>{txDialog?.id ? 'Edit transition in' : 'Add transition to'} v{selected?.version}</DialogTitle>
+        <DialogTitle>{txDialog?.id ? 'Edit button' : 'Add button'}: {stepName(txDialog?.fromStatus)}</DialogTitle>
         <DialogContent>
           {txDialog && (
             <Stack spacing={2} sx={{ mt: 1 }}>
-              <Stack direction="row" spacing={2}>
-                <TextField
-                  select fullWidth required label="From status"
-                  value={txDialog.fromStatus}
-                  onChange={(e) => setTxDialog({ ...txDialog, fromStatus: e.target.value })}
-                >
-                  {statuses.map((s) => <MenuItem key={s} value={s}>{statusText(s)}</MenuItem>)}
-                </TextField>
-                <TextField
-                  select fullWidth required label="To status"
-                  value={txDialog.toStatus}
-                  onChange={(e) => setTxDialog({ ...txDialog, toStatus: e.target.value })}
-                >
-                  {statuses.map((s) => <MenuItem key={s} value={s}>{statusText(s)}</MenuItem>)}
-                </TextField>
-              </Stack>
               <TextField
-                label="Action label" fullWidth required
+                select fullWidth required label="Goes to"
+                value={txDialog.toStatus}
+                onChange={(e) => setTxDialog({ ...txDialog, toStatus: e.target.value })}
+              >
+                {statuses.filter((s) => s !== txDialog.fromStatus).map((s) => <MenuItem key={s} value={s}>{stepName(s)}</MenuItem>)}
+              </TextField>
+              <TextField
+                label="Button name" fullWidth required
                 value={txDialog.actionLabel}
                 onChange={(e) => setTxDialog({ ...txDialog, actionLabel: e.target.value })}
-                helperText="A name for this move, e.g. Forward to QA evaluation. A label starting with Forward is what Approve does."
+                helperText="For example: Send back to peer review."
               />
               <TextField
-                label="Role gate (optional)" fullWidth
+                label="Extra role needed (optional)" fullWidth
                 value={txDialog.roleGate}
                 onChange={(e) => setTxDialog({ ...txDialog, roleGate: e.target.value })}
-                helperText="Comma-separated role names. Adds to the stage's usual role check; leave empty to keep just that."
+                helperText="Role names separated by commas. The step's usual person must also hold one of them."
               />
-              <Stack direction="row" spacing={2} alignItems="center">
-                <TextField
-                  type="number" label="Order" sx={{ width: 120 }}
-                  value={txDialog.sortOrder}
-                  onChange={(e) => setTxDialog({ ...txDialog, sortOrder: Number(e.target.value) || 0 })}
-                />
-                <TextField
-                  select label="Require e-sign" sx={{ minWidth: 200 }}
-                  value={txDialog.requireEsign ? 'yes' : 'no'}
-                  onChange={(e) => setTxDialog({ ...txDialog, requireEsign: e.target.value === 'yes' })}
-                >
-                  <MenuItem value="no">No</MenuItem>
-                  <MenuItem value="yes">Yes</MenuItem>
-                </TextField>
-              </Stack>
               {txErr && <Alert severity="error">{txErr}</Alert>}
             </Stack>
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setTxDialog(null)}>Cancel</Button>
-          <Button variant="contained" onClick={submitTx}>Save transition</Button>
+          <Button variant="contained" onClick={submitTx}>Save button</Button>
         </DialogActions>
       </Dialog>
 

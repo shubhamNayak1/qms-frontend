@@ -50,6 +50,16 @@ export const liveStages = (stages, record) => {
   });
 };
 
+/** Fields the live workflow requires at this stage on top of the screen's own mandatory ones. */
+export const extraRequired = (record, form) => (!isEdited(record) ? [] : record.workflow.fields || [])
+  .filter((f) => f.required && !f.locked && (!f.dependsOn || form[f.dependsOn]));
+
+/** Labels of those fields that are still empty. */
+export const missingExtra = (record, form) => extraRequired(record, form).filter((f) => {
+  const v = form[f.key] !== undefined ? form[f.key] : record[f.key];
+  return v == null || !String(v).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+}).map((f) => f.label);
+
 /**
  * What the action bar should offer.
  *   desc      the stage descriptor, with primary action, label and helper adjusted
@@ -67,6 +77,7 @@ export const liveActions = (record, desc) => {
   if (!isEdited(record) || !desc) {
     return { desc, edited: false, next: null, extras: [], canReject, allows: () => true };
   }
+  const hidden  = (wf.fields || []).filter((f) => !f.visible).map((f) => f.key);
   const forward = moves.find((m) => m.kind === 'FORWARD');
   const extras  = moves.filter((m) => (m.kind === 'OPTION' || m.kind === 'BACK')
                                    && m.toStatus !== 'DEVIATION_SPAWNED')
@@ -82,6 +93,7 @@ export const liveActions = (record, desc) => {
     allows: (to) => moves.some((m) => m.toStatus === to),
     desc: {
       ...desc,
+      fields: desc.fields?.filter((f) => !hidden.includes(f)),
       primary,
       primaryLabel: forward?.label,
       secondary: null,          // replaced by `extras`

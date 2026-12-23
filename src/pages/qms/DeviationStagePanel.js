@@ -18,7 +18,8 @@ import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages } from './liveWorkflow';
+import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
 /**
@@ -428,7 +429,8 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       const v = form[k] !== undefined ? form[k] : record?.[k];
       return v == null || (typeof v === 'string' && !stripHtmlForRequired(v));
     })
-    .map(([, label]) => label);
+    .map(([, label]) => label)
+    .concat(missingExtra(record, form));
 
   const submit = async (action, moveTarget) => {
     if (!record) return;
@@ -706,6 +708,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
 
       {/* Round-M (2026-06-27) — DRAFT edits rendered by
           InitiatorSubmissionView above, not here. */}
+      <ExtraRequiredNote record={record} form={form} />
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
