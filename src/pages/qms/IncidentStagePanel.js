@@ -617,6 +617,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentAttachmentsSection
             commonSlug="incident"
+            rights={record.workflow}
             recordId={record.id}
             currentUser={currentUser}
           />

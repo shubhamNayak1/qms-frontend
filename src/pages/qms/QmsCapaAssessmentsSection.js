@@ -31,7 +31,9 @@ import { formatDate, formatDateTime } from '../../utils/helpers';
  *   any row SUBMITTED         → CAPA at EFFECTIVENESS_REVIEW
  *   every row ACCEPTED        → CAPA at EFFECTIVENESS_VERIFIED (terminal)
  */
-const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
+const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
+  // Until the rights have loaded, show the buttons and let the server refuse.
+  const canReview = rights ? rights.qa : true;
   const [rows, setRows]     = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState(null);
@@ -262,7 +264,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated }) => {
                   </Tooltip>
                 )}
                 {/* QA review buttons (SUBMITTED rows) */}
-                {r.status === 'SUBMITTED' && (
+                {canReview && r.status === 'SUBMITTED' && (
                   <>
                     <Tooltip title="Accept this cycle">
                       <IconButton size="small" color="success"

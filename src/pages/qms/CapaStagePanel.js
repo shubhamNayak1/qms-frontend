@@ -420,7 +420,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             ? 'Every scheduled effectiveness cycle was accepted. The CAPA is verified effective.'
             : 'The CAPA is closed. The responsible department now runs through each scheduled effectiveness cycle below; QA reviews each one.'}
         </Typography>
-        <QmsCapaAssessmentsSection capaId={record.id} onUpdated={onUpdated} />
+        <QmsCapaAssessmentsSection capaId={record.id} rights={record.workflow} onUpdated={onUpdated} />
       </Paper>
     );
   }
@@ -744,6 +744,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentAttachmentsSection
             commonSlug="capa"
+            rights={record.workflow}
             recordId={record.id}
             currentUser={currentUser}
           />

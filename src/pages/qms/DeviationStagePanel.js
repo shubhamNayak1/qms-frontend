@@ -651,6 +651,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentAttachmentsSection
             commonSlug="deviation"
+            rights={record.workflow}
             recordId={record.id}
             currentUser={currentUser}
           />

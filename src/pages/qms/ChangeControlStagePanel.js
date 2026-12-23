@@ -1661,6 +1661,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           <Box sx={{ mb: 2 }}>
             <QmsDepartmentAttachmentsSection
               commonSlug="change-control"
+              rights={record.workflow}
               recordId={record.id}
               currentUser={currentUser}
             />
@@ -1814,6 +1815,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       case 'PENDING_ATTACHMENTS':      return (
         <QmsDepartmentAttachmentsSection
           commonSlug="change-control"
+          rights={record.workflow}
           recordId={record.id}
           currentUser={currentUser}
         />

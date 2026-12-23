@@ -48,7 +48,10 @@ import { formatDateTime } from '../../utils/helpers';
  *   recordId     : numeric id of the QMS record
  *   currentUser  : optional — used to gate the upload pencil opportunistically
  */
-const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) => {
+const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, rights }) => {
+  // Until the rights have loaded, show the buttons and let the server refuse.
+  const canDecide = rights ? rights.headQa : true;
+  const canInvite = rights ? rights.qa : true;
   const [rows, setRows]               = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading]         = useState(false);
@@ -290,9 +293,11 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
             <RefreshIcon fontSize="inherit" />
           </IconButton>
         </Tooltip>
-        <Button size="small" startIcon={<AddIcon />} onClick={() => setReqOpen(true)} sx={{ ml: 1 }}>
-          Invite department
-        </Button>
+        {canInvite && (
+          <Button size="small" startIcon={<AddIcon />} onClick={() => setReqOpen(true)} sx={{ ml: 1 }}>
+            Invite department
+          </Button>
+        )}
       </Box>
 
       <Alert severity="info" icon={false} sx={{ mb: 1, py: 0.5 }}>
@@ -354,7 +359,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                 )}
 
                 {/* Head QA decisions — only when there's an attachment to review */}
-                {!r.voided && r.attachmentRef && r.status !== 'APPROVED' && (
+                {canDecide && !r.voided && r.attachmentRef && r.status !== 'APPROVED' && (
                   <>
                     <Tooltip title="Approve attachment">
                       <IconButton size="small" color="success"
@@ -391,7 +396,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser }) 
                 )}
 
                 {/* Void (only on non-APPROVED rows; reason required) */}
-                {!r.voided && r.status !== 'APPROVED' && (
+                {canDecide && !r.voided && r.status !== 'APPROVED' && (
                   <Tooltip title="Void this row (reason required)">
                     <IconButton size="small" color="error" onClick={() => handleVoid(r)}
                                 aria-label={`Void ${r.departmentName} attachment row`}>
