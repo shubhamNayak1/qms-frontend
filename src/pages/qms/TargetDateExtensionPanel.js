@@ -50,7 +50,7 @@ const TIER_LABEL = {
   QA_HEAD:    'QA Head',
   SITE_HEAD:  'Site Head',
 };
-const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, parentRecord }) => {
+const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, parentRecord, canRequest = true }) => {
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState(null);
@@ -142,7 +142,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, par
         <Tooltip title="Refresh"><IconButton size="small" onClick={fetch}>
           <RefreshIcon fontSize="inherit" />
         </IconButton></Tooltip>
-        {(noActive || status === 'REJECTED' || status === 'APPROVED') && (
+        {canRequest && (noActive || status === 'REJECTED' || status === 'APPROVED') && (
           <Button size="small" startIcon={<CalendarIcon />} onClick={() => {
             setReqDate(''); setReqReason(''); setReqError(null); setReqOpen(true);
           }}>
@@ -180,7 +180,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, par
               )}
             </Typography>
             <Box sx={{ flex: 1 }} />
-            {pending && (
+            {pending && data.canDecide && (
               <>
                 <Tooltip title="Approve">
                   <IconButton size="small" color="success"

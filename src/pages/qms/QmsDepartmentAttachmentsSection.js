@@ -50,8 +50,8 @@ import { formatDateTime } from '../../utils/helpers';
  */
 const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, rights }) => {
   // Until the rights have loaded, show the buttons and let the server refuse.
-  const canDecide = rights ? rights.headQa : true;
-  const canInvite = rights ? rights.qa : true;
+  const canDecide = rights ? rights.can.includes('HEAD_QA_ATTACHMENT_APPROVAL') : true;
+  const canInvite = canDecide;
   const [rows, setRows]               = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading]         = useState(false);
@@ -275,8 +275,9 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
   };
 
   // Heuristic: dept member can fill their own dept's row.
-  const canFill = (row) =>
-    !!currentUser?.departmentId && currentUser.departmentId === row.departmentId;
+  const canFill = (row) => (rights
+    ? rights.can.includes('DEPT_ATTACHMENT_UPLOAD') && rights.departments.includes(row.departmentId)
+    : !!currentUser?.departmentId && currentUser.departmentId === row.departmentId);
 
   // Pending dept ids — block re-inviting a dept that already has an open row.
   const openDeptIds = new Set(rows.filter(r => !r.voided && r.status !== 'APPROVED').map(r => r.departmentId));

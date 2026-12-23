@@ -14,11 +14,11 @@ import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import {
   StageSection, StickyActionBar, findStageActor as flowFindStageActor,
-  InitiatorSubmissionView,
+  InitiatorSubmissionView, SendBackButton,
 } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
@@ -483,6 +483,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
         && record?.id && (
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentCommentsSection
+            rights={record.workflow}
             commonSlug="market-complaint"
             recordId={record.id}
             recordTargetDate={record?.targetCompletionDate}
@@ -500,7 +501,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
             record={record}
             commonSlug="market-complaint"
             showLineItems={false}
-            editable
+            editable={live.canEdit}
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
@@ -539,10 +540,10 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
       <StickyActionBar
         helperText={blockForward
           ? `${deptPending} department comment(s) still pending — forward is blocked.`
-          : null}
+          : live.readOnly ? READ_ONLY_NOTE : null}
       >
         {/* Round-M (2026-06-27) — Save Draft at DRAFT. */}
-        {status === 'DRAFT' && (
+        {status === 'DRAFT' && live.canEdit && (
           <Tooltip title="Save edits without forwarding — record stays at Initiation">
             <span>
               <Button
@@ -581,14 +582,20 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
           </Button>
         ))}
 
-        {desc.secondary && (
+        {desc.secondary && !coveredBySendBack(record, desc.secondary.target) && (
           <Button variant="outlined" onClick={() => submit('transition')}
                   disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {desc.secondary.label}
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && !live.edited && (
+        <SendBackButton record={record} moduleKey="marketComplaint" disabled={saving || rejecting}
+          onSubmit={async (targetStatus, reason) => {
+            await transitionComplaintApi(record.id, { targetStatus, comment: reason });
+            await onUpdated?.();
+          }} />
+
+        {status === 'PENDING_HOD' && !live.edited && !sendBackTargets(record) && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"

@@ -4,6 +4,9 @@ import apiClient from './axios';
 export const getAllPermissionsFlatApi = () =>
   apiClient.get('/api/v1/permissions/all');
 
+// { "<userId>": [{ position, roleName }] } — positions that bring a role's QMS permissions
+export const getUserPositionsApi = () => apiClient.get('/api/v1/permissions/positions');
+
 // Per-user override endpoints (see UserPermissionController)
 export const listUserOverridesApi = (userId) =>
   apiClient.get(`/api/v1/users/${userId}/permission-overrides`);

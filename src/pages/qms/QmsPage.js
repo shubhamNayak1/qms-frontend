@@ -256,6 +256,10 @@ const makeColumns = (openDetail) => ({
   ],
 });
 
+/** Start of the permission names of each module, e.g. COMPLAINT_CREATE. */
+const PERMISSION_TYPES = {
+  capa: 'CAPA', deviation: 'DEVIATION', incident: 'INCIDENT', marketComplaint: 'COMPLAINT', changeControl: 'CHANGE_CONTROL',
+};
 const RECORD_TYPES = {
   capa:            'CAPA',
   deviation:       'DEVIATION',
@@ -289,16 +293,19 @@ const STATUS_FILTER_OPTS = [
 const QmsPage = () => {
   const location = useLocation();
   const navigate  = useNavigate();
-  const { user, isSuperAdmin } = useAuth();
+  const { user, isSuperAdmin, canQms } = useAuth();
   // Super admin records aren't bound to a department, so they can always
   // Create; everyone else needs an assigned department before the Create
   // dialog will even accept a submit — show the button disabled with a
   // tooltip instead of bouncing them inside the dialog.
   // The system administrator manages users and settings only; QMS records
   // are raised and approved by role users (segregation of duties).
-  const canCreate = !isSuperAdmin && !!user?.departmentId;
+  const createKey = TABS[pathToTabIndex(location.pathname)].key;
+  const hasCreate = canQms(PERMISSION_TYPES[createKey], 'CREATE');
+  const canCreate = hasCreate && !!user?.departmentId;
   const createBlockedReason = isSuperAdmin
     ? 'The system administrator can view QMS records but cannot create, review or approve them. Sign in as a user with a QMS role.'
+    : !hasCreate ? 'You do not have the permission to create these records. An admin can give it in Admin > Permissions.'
     : 'Your profile has no department assigned. Ask an admin to set one before creating records.';
 
   // Tab index is derived from the URL
@@ -566,12 +573,14 @@ const QmsPage = () => {
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'QMS' }]}
         action={
           <>
+            {canQms(PERMISSION_TYPES[currentKey], 'BULK_IMPORT') && (
             <Tooltip title="More: bulk import">
               <IconButton aria-label="More actions" onClick={(e) => setMoreAnchor(e.currentTarget)}
                           sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5 }}>
                 <MoreIcon />
               </IconButton>
             </Tooltip>
+            )}
             <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)}>
               <MenuItem onClick={() => { setMoreAnchor(null); openImport(); }}>
                 <ImportIcon fontSize="small" sx={{ mr: 1 }} /> Bulk import from Excel…

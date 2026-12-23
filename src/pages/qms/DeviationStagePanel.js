@@ -15,10 +15,10 @@ import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { useAuth } from '../../store/AuthContext';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
-import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView } from './LinearFlow';
+import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
-import { liveActions, liveStages, missingExtra } from './liveWorkflow';
+import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 
@@ -104,9 +104,9 @@ const STAGE_DESCRIPTORS = {
     helper: 'Capture the regulatory commentary on this Deviation, then forward.',
     fields: ['regulatorySubmissionRequired', 'regulatorySubmissionReference', 'comments'],
     primary: 'approve',
-    // Forward target depends on flags — we let the workflow engine pick the
-    // canonical next step (either Site Head if required, else Head QA).
-    primaryLabel: 'Approve & forward',
+    // When QA asked for a customer comment or the Site Head, the record goes
+    // there next and the button says so; otherwise to Head QA.
+    primaryLabel: 'Approve & forward to Head QA',
     secondary: { kind: 'transition', target: 'PENDING_CUSTOMER_COMMENT', label: 'Route Customer Comment' },
   },
   PENDING_CUSTOMER_COMMENT: {
@@ -115,13 +115,14 @@ const STAGE_DESCRIPTORS = {
     helper: 'Capture the customer\'s response, then forward to Site Head (if required) or Head QA.',
     fields: ['customerRepresentative', 'customerComment'],
     primary: 'approve',
-    primaryLabel: 'Approve & forward',
+    primaryLabel: 'Approve & forward to Head QA',
   },
   PENDING_SITE_HEAD: {
     title: 'Site Head Concurrence',
     actor: 'Site Head',
-    helper: 'Record the Site Head concurrence, then forward to Head QA.',
-    fields: ['comments'],
+    helper: 'Record the Site Head concurrence in the comment below, then forward to Head QA.',
+    // The comment is the concurrence; `comments` holds the RA's text.
+    fields: [],
     primary: 'approve',
     primaryLabel: 'Concurrence & forward to Head QA',
   },
@@ -432,6 +433,8 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     .map(([, label]) => label)
     .concat(missingExtra(record, form));
 
+  const detour = requiredOptionalNext(record, form);
+
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
@@ -585,6 +588,12 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           {record.regulatorySubmissionRequired && record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
         </Typography>
       );
+      case 'PENDING_CUSTOMER_COMMENT': return (
+        <>
+          {record.customerRepresentative && <Typography variant="body2"><strong>Customer Representative:</strong> {record.customerRepresentative}</Typography>}
+          {roHtml('Customer Response', record.customerComment)}
+        </>
+      );
       case 'PENDING_HEAD_QA': return null;
       case 'PENDING_VERIFICATION': return roHtml('Investigation Summary', record.investigationSummary);
       case 'CLOSED': return (
@@ -676,6 +685,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
         && record?.id && (
         <Box sx={{ mb: 2 }}>
           <QmsDepartmentCommentsSection
+            rights={record.workflow}
             commonSlug="deviation"
             recordId={record.id}
             currentUser={currentUser}
@@ -694,7 +704,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
           <InitiatorSubmissionView
             record={record}
             commonSlug="deviation"
-            editable
+            editable={live.canEdit}
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
@@ -740,10 +750,10 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       <StickyActionBar
         helperText={blockForward
           ? `${deptPending} department comment(s) still pending — forward is blocked.`
-          : null}
+          : live.readOnly ? READ_ONLY_NOTE : null}
       >
         {/* Round-M (2026-06-27) — Save Draft at DRAFT. */}
-        {status === 'DRAFT' && (
+        {status === 'DRAFT' && live.canEdit && (
           <Tooltip title="Save edits without forwarding — record stays at Initiation">
             <span>
               <Button
@@ -769,27 +779,33 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
               onClick={() => submit(desc.primary)}
               disabled={saving || savingDraft || rejecting || !stripHtmlForRequired(comment) || blockForward}
             >
-              {saving ? 'Saving…' : desc.primaryLabel}
+              {saving ? 'Saving…' : (detour?.label || desc.primaryLabel)}
             </Button>
           </span>
         </Tooltip>
         )}
 
-        {live.extras.map((m) => (
+        {live.extras.filter((m) => m.to !== detour?.toStatus).map((m) => (
           <Button key={m.to} variant="outlined" onClick={() => submit('moveTo', m.to)}
                   disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {m.label}
           </Button>
         ))}
 
-        {desc.secondary && (
+        {desc.secondary && desc.secondary.target !== detour?.toStatus && !coveredBySendBack(record, desc.secondary.target) && (
           <Button variant="outlined" onClick={() => submit('transition')}
                   disabled={saving || rejecting || !stripHtmlForRequired(comment)}>
             {desc.secondary.label}
           </Button>
         )}
 
-        {status === 'PENDING_HOD' && !live.edited && (
+        <SendBackButton record={record} moduleKey="deviation" disabled={saving || rejecting}
+          onSubmit={async (targetStatus, reason) => {
+            await transitionDeviationApi(record.id, { targetStatus, comment: reason });
+            await onUpdated?.();
+          }} />
+
+        {status === 'PENDING_HOD' && !live.edited && !sendBackTargets(record) && (
           <Tooltip title="Send back to Initiator — record returns to DRAFT (not REJECTED)">
             <span>
               <Button variant="outlined" color="warning"

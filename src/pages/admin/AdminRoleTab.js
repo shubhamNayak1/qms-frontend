@@ -21,6 +21,7 @@ import {
   disableRoleApi, enableRoleApi, assignPermissionsApi, cloneRoleApi,
 } from '../../api/roleApi';
 import { getAllPermissionsFlatApi } from '../../api/permissionApi';
+import { groupPermissions } from './permissionGroups';
 import useESignGuard from '../../hooks/useESignGuard';
 import { TableSkeleton } from '../../components/ui';
 
@@ -54,14 +55,15 @@ const RoleEditor = ({ open, role, allPermissions, onClose, onSaved }) => {
     setError(null);
   }, [role, open]);
 
-  const grouped = useMemo(() => {
-    const by = {};
-    for (const p of allPermissions) {
-      (by[p.module || 'MISC'] ||= []).push(p);
-    }
-    Object.values(by).forEach(arr => arr.sort((a, b) => a.name.localeCompare(b.name)));
-    return by;
-  }, [allPermissions]);
+  const [search, setSearch] = useState('');
+  useEffect(() => { setSearch(''); }, [open]);
+  const groups = useMemo(() => groupPermissions(allPermissions, { search }), [allPermissions, search]);
+
+  const setMany = (perms, on) => setForm((f) => {
+    const ids = new Set(f.permissionIds);
+    perms.forEach((p) => (on ? ids.add(p.id) : ids.delete(p.id)));
+    return { ...f, permissionIds: [...ids] };
+  });
 
   const togglePerm = (id) => setForm((f) => ({
     ...f,
@@ -133,30 +135,31 @@ const RoleEditor = ({ open, role, allPermissions, onClose, onSaved }) => {
         </Stack>
 
         <Divider sx={{ my: 2 }}>Permissions</Divider>
-        {Object.entries(grouped).map(([module, perms]) => (
-          <Box key={module} sx={{ mb: 1.5 }}>
-            <Typography variant="caption" fontWeight={700}
-                        color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              {module}
-            </Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', columnGap: 2 }}>
-              {perms.map((p) => (
-                <FormControlLabel
-                  key={p.id}
-                  control={<Checkbox size="small"
-                                      checked={form.permissionIds.includes(p.id)}
-                                      onChange={() => togglePerm(p.id)} />}
-                  label={
-                    <Box>
-                      <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: 12 }}>{p.name}</Typography>
-                      <Typography variant="caption" color="text.secondary">{p.displayName}</Typography>
-                    </Box>
-                  }
-                />
-              ))}
+        <TextField size="small" fullWidth placeholder="Search permission" value={search} sx={{ mb: 2 }}
+                   onChange={(e) => setSearch(e.target.value)}
+                   inputProps={{ 'aria-label': 'Search permission', autoComplete: 'off' }} />
+        {groups.map(({ module, label, perms }) => {
+          const on = perms.filter((p) => form.permissionIds.includes(p.id)).length;
+          return (
+            <Box key={module} sx={{ mb: 2 }}>
+              <FormControlLabel
+                control={<Checkbox size="small" checked={on === perms.length} indeterminate={on > 0 && on < perms.length}
+                                   onChange={() => setMany(perms, on < perms.length)} />}
+                label={<Typography variant="body2" fontWeight={700}>{label} ({on} of {perms.length})</Typography>}
+              />
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' }, columnGap: 2, pl: 3 }}>
+                {perms.map((p) => (
+                  <FormControlLabel
+                    key={p.id} title={`${p.name}${p.description ? ` · ${p.description}` : ''}`}
+                    control={<Checkbox size="small" checked={form.permissionIds.includes(p.id)}
+                                       onChange={() => togglePerm(p.id)} />}
+                    label={<Typography variant="body2">{p.displayName || p.name}</Typography>}
+                  />
+                ))}
+              </Box>
             </Box>
-          </Box>
-        ))}
+          );
+        })}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={saving || esign.isPending}>Cancel</Button>

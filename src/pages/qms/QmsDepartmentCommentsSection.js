@@ -286,7 +286,9 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
 // once the record has advanced past the QA invite stage so QA can no
 // longer add/remove departments after the record was routed for
 // comment.
-const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recordTargetDate, onChange, frozen = false }) => {
+const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recordTargetDate, onChange, frozen = false, rights }) => {
+  // Until the rights have loaded, show the buttons and let the server refuse.
+  const canAsk = rights ? rights.can.includes('QA_INVITE_DEPARTMENTS') : true;
   const [rows, setRows]               = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading]         = useState(false);
@@ -443,15 +445,16 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
 
   // Heuristic: this user can probably FILL a row when the row's department
   // matches their own. Backend still authorises.
-  const canFill = (row) =>
-    !!currentUser?.departmentId && currentUser.departmentId === row.departmentId;
+  const canFill = (row) => (rights
+    ? rights.can.includes('DEPT_COMMENT') && rights.departments.includes(row.departmentId)
+    : !!currentUser?.departmentId && currentUser.departmentId === row.departmentId);
 
   // Round-L (2026-06-27): show the remove icon on every PENDING row.
   // The backend gates which actors may actually delete (QA Reviewer /
   // QA Head / SUPER_ADMIN) — mirroring how canFill is just a heuristic.
   // Round-N (2026-07-04): freeze after the record moves past the QA
   // invite stage so QA cannot swap the dept list mid-review.
-  const canRemove = (row) => !frozen && !row.voided && row.status === 'PENDING';
+  const canRemove = (row) => canAsk && !frozen && !row.voided && row.status === 'PENDING';
 
   // Comment requests are never deleted: they are voided with a reason and stay listed.
   const handleRemove = async (row) => {
@@ -482,7 +485,7 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
         {/* Round-N (2026-07-04) tester CC-Point-2 · Issue 5: hide the
             Request-comment button once the dept list is frozen (record
             past the QA invite stage). */}
-        {!frozen && (
+        {!frozen && canAsk && (
           <Button size="small" startIcon={<AddIcon />} onClick={() => setReqOpen(true)} sx={{ ml: 1 }}>
             Request comment
           </Button>
