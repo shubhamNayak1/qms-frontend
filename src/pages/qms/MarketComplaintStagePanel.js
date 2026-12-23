@@ -21,6 +21,7 @@ import RichTextField from '../../components/RichTextField';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
+import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
  * MarketComplaintStagePanel — stage-aware editable form for Market Complaint.
@@ -456,7 +457,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           This complaint is <strong>{ageDays} days old</strong> — past the 45-day SLA.
-          Closure is blocked until a target-date extension is approved by Head QA.
+          Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}{' '}
           Use the <em>Target Date Extension</em> panel below.
         </Alert>
       )}

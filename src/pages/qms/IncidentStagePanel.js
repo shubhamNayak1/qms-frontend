@@ -22,6 +22,7 @@ import RichTextField from '../../components/RichTextField';
 import { READ_ONLY_NOTE, canGo, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
+import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
  * IncidentStagePanel — stage-aware editable form for Incident.
@@ -591,7 +592,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           This Incident is <strong>{ageDays} days old</strong> — past the 30-day SLA.
-          Closure is blocked until a target-date extension is approved by Head QA.
+          Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}{' '}
           Use the <em>Target Date Extension</em> panel below.
         </Alert>
       )}

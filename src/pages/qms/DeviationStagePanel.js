@@ -21,6 +21,7 @@ import RichTextField from '../../components/RichTextField';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
+import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
  * DeviationStagePanel — stage-aware editable form for Deviation.
@@ -646,7 +647,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           This Deviation is <strong>{ageDays} days old</strong> — past the 30-day SLA.
-          Closure is blocked until a target-date extension is approved by Head QA.
+          Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}{' '}
           Use the <em>Target Date Extension</em> panel below.
         </Alert>
       )}

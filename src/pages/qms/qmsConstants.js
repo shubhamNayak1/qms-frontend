@@ -185,3 +185,6 @@ export const CAPA_SOURCES = [
   'Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
   'Deviation', 'Change Control', 'Market Complaint',
 ];
+
+// Who decides a target-date extension (server: TargetDateExtensionService). Shown in the overdue banners.
+export const EXTENSION_APPROVERS_NOTE = 'The first extension is decided by the department HOD or QA, later ones by the Site Head.';

@@ -22,7 +22,7 @@ import RichTextField from '../../components/RichTextField';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
-import { CAPA_SOURCES } from './qmsConstants';
+import { CAPA_SOURCES, EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
  * CapaStagePanel — stage-aware editable form for CAPA.
@@ -750,7 +750,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           This CAPA is <strong>{ageDays} days old</strong> — past the 30-day SLA.
-          Closure is blocked until a target-date extension is approved by Head QA.
+          Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}
         </Alert>
       )}
 
