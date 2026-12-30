@@ -48,6 +48,7 @@ import IncidentStagePanel from './IncidentStagePanel';
 import CapaStagePanel from './CapaStagePanel';
 import QmsLineItemsSection from './QmsLineItemsSection';
 import StageAttachments from './StageAttachments';
+import RecordDocuments from './RecordDocuments';
 import SafeHtml from '../../components/SafeHtml';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import TargetDateExtensionPanel from './TargetDateExtensionPanel';
@@ -1175,6 +1176,8 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                       onCount={setAttachmentCount}
                     />
                   )}
+
+                  {recordId && <RecordDocuments moduleKey={moduleKey} recordId={recordId} />}
 
                   {/* Department comments — Round-2 B1: hidden in DRAFT and
                       PENDING_HOD because depts haven't been invited yet. At

@@ -1,36 +1,28 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, TextField, MenuItem, Grid, Alert, Box, Typography,
-  CircularProgress, FormControlLabel, Switch, Chip,
+  CircularProgress, FormControlLabel, Switch, Chip, Autocomplete,
 } from '@mui/material';
 import {
   CloudUpload as UploadIcon,
   InsertDriveFile as FileIcon,
 } from '@mui/icons-material';
-import { uploadDocumentApi, uploadNewVersionApi } from '../../api/dmsApi';
+import { getChangesApi, getNumbersApi, getTemplateFileApi, getTemplatesApi, saveDocumentDownload, uploadDocumentApi, uploadNewVersionApi, updateDocumentApi, getDmsPeopleApi } from '../../api/dmsApi';
+import { blobErrorMessage } from '../../utils/helpers';
+import { listDepartmentsApi } from '../../api/orgApi';
+import PeoplePicker from './PeoplePicker';
+import { RISK_LEVELS, useDocTypes } from './docTypes';
 
 // ── Constants ──────────────────────────────────────────────────────────────
-export const DOC_CATEGORIES = [
-  { value: 'SOP',               label: 'SOP – Standard Operating Procedure' },
-  { value: 'POLICY',            label: 'Policy' },
-  { value: 'WORK_INSTRUCTION',  label: 'Work Instruction' },
-  { value: 'FORM',              label: 'Form / Template' },
-  { value: 'RECORD',            label: 'Record' },
-  { value: 'SPECIFICATION',     label: 'Specification' },
-  { value: 'PROTOCOL',          label: 'Protocol' },
-  { value: 'REPORT',            label: 'Report' },
-  { value: 'REGULATORY',        label: 'Regulatory' },
-  { value: 'TRAINING_MATERIAL', label: 'Training Material' },
-  { value: 'RISK_ASSESSMENT',   label: 'Risk Assessment' },
-  { value: 'OTHER',             label: 'Other' },
-];
+/** File types DMS stores — same list as dms.upload.allowed-mime-types on the server. */
+const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg';
 
 export const ACCESS_LEVELS = [
-  { value: 'PUBLIC',       label: 'Public — any authenticated user' },
-  { value: 'RESTRICTED',   label: 'Restricted — specific roles / departments' },
-  { value: 'CONFIDENTIAL', label: 'Confidential — QA Manager and above' },
-  { value: 'TOP_SECRET',   label: 'Top Secret — Super Admin + named users' },
+  { value: 'PUBLIC',       label: 'Public — everyone with document access' },
+  { value: 'RESTRICTED',   label: 'Restricted — only its department' },
+  { value: 'CONFIDENTIAL', label: 'Confidential — people who can view all documents' },
+  { value: 'TOP_SECRET',   label: 'Top Secret — owner, author and approvers only' },
 ];
 
 const EMPTY_FORM = {
@@ -45,7 +37,13 @@ const EMPTY_FORM = {
   expiryDate:    '',
   changeSummary: '',
   isControlled:  false,
+  owner:         null,
+  site: '', process: '', riskLevel: '', retentionCategory: '', paperLocation: '',
+  publisher: '', edition: '', sourceLink: '', temporary: false, reservedNumber: '',
 };
+
+/** Same limit as the server (dms.upload.max-file-size-bytes). */
+const MAX_MB = 50;
 
 // ── File Drop Zone ─────────────────────────────────────────────────────────
 const FileDropZone = ({ file, onChange }) => {
@@ -81,52 +79,157 @@ const FileDropZone = ({ file, onChange }) => {
             Click to select a file
           </Typography>
           <Typography variant="caption" color="text.disabled">
-            PDF, DOCX, XLSX, PNG…
+            PDF, Word, Excel, PowerPoint, PNG or JPG, up to {MAX_MB} MB
           </Typography>
         </>
       )}
-      <input ref={ref} type="file" hidden onChange={(e) => onChange(e.target.files[0])} />
+      <input ref={ref} type="file" accept={FILE_ACCEPT} hidden onChange={(e) => onChange(e.target.files[0])} />
     </Box>
   );
 };
 
 // ── Main Component ─────────────────────────────────────────────────────────
+const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
+// Optional details, saved as they are
+const EXTRA = ['site', 'process', 'retentionCategory', 'publisher', 'edition', 'sourceLink'];
+const DATES = ['effectiveDate', 'reviewDate', 'expiryDate'];
+
 // newVersionFor: pass a document object to upload a new version of it
-const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null }) => {
+// request:       the accepted change request this upload carries out
+// editing:       pass a draft to change its details (its file stays)
+const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null, editing = null, request = null }) => {
   const [form,      setForm]      = useState(EMPTY_FORM);
   const [file,      setFile]      = useState(null);
   const [uploading, setUploading] = useState(false);
   const [error,     setError]     = useState(null);
 
-  const isNewVersion = !!newVersionFor;
+  const [onPaper,   setOnPaper]   = useState(false);   // no file: the original is on paper
+  const [duplicate, setDuplicate] = useState(null);    // what the server says is the same
+  const types = useDocTypes();
 
-  const reset = () => { setForm(EMPTY_FORM); setFile(null); setError(null); };
-  const handleClose = () => { reset(); onClose(); };
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const [requests, setRequests] = useState([]);   // accepted ones this version carries out
+  const [accepted, setAccepted] = useState([]);
+  const [numbers,  setNumbers]  = useState([]);
 
-  const handleUpload = async () => {
-    if (!file)               { setError('Please select a file.'); return; }
-    if (!form.title.trim())  { setError('Document title is required.'); return; }
-    setUploading(true);
+  const [major,     setMajor]     = useState(false);   // 2.0 instead of 1.1
+  const [templates, setTemplates] = useState([]);
+
+  const [people,      setPeople]      = useState([]);
+  const [departments, setDepartments] = useState([]);
+
+  useEffect(() => {
+    if (!open) return;
+    getDmsPeopleApi().then(({ data }) => setPeople(data?.data || [])).catch(() => setPeople([]));
+    listDepartmentsApi().then(({ data }) => setDepartments((data?.data || []).map((d) => d.name).filter(Boolean))).catch(() => {});
+  }, [open]);
+
+  const versionOf = newVersionFor?.docNumber;
+  useEffect(() => {
+    if (!open || editing) return;
+    if (versionOf) {
+      getChangesApi({ docNumber: versionOf, show: 'open' }).then(({ data }) => {
+        const list = (data?.data || []).filter((c) => c.status === 'ACCEPTED' && c.kind === 'CHANGE');
+        setAccepted(list); setRequests(list);
+      }).catch(() => { setAccepted([]); setRequests(request ? [request] : []); });
+    } else {
+      setRequests(request ? [request] : []);
+      if (request) setForm((f) => ({ ...f, title: request.title }));
+      getNumbersApi().then(({ data }) => setNumbers((data?.data || []).filter((n) => n.status === 'RESERVED'))).catch(() => setNumbers([]));
+    }
+  }, [open, editing, versionOf, request]);
+
+  useEffect(() => {
+    if (open && !editing && !versionOf) getTemplatesApi().then(({ data }) => setTemplates((data?.data || []).filter((t) => t.active))).catch(() => setTemplates([]));
+  }, [open, editing, versionOf]);
+  const takeTemplate = async (t) => {
     setError(null);
     try {
+      saveDocumentDownload(await getTemplateFileApi(t.id, { title: form.title.trim() || undefined, number: form.reservedNumber || undefined, department: form.department.trim() || undefined }), t.fileName);
+    } catch (err) { setError(await blobErrorMessage(err, 'The template could not be downloaded.')); }
+  };
+
+  const isNewVersion = !!newVersionFor;
+  const source = editing || newVersionFor;
+  const type = types.find((t) => t.code === form.category);
+  const needs = (key) => !!type?.requiredFields.includes(key) && !(key === 'reviewDate' && type.reviewMonths);
+  const external = !!type?.external;
+  const online = external && !file && !onPaper && !!form.sourceLink.trim();   // the link stands in for the file
+  const corrected = newVersionFor?.status === 'REJECTED';
+
+  // Start from what the document already says.
+  useEffect(() => {
+    if (!open || !source) return;
+    setForm({
+      title: source.title || '', category: source.category, description: source.description || '',
+      department: source.department || '', tags: source.tags || '', accessLevel: source.accessLevel || 'PUBLIC',
+      effectiveDate: editing ? day(source.effectiveDate) : '',
+      reviewDate: day(source.reviewDate), expiryDate: day(source.expiryDate),
+      changeSummary: editing ? (source.changeSummary || '') : '', isControlled: !!source.isControlled,
+      ...Object.fromEntries([...EXTRA, 'riskLevel', 'paperLocation'].map((k) => [k, source[k] || ''])),
+      temporary: !!source.temporary, reservedNumber: '',
+      owner: source.ownerId ? { id: source.ownerId, name: source.ownerName } : null,
+    });
+    setOnPaper(!!source.paperLocation);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, source?.id]);
+
+  const reset = () => { setForm(EMPTY_FORM); setFile(null); setError(null); setOnPaper(false); setDuplicate(null); setMajor(false); };
+  const handleClose = () => { reset(); onClose(); };
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value, ...(key === 'category' && { reservedNumber: '' }) }));
+
+  const handleUpload = async (allowDuplicate = false) => {
+    setDuplicate(null);
+    if (!editing && !onPaper && !file && !online) { setError(external ? 'Select a file or enter a link.' : 'Please select a file.'); return; }
+    if (form.temporary && !form.expiryDate) { setError('A temporary instruction needs an expiry date.'); return; }
+    if (onPaper && !form.paperLocation.trim()) { setError('Enter where the paper original is kept.'); return; }
+    if (!form.title.trim())  { setError('Document title is required.'); return; }
+    if (!onPaper && file && file.size > MAX_MB * 1024 * 1024) { setError(`This file is too large. Files can be up to ${MAX_MB} MB.`); return; }
+    if (form.accessLevel === 'RESTRICTED' && !form.department.trim()) {
+      setError('A restricted document needs a department: only that department can open it.'); return;
+    }
+    setUploading(true);
+    setError(null);
+    const tags = form.tags.split(',').map((t) => t.trim()).filter(Boolean).join(',');
+    try {
+      if (editing) {
+        await updateDocumentApi(editing.id, {
+          title: form.title.trim(), description: form.description.trim(), department: form.department.trim(),
+          tags, accessLevel: form.accessLevel, changeSummary: form.changeSummary.trim(), isControlled: form.isControlled,
+          ownerId: form.owner?.id,
+          ...Object.fromEntries(EXTRA.map((k) => [k, form[k].trim()])),
+          riskLevel: form.riskLevel || undefined, clearRiskLevel: !form.riskLevel,
+          paperLocation: onPaper ? form.paperLocation.trim() : undefined,
+          ...Object.fromEntries(DATES.map((k) => [k, form[k] || undefined])),
+          clearDates: DATES.filter((k) => !form[k]),
+        });
+        onUploaded();
+        handleClose();
+        return;
+      }
       const metadata = {
         title:         form.title.trim(),
         category:      form.category,
         description:   form.description.trim()   || undefined,
         department:    form.department.trim()     || undefined,
-        tags:          form.tags
-                         ? form.tags.split(',').map((t) => t.trim()).filter(Boolean)
-                         : undefined,
+        tags:          tags || undefined,
         accessLevel:   form.accessLevel,
         effectiveDate: form.effectiveDate         || undefined,
         reviewDate:    form.reviewDate            || undefined,
         expiryDate:    form.expiryDate            || undefined,
         changeSummary: form.changeSummary.trim()  || undefined,
         isControlled:  form.isControlled,
+        ownerId:       isNewVersion ? undefined : form.owner?.id,
+        ...Object.fromEntries(EXTRA.map((k) => [k, isNewVersion ? form[k].trim() : (form[k].trim() || undefined)])),
+        riskLevel:     form.riskLevel || undefined,
+        paperLocation: onPaper ? form.paperLocation.trim() : undefined,
+        temporary: form.temporary || undefined,
+        reservedNumber: (!isNewVersion && form.reservedNumber) || undefined,
+        changeRequestIds: requests.map((c) => c.id),
+        majorVersion: (isNewVersion && major) || undefined,
+        allowDuplicate,
       };
       const fd = new FormData();
-      fd.append('file', file);
+      if (!onPaper && file) fd.append('file', file);
       fd.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
 
       if (isNewVersion) {
@@ -137,7 +240,8 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
       onUploaded();
       handleClose();
     } catch (err) {
-      setError(err.response?.data?.message || 'Upload failed.');
+      if (err.response?.status === 409 && !editing) { setDuplicate(err.response.data?.message); return; }
+      setError(err.response?.data?.message || (editing ? 'The changes were not saved.' : 'Upload failed.'));
     } finally {
       setUploading(false);
     }
@@ -146,20 +250,47 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ fontWeight: 700 }}>
-        {isNewVersion
-          ? `New Version — ${newVersionFor?.title}`
+        {editing ? 'Edit draft'
+          : corrected ? `Corrected version — ${newVersionFor.title}`
+          : isNewVersion ? `New Version — ${newVersionFor?.title}`
           : 'Upload Document'}
+        {editing && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+            {editing.docNumber} · v{editing.version}{editing.originalFilename ? ` · ${editing.originalFilename}` : ''}
+          </Typography>
+        )}
         {isNewVersion && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-            Current: v{newVersionFor?.version} · {newVersionFor?.docNumber}
+            {corrected ? 'Returned' : 'Current'}: v{newVersionFor?.version} · {newVersionFor?.docNumber}
           </Typography>
         )}
       </DialogTitle>
 
       <DialogContent dividers sx={{ pt: 2 }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {duplicate && (
+          <Alert severity="warning" sx={{ mb: 2 }}
+                 action={<Button color="inherit" size="small" disabled={uploading} onClick={() => handleUpload(true)}>Upload anyway</Button>}>{duplicate}</Alert>
+        )}
+        {corrected && newVersionFor.rejectionReason && (
+          <Alert severity="warning" sx={{ mb: 2 }}><strong>What needs to change:</strong> {newVersionFor.rejectionReason}</Alert>
+        )}
+        {newVersionFor?.status === 'EFFECTIVE' && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            v{newVersionFor.version} stays effective until the new version replaces it.
+          </Alert>
+        )}
 
+        {request && !isNewVersion && <Alert severity="info" sx={{ mb: 2 }}>For request {request.number}: {request.reason}</Alert>}
         <Grid container spacing={2}>
+          {accepted.length > 0 && isNewVersion && (
+            <Grid item xs={12}>
+              <Autocomplete multiple disableCloseOnSelect size="small" options={accepted} value={requests} onChange={(_, v) => setRequests(v)}
+                            getOptionLabel={(c) => c.number} isOptionEqualToValue={(a, b) => a.id === b.id}
+                            renderOption={(props, c) => <li {...props} key={c.id}>{c.number}: {c.reason}</li>}
+                            renderInput={(p) => <TextField {...p} label="Change requests this version carries out" />} />
+            </Grid>
+          )}
           {/* Title */}
           <Grid item xs={12}>
             <TextField
@@ -171,17 +302,18 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
           {/* Category + Access Level */}
           <Grid item xs={6}>
             <TextField
-              label="Category" select required fullWidth size="small"
-              value={form.category} onChange={set('category')}
+              label="Category" select required fullWidth size="small" disabled={!!source}
+              helperText={editing ? 'Part of the document number, so it stays.' : undefined}
+              value={types.length ? form.category : ''} onChange={set('category')}
             >
-              {DOC_CATEGORIES.map(({ value, label }) => (
-                <MenuItem key={value} value={value}>{label}</MenuItem>
+              {types.filter((t) => t.active || t.code === form.category).map((t) => (
+                <MenuItem key={t.code} value={t.code}>{t.name}</MenuItem>
               ))}
             </TextField>
           </Grid>
           <Grid item xs={6}>
             <TextField
-              label="Access Level" select fullWidth size="small"
+              label="Access Level" select fullWidth size="small" disabled={isNewVersion}
               value={form.accessLevel} onChange={set('accessLevel')}
             >
               {ACCESS_LEVELS.map(({ value, label }) => (
@@ -190,19 +322,68 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
             </TextField>
           </Grid>
 
+          {!source && numbers.some((n) => n.category === form.category) && (
+            <Grid item xs={12}>
+              <TextField select label="Document number" fullWidth size="small" value={form.reservedNumber} onChange={set('reservedNumber')} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}>
+                <MenuItem value="">Next free number</MenuItem>
+                {numbers.filter((n) => n.category === form.category).map((n) => <MenuItem key={n.number} value={n.number}>{n.number}, reserved for {n.purpose}</MenuItem>)}
+              </TextField>
+            </Grid>
+          )}
+          {external && (
+            <>
+              <Grid item xs={6}><TextField label="Publisher" fullWidth size="small" value={form.publisher} onChange={set('publisher')} inputProps={{ maxLength: 150 }} placeholder="ICH, EMA, supplier" /></Grid>
+              <Grid item xs={6}><TextField label="Edition" fullWidth size="small" value={form.edition} onChange={set('edition')} inputProps={{ maxLength: 100 }} placeholder="Revision 1, 2023" /></Grid>
+              <Grid item xs={12}><TextField label="Link" fullWidth size="small" value={form.sourceLink} onChange={set('sourceLink')} inputProps={{ maxLength: 500 }} placeholder="https://"
+                                            helperText="With a link, a file is optional." /></Grid>
+            </>
+          )}
+
           {/* Department + Tags */}
           <Grid item xs={6}>
-            <TextField
-              label="Department (optional)" fullWidth size="small"
-              value={form.department} onChange={set('department')}
+            <Autocomplete
+              freeSolo options={departments} size="small" fullWidth disabled={isNewVersion}
+              inputValue={form.department}
+              onInputChange={(_, v) => setForm((f) => ({ ...f, department: v || '' }))}
+              renderInput={(p) => (
+                <TextField {...p} label="Department"
+                           required={form.accessLevel === 'RESTRICTED' || needs('department')} />
+              )}
             />
           </Grid>
           <Grid item xs={6}>
             <TextField
-              label="Tags (comma-separated)" fullWidth size="small"
+              label="Tags (comma-separated)" required={needs('tags')} fullWidth size="small"
               value={form.tags} onChange={set('tags')}
               placeholder="quality, sop, production"
             />
+          </Grid>
+
+          {/* Owner */}
+          {!isNewVersion && (
+            <Grid item xs={12}>
+              <PeoplePicker label="Owner" options={people} value={form.owner}
+                            onChange={(owner) => setForm((f) => ({ ...f, owner }))}
+                            helperText="Looks after the document and its periodic review. Empty: the person who uploaded it." />
+            </Grid>
+          )}
+
+          {/* More details */}
+          <Grid item xs={6}>
+            <TextField label="Site" required={needs('site')} fullWidth size="small" value={form.site} onChange={set('site')} inputProps={{ maxLength: 150 }} />
+          </Grid>
+          <Grid item xs={6}>
+            <TextField label="Process" required={needs('process')} fullWidth size="small" value={form.process} onChange={set('process')} inputProps={{ maxLength: 150 }} />
+          </Grid>
+          <Grid item xs={6}>
+            <TextField label="Risk level" select required={needs('riskLevel')} fullWidth size="small" value={form.riskLevel} onChange={set('riskLevel')}>
+              <MenuItem value="">Not set</MenuItem>
+              {RISK_LEVELS.map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}
+            </TextField>
+          </Grid>
+          <Grid item xs={6}>
+            <TextField label="Retention category" required={needs('retentionCategory')} fullWidth size="small" value={form.retentionCategory}
+                       onChange={set('retentionCategory')} inputProps={{ maxLength: 100 }} placeholder="Batch records, 7 years" />
           </Grid>
 
           {/* Dates */}
@@ -215,14 +396,15 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
           </Grid>
           <Grid item xs={4}>
             <TextField
-              label="Review Date" type="date" fullWidth size="small"
+              label="Review Date" type="date" fullWidth size="small" required={needs('reviewDate')}
+              helperText={type?.reviewMonths && !form.reviewDate ? `Empty: ${type.reviewMonths} months after it is effective` : undefined}
               InputLabelProps={{ shrink: true }}
               value={form.reviewDate} onChange={set('reviewDate')}
             />
           </Grid>
           <Grid item xs={4}>
             <TextField
-              label="Expiry Date" type="date" fullWidth size="small"
+              label="Expiry Date" required={needs('expiryDate') || form.temporary} type="date" fullWidth size="small"
               InputLabelProps={{ shrink: true }}
               value={form.expiryDate} onChange={set('expiryDate')}
             />
@@ -231,7 +413,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
           {/* Description */}
           <Grid item xs={12}>
             <TextField
-              label="Description (optional)" fullWidth size="small" multiline rows={2}
+              label="Description" required={needs('description')} fullWidth size="small" multiline rows={2}
               value={form.description} onChange={set('description')}
             />
           </Grid>
@@ -239,11 +421,18 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
           {/* Change Summary */}
           <Grid item xs={12}>
             <TextField
-              label="Change Summary (optional)" fullWidth size="small" multiline rows={2}
+              label="Change Summary" fullWidth size="small" multiline rows={2}
               value={form.changeSummary} onChange={set('changeSummary')}
               placeholder="Describe what changed in this version"
             />
           </Grid>
+
+          {isNewVersion && !corrected && newVersionFor.majorVersions && (
+            <Grid item xs={12}>
+              <FormControlLabel control={<Switch size="small" checked={major} onChange={(e) => setMajor(e.target.checked)} />}
+                                label={<Typography variant="body2">This is a big change <Box component="span" sx={{ color: 'text.secondary', fontSize: 12 }}>(the next version is a full number, like 2.0)</Box></Typography>} />
+            </Grid>
+          )}
 
           {/* Controlled toggle */}
           <Grid item xs={12}>
@@ -253,6 +442,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
                   checked={form.isControlled}
                   onChange={(e) => setForm((f) => ({ ...f, isControlled: e.target.checked }))}
                   size="small"
+                  disabled={isNewVersion}
                 />
               }
               label={
@@ -261,16 +451,37 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
                     Controlled Document
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ ml: 0.75 }}>
-                    (requires acknowledgement after download)
+                    (readers confirm that they read it)
                   </Typography>
                 </Box>
               }
             />
           </Grid>
 
+          {!source && !external && (
+            <Grid item xs={12}>
+              <FormControlLabel control={<Switch size="small" checked={form.temporary} onChange={(e) => setForm((f) => ({ ...f, temporary: e.target.checked }))} />}
+                                label={<Typography variant="body2">Temporary instruction <Box component="span" sx={{ color: 'text.secondary', fontSize: 12 }}>(becomes obsolete by itself on its expiry date)</Box></Typography>} />
+            </Grid>
+          )}
+
           {/* File drop zone */}
           <Grid item xs={12}>
-            <FileDropZone file={file} onChange={setFile} />
+            {!editing && (
+              <FormControlLabel sx={{ mb: 1 }}
+                control={<Switch size="small" checked={onPaper} onChange={(e) => setOnPaper(e.target.checked)} />}
+                label={<Typography variant="body2">There is no file: the original is on paper</Typography>} />
+            )}
+            {!source && !onPaper && !file && templates.some((t) => !t.category || t.category === form.category) && (
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1 }}>
+                <Typography variant="body2" color="text.secondary">Not written yet? Start from a template:</Typography>
+                {templates.filter((t) => !t.category || t.category === form.category).map((t) => <Button key={t.id} size="small" variant="outlined" onClick={() => takeTemplate(t)}>{t.name}</Button>)}
+              </Box>
+            )}
+            {onPaper ? (
+              <TextField label="Where the paper original is kept" required fullWidth size="small" value={form.paperLocation}
+                         onChange={set('paperLocation')} inputProps={{ maxLength: 300 }} placeholder="Archive room, shelf 4" />
+            ) : !editing && <FileDropZone file={file} onChange={setFile} />}
           </Grid>
         </Grid>
       </DialogContent>
@@ -279,12 +490,13 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null 
         <Button onClick={handleClose} disabled={uploading}>Cancel</Button>
         <Button
           variant="contained"
-          onClick={handleUpload}
+          onClick={() => handleUpload()}
           disabled={uploading}
-          startIcon={uploading ? <CircularProgress size={16} /> : <UploadIcon />}
+          startIcon={uploading ? <CircularProgress size={16} /> : editing ? null : <UploadIcon />}
         >
-          {uploading
+          {editing ? (uploading ? 'Saving…' : 'Save changes') : uploading
             ? 'Uploading…'
+            : corrected ? 'Upload Corrected Version'
             : isNewVersion ? 'Upload New Version' : 'Upload Document'}
         </Button>
       </DialogActions>

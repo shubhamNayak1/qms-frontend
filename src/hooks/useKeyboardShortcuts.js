@@ -58,7 +58,7 @@ export const useKeyboardShortcuts = () => {
         e.preventDefault();
         const path = window.location.pathname;
         if (path.startsWith('/qms'))      navigate('/qms/capa/new');
-        else if (path.startsWith('/dms')) navigate('/dms/documents/new');
+        else if (path.startsWith('/dms')) navigate('/dms?new=1');
         else                              navigate('/qms');
         return;
       }

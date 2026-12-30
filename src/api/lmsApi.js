@@ -20,6 +20,9 @@ export const archiveProgramApi = (id)        => apiClient.post(`/api/v1/lms/prog
 export const addProgramContentApi    = (id, params)            => apiClient.post(`/api/v1/lms/programs/${id}/contents`, null, { params });
 
 // Program document links
+export const getCoursesOfDocumentApi = (documentId) => apiClient.get(`/api/v1/lms/programs/of-document/${documentId}`);
+export const retrainOnNewVersionApi = (id, linkId, retrain) =>
+  apiClient.put(`/api/v1/lms/programs/${id}/document-links/${linkId}`, null, { params: { retrain }, esignMeaning: 'Change when a training starts again' });
 export const addDocumentLinkApi    = (id, params) => apiClient.post(`/api/v1/lms/programs/${id}/document-links`, null, { params });
 
 // ── Sessions ──────────────────────────────────────────────────────────────────

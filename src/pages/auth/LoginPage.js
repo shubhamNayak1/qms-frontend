@@ -19,7 +19,9 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
 
-  const from = location.state?.from?.pathname || ROUTES.DASHBOARD;
+  // With the query: links like /dms?doc=12 and /dms/check?c=… carry what to open.
+  const back = location.state?.from;
+  const from = back ? `${back.pathname}${back.search || ''}` : ROUTES.DASHBOARD;
 
   useEffect(() => {
     if (isAuthenticated) navigate(from, { replace: true });

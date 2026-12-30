@@ -30,6 +30,12 @@ const MORE_REPORTS = [
   { title: 'Documents', subtitle: 'Controlled documents and who downloaded them', items: [
     ['DOCUMENTS', 'docs-effective', 'Effective documents'], ['DOCUMENTS', 'docs-review', 'Reviews due in 30 days'],
     ['DOCUMENT_DOWNLOADS', 'dl-recent', 'Downloads (30 days)'], ['DOCUMENT_DOWNLOADS', 'dl-unack', 'Not yet acknowledged'],
+    ['DOCUMENT_APPROVALS', 'ap-late', 'Late reviews and approvals'], ['DOCUMENT_APPROVALS', 'ap-time', 'Reviews and approvals with their time'],
+    ['DOCUMENTS', 'docs-external', 'External documents'], ['DOCUMENTS', 'docs-emergency', 'Emergency releases'],
+    ['DOCUMENT_READINGS', 'rd-late', 'Overdue reading'], ['DOCUMENT_READINGS', 'rd-all', 'Reading progress'],
+    ['DOCUMENT_CHANGES', 'ch-open', 'Running change requests'], ['DOCUMENT_CHANGES', 'ch-all', 'Change request register'],
+    ['DOCUMENT_COPIES', 'cp-open', 'Outstanding copies'], ['DOCUMENT_COPIES', 'cp-overdue', 'Overdue copies'],
+    ['DOCUMENT_COPIES', 'cp-recall', 'Recalled copies and their outcome'], ['DOCUMENT_COPIES', 'cp-replaced', 'Replacement copies'],
   ] },
   { title: 'Training', subtitle: 'Assignments, completions and certificates', items: [
     ['TRAINING', 'tr-overdue', 'Overdue training'], ['TRAINING', 'tr-done', 'Completed this year'],

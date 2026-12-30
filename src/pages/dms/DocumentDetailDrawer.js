@@ -4,7 +4,7 @@ import {
   Tooltip, Button, CircularProgress, Alert, Tabs, Tab,
   Table, TableHead, TableRow, TableCell, TableBody,
   TableContainer, Paper, Dialog, DialogTitle, DialogContent,
-  DialogActions, TextField,
+  DialogActions, TextField, MenuItem,
 } from '@mui/material';
 import {
   Close        as CloseIcon,
@@ -16,33 +16,56 @@ import {
   Archive      as ObsoleteIcon,
   Undo         as WithdrawIcon,
   AddCircle    as NewVersionIcon,
-  History      as HistoryIcon,
-  HowToVote    as ApprovalIcon,
-  Info         as InfoIcon,
+  Edit         as EditIcon,
+  EventRepeat  as ReviewIcon,
+  Person       as OwnerIcon,
+  Groups       as ApproversIcon,
+  FileCopy     as CopyIcon,
+  Visibility   as ViewIcon,
+  Bolt         as EmergencyIcon,
+  Star         as StarIcon,
+  StarBorder   as StarOffIcon,
+  Gavel        as HoldIcon,
+  Inventory2   as StoreIcon,
+  ChangeCircle as ChangeIcon,
 } from '@mui/icons-material';
-import { formatDate } from '../../utils/helpers';
+import { formatDate, blobErrorMessage } from '../../utils/helpers';
 import {
   getDocumentByIdApi,
   getDocumentVersionsApi,
   getDocumentApprovalsApi,
   downloadDocumentApi,
   saveDocumentDownload,
-  acknowledgeDocumentApi,
+  getDocumentReadersApi,
   submitDocumentApi,
   approveDocumentApi,
   rejectDocumentApi,
   publishDocumentApi,
   obsoleteDocumentApi,
   withdrawDocumentApi,
+  changeApproversApi, changeOwnerApi, getDmsPeopleApi, getApproverCandidatesApi,
+  reviewDocumentApi, getDocumentReviewsApi,
+  getDocumentCopiesApi, downloadArchivedApi, releaseInEmergencyApi, checkEmergencyApi, keepDocumentApi, markFavouriteApi,
 } from '../../api/dmsApi';
-import UploadDocumentDialog from './UploadDocumentDialog';
-import { StatusChip, ReviewCell, categoryLabel } from './DmsViews';
+import UploadDocumentDialog, { ACCESS_LEVELS } from './UploadDocumentDialog';
+import PeoplePicker from './PeoplePicker';
+import CompareDialog from './CompareDialog';
+import RelatedTab from './RelatedTab';
+import ReadingTab from './ReadingTab';
+import { AskChangeDialog } from './ChangeViews';
+import ReadConfirmDialog from './ReadConfirmDialog';
+import DocumentViewer from './DocumentViewer';
+import { AskCopyDialog, CopyDialog, CopyTable, IssueCopyDialog } from './CopyViews';
+import { StatusChip, ReviewCell, fmtDocDate } from './DmsViews';
+import { categoryLabel, riskLabel, useDocTypes } from './docTypes';
 
 // ── Workflow action definitions ────────────────────────────────────────────
 const ACTIONS = {
   submit: {
     label: 'Submit for review', Icon: SubmitIcon, color: 'primary',
     commentLabel: 'Comments (optional)', required: false,
+    people: 'approvers', peopleLabel: 'Approvers (optional)', reviewers: true,
+    peopleHelp: 'Everyone you choose must approve. Empty: anyone who may approve documents can do it.',
   },
   approve: {
     label: 'Approve', Icon: ApproveIcon, color: 'success',
@@ -57,22 +80,71 @@ const ACTIONS = {
     needsDate: true, dateLabel: 'Effective date (blank = today)',
   },
   obsolete: {
-    label: 'Mark obsolete', Icon: ObsoleteIcon, color: 'warning',
-    commentLabel: 'Reason for obsolescence', required: true,
+    label: 'Ask to retire', Icon: ObsoleteIcon, color: 'warning',
+    commentLabel: 'Why is it no longer needed?', required: true,
+    help: 'Someone else decides. Once accepted, the document is obsolete and its copies are recalled.',
+  },
+  emergency: {
+    label: 'Emergency release', Icon: EmergencyIcon, color: 'error',
+    needsDate: true, dateLabel: 'Approval to follow by (blank = 5 days)',
+    commentLabel: "Why can't it wait for the approval?", required: true,
+    help: 'The document is effective at once, without approval. Someone else must approve it afterwards.',
+  },
+  emergencyCheck: {
+    label: 'Decide after emergency release', Icon: ApproveIcon, color: 'success',
+    choices: [['yes', 'Approve'], ['no', 'Refuse: take it out of use']],
+    commentLabel: 'Comments',
+  },
+  askChange: {
+    label: 'Ask for a change', Icon: ChangeIcon, color: 'primary', dialog: true,
   },
   withdraw: {
     label: 'Withdraw', Icon: WithdrawIcon, color: 'warning',
-    commentLabel: 'Reason (optional)', required: false, simple: true,
+    commentLabel: 'Reason', required: true,
   },
+  approvers: {
+    label: 'Change approvers', Icon: ApproversIcon, color: 'primary',
+    people: 'approvers', peopleLabel: 'Approvers', peopleRequired: true,
+    peopleHelp: 'Everyone here must approve. Approvals already given stay.',
+  },
+  owner: {
+    label: 'Change owner', Icon: OwnerIcon, color: 'primary',
+    commentLabel: 'Reason', required: true,
+    people: 'owner', peopleLabel: 'New owner', peopleRequired: true,
+    peopleHelp: 'Looks after the document and its periodic review.',
+  },
+  review: {
+    label: 'Record review', Icon: ReviewIcon, color: 'success',
+    choices: [['NO_CHANGE', 'No change needed'], ['CHANGE', 'Change needed'], ['RETIRE', 'No longer needed']],
+    needsDate: true, dateRequired: true, dateLabel: 'Next review date',
+    commentLabel: 'What was reviewed', required: true,
+  },
+  copy: {
+    label: 'Issue copy', Icon: CopyIcon, color: 'primary', dialog: true,
+  },
+  askCopy: {
+    label: 'Ask for a copy', Icon: CopyIcon, color: 'primary', dialog: true,
+  },
+  archive: {
+    label: 'Download old version', Icon: DownloadIcon, color: 'warning',
+    commentLabel: 'Why is this old version needed?', required: true,
+  },
+  hold: {
+    label: 'Legal hold', Icon: HoldIcon, color: 'warning', commentLabel: 'Why is the document needed?', required: true, keep: 'hold',
+    help: 'All versions of this document stay out of the archive until the hold is lifted.',
+  },
+  liftHold: { label: 'Lift legal hold', Icon: HoldIcon, color: 'warning', commentLabel: 'Reason', required: true, keep: 'lift' },
+  moveToArchive: {
+    label: 'Move to archive', Icon: StoreIcon, color: 'primary', commentLabel: 'Reason', required: true, keep: 'archive',
+    help: 'This version leaves the everyday lists. Find it with the filter “In the archive”.',
+  },
+  takeFromArchive: { label: 'Take out of archive', Icon: StoreIcon, color: 'primary', commentLabel: 'Reason', required: true, keep: 'restore' },
 };
 
-// Available workflow buttons per status
-const STATUS_ACTIONS = {
-  DRAFT:        ['submit', 'withdraw'],
-  UNDER_REVIEW: ['approve', 'reject', 'withdraw'],
-  APPROVED:     ['publish'],
-  EFFECTIVE:    ['obsolete'],
-};
+const accessLabel = (v) => ACCESS_LEVELS.find((a) => a.value === v)?.label || v;
+
+// Shown in this order; the server says which ones this person can use now.
+const BUTTONS = ['submit', 'approve', 'reject', 'publish', 'emergencyCheck', 'review', 'askChange', 'copy', 'askCopy', 'approvers', 'owner', 'emergency', 'obsolete', 'withdraw', 'archive', 'moveToArchive', 'takeFromArchive', 'hold', 'liftHold'];
 
 // ── Helper ─────────────────────────────────────────────────────────────────
 const InfoRow = ({ label, value }) => (
@@ -90,23 +162,61 @@ const InfoRow = ({ label, value }) => (
 );
 
 // ── Workflow Action Dialog ─────────────────────────────────────────────────
-const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error }) => {
+const localToday = () => new Date().toLocaleDateString('en-CA');   // yyyy-mm-dd
+
+const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+
+const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error, doc }) => {
   const [comment, setComment] = useState('');
   const [date,    setDate]    = useState('');
   const act = ACTIONS[actionKey];
+  const [choice, setChoice] = useState('');
+  // A review that asks for something needs no date; a refusal needs its reason.
+  const asksForMore = actionKey === 'review' && choice !== 'NO_CHANGE';
+  const needsText = act?.required || (actionKey === 'emergencyCheck' && choice === 'no');
 
-  useEffect(() => { if (open) { setComment(''); setDate(''); } }, [open]);
+  const [options, setOptions] = useState(null);   // people to choose from; null while loading
+  const [people,  setPeople]  = useState([]);
+  const [reviewerOptions, setReviewerOptions] = useState([]);
+  const [reviewers, setReviewers] = useState([]);
+  const twoSteps = !!(act?.reviewers && doc?.reviewStep);
+  const reviewing = doc?.step === 'REVIEW' && actionKey !== 'owner';
 
-  if (!act) return null;
+  const planned = doc?.effectiveDate ? String(doc.effectiveDate).slice(0, 10) : '';
+  useEffect(() => {
+    if (!open || !act) return;
+    setComment(''); setChoice(act.choices?.[0][0] || ''); setPeople([]); setOptions(null); setReviewers([]);
+    setDate(actionKey === 'publish' && planned > localToday() ? planned : '');
+    if (act.people === 'owner') {
+      getDmsPeopleApi().then(({ data }) => setOptions((data?.data || []).filter((p) => p.id !== doc.ownerId))).catch(() => setOptions([]));
+    } else if (act.people === 'approvers') {
+      setPeople(actionKey === 'approvers' ? (doc.approvers || []) : []);
+      if (twoSteps) getApproverCandidatesApi(doc.id, 'REVIEW').then(({ data }) => setReviewerOptions(data?.data || [])).catch(() => setReviewerOptions([]));
+      getApproverCandidatesApi(doc.id, actionKey === 'submit' ? 'APPROVAL' : undefined).then(({ data }) => setOptions(data?.data || [])).catch(() => setOptions([]));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, actionKey]);
 
-  const handleConfirm = () => onConfirm({ comment, date });
+  if (!act || act.dialog) return null;
+
+  const handleConfirm = () => onConfirm({ comment: comment.trim(), date: asksForMore ? '' : date, people, reviewers, choice });
+  const scheduling = actionKey === 'publish' && date > localToday();
+  const incomplete = (needsText && !comment.trim()) || (act.dateRequired && !asksForMore && !date)
+    || (act.peopleRequired && !people.length);
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>{act.label}</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 700 }}>{reviewing && actionKey === 'approve' ? 'Reviewed, pass on for approval' : reviewing && actionKey === 'approvers' ? 'Change reviewers' : act.label}</DialogTitle>
       <DialogContent dividers>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        {act.needsDate && (
+        {act.help && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{act.help}</Typography>}
+        {act.choices && (
+          <TextField select fullWidth size="small" label="Outcome" value={choice} onChange={(e) => setChoice(e.target.value)} sx={{ mb: 2 }}
+                     helperText={asksForMore ? `This sends a request to ${choice === 'CHANGE' ? 'change' : 'retire'} the document. Someone else decides it.` : undefined}>
+            {act.choices.map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}
+          </TextField>
+        )}
+        {act.needsDate && !asksForMore && (
           <TextField
             label={act.dateLabel}
             type="date"
@@ -114,23 +224,39 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error }) =>
             InputLabelProps={{ shrink: true }}
             value={date}
             onChange={(e) => setDate(e.target.value)}
+            required={act.dateRequired}
+            inputProps={act.dateRequired ? { min: plusDays(1) } : actionKey === 'emergency' ? { min: localToday(), max: plusDays(30) } : undefined}
+            helperText={scheduling
+              ? `Becomes effective by itself on ${fmtDocDate(date)}. Until then the current version stays live.` : (act.dateHelp || ' ')}
             sx={{ mb: act.commentLabel ? 2 : 0 }}
           />
         )}
         {act.commentLabel && (
           <TextField
-            label={act.commentLabel}
+            label={reviewing && actionKey === 'approve' ? 'Review comments (optional)' : act.commentLabel}
             fullWidth size="small"
             multiline rows={3}
-            required={act.required}
+            required={needsText}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
         )}
-        {act.simple && !act.commentLabel && (
-          <Typography variant="body2" color="text.secondary">
-            Are you sure you want to withdraw this document? It will return to WITHDRAWN status.
-          </Typography>
+        {twoSteps && (
+          <Box sx={{ mt: 2 }}>
+            <PeoplePicker multiple options={reviewerOptions.filter((p) => !people.some((x) => x.id === p.id))} value={reviewers} onChange={setReviewers}
+                          label="Reviewers (optional)" helperText="First step. Empty: anyone who may review documents can do it." />
+          </Box>
+        )}
+        {act.people && (
+          <Box sx={{ mt: act.commentLabel ? 2 : 0.5 }}>
+            <PeoplePicker
+              multiple={act.people === 'approvers'} options={(options || []).filter((p) => !reviewers.some((x) => x.id === p.id))}
+              value={act.people === 'approvers' ? people : (people[0] || null)}
+              onChange={(v) => setPeople(act.people === 'approvers' ? v : (v ? [v] : []))}
+              label={reviewing ? 'Reviewers' : act.peopleLabel} required={act.peopleRequired}
+              helperText={options && !options.length ? 'Nobody can be chosen. An admin gives people the permission for this step.' : act.peopleHelp}
+            />
+          </Box>
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -139,10 +265,10 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error }) =>
           variant="contained"
           color={act.color}
           onClick={handleConfirm}
-          disabled={busy || (act.required && !comment.trim())}
+          disabled={busy || incomplete}
           startIcon={busy ? <CircularProgress size={16} /> : <act.Icon />}
         >
-          {busy ? 'Processing…' : act.label}
+          {busy ? 'Processing…' : scheduling ? 'Schedule' : reviewing && actionKey === 'approve' ? 'Pass on' : reviewing && actionKey === 'approvers' ? 'Save' : act.label}
         </Button>
       </DialogActions>
     </Dialog>
@@ -150,11 +276,7 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error }) =>
 };
 
 // ── Main Drawer ────────────────────────────────────────────────────────────
-// canManage: document control / QA (submit, publish, obsolete, withdraw, new version)
-// canApprove: QA approvers (approve / reject). Others see read-only details.
-const MANAGE_ACTIONS = new Set(['submit', 'publish', 'obsolete', 'withdraw']);
-const APPROVE_ACTIONS = new Set(['approve', 'reject']);
-
+// The buttons come from the server (doc.actions), so they always match what it allows.
 const Fact = ({ label, children }) => (
   <Box sx={{ minWidth: 0 }}>
     <Typography variant="caption" color="text.secondary" component="div" sx={{ fontWeight: 600, letterSpacing: '.02em' }}>{label}</Typography>
@@ -163,12 +285,16 @@ const Fact = ({ label, children }) => (
 );
 
 const daysTo = (iso) => Math.round((new Date(`${String(iso).slice(0, 10)}T00:00:00`) - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00')) / 864e5);
-const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = false, canApprove = false }) => {
+const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOpenChange }) => {
+  useDocTypes();   // names of the types
   const [doc,          setDoc]          = useState(null);
   const [versions,     setVersions]     = useState([]);
   const [approvals,    setApprovals]    = useState([]);
+  const [readers,      setReaders]      = useState([]);
+  const [reviews,      setReviews]      = useState([]);
+  const [copies,       setCopies]       = useState([]);
   const [loading,      setLoading]      = useState(false);
-  const [tab,          setTab]          = useState(0);
+  const [tab,          setTab]          = useState('details');
 
   // Workflow action
   const [actionKey,    setActionKey]    = useState(null);
@@ -178,6 +304,10 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
 
   // New version dialog
   const [newVerOpen,   setNewVerOpen]   = useState(false);
+  const [editOpen,     setEditOpen]     = useState(false);
+  const [reading,      setReading]      = useState(null);   // download to confirm as read
+  const [viewing,      setViewing]      = useState(false);
+  const [copy,         setCopy]         = useState(null);   // copy shown in detail
 
   // Download
   const [downloading,  setDownloading]  = useState(false);
@@ -188,40 +318,44 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
     if (!docId) return;
     setLoading(true);
     try {
-      const [docRes, appRes] = await Promise.all([
-        getDocumentByIdApi(docId),
-        getDocumentApprovalsApi(docId).catch(() => ({ data: { data: [] } })),
-      ]);
-      const d = docRes.data?.data;
+      const { data } = await getDocumentByIdApi(docId);
+      const d = data?.data;
       setDoc(d);
-      setApprovals(appRes.data?.data || []);
-      if (d?.docNumber && canManage) {
-        const vRes = await getDocumentVersionsApi(d.docNumber)
-          .catch(() => ({ data: { data: [] } }));
-        setVersions(vRes.data?.data || []);
-      }
-    } catch (_) {}
+      const history = !!d?.actions?.includes('history');
+      const get = (wanted, call) => (wanted ? call().then((r) => r.data?.data || []).catch(() => []) : []);
+      const [v, a, r, rv, c] = await Promise.all([
+        get(history, () => getDocumentVersionsApi(d.docNumber)),
+        get(history, () => getDocumentApprovalsApi(docId)),
+        get(history, () => getDocumentReadersApi(docId)),
+        get(history, () => getDocumentReviewsApi(docId)),
+        get(history, () => getDocumentCopiesApi(docId)),
+      ]);
+      setVersions(v); setApprovals(a); setReaders(r); setReviews(rv); setCopies(c);
+    } catch (_) { setDoc(null); }
     finally { setLoading(false); }
-  }, [docId, canManage]);
+  }, [docId]);
 
   useEffect(() => {
-    if (open && docId) { setTab(0); fetchAll(); }
+    if (open && docId) { setTab('details'); fetchAll(); }
   }, [open, docId, fetchAll]);
 
   // ── Download ───────────────────────────────────────────────────────────
-  const handleDownload = async () => {
+  const askToConfirm = (logId) => setReading({ logId, ref: `${doc.docNumber} v${doc.version}`, title: doc.title });
+
+  const handleDownload = async (kind) => {
     if (!doc) return;
     setDownloading(true);
     setDlError(null);
     try {
-      const res = await downloadDocumentApi(doc.id);
-      const fromS3 = saveDocumentDownload(res, doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`);
+      const res = await downloadDocumentApi(doc.id, kind);
+      saveDocumentDownload(res, doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`);
       const logId = res.headers?.['x-download-log-id'];
-      if (fromS3 && doc.isControlled && logId) {
-        await acknowledgeDocumentApi(logId).catch(() => {});
+      if (logId) {
+        setDoc((d) => ({ ...d, readLogId: Number(logId) }));
+        askToConfirm(logId);
       }
-    } catch (_) {
-      setDlError('Download failed. Please try again.');
+    } catch (err) {
+      setDlError(await blobErrorMessage(err, 'Download failed. Please try again.'));
     } finally {
       setDownloading(false);
     }
@@ -234,14 +368,14 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
     setActionOpen(true);
   };
 
-  const handleActionConfirm = async ({ comment, date }) => {
+  const handleActionConfirm = async ({ comment, date, people, reviewers, choice }) => {
     if (!doc) return;
     setActionBusy(true);
     setActionError(null);
     try {
       switch (actionKey) {
         case 'submit':
-          await submitDocumentApi(doc.id, comment || undefined);
+          await submitDocumentApi(doc.id, { comments: comment || undefined, approverIds: people.map((p) => p.id), reviewerIds: reviewers.map((p) => p.id) });
           break;
         case 'approve':
           await approveDocumentApi(doc.id, { comments: comment || undefined });
@@ -250,29 +384,62 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
           await rejectDocumentApi(doc.id, { comments: comment });
           break;
         case 'publish':
-          await publishDocumentApi(doc.id, { effectiveDate: date || undefined });
+          await publishDocumentApi(doc.id, { effectiveDate: date || localToday() });
           break;
         case 'obsolete':
           await obsoleteDocumentApi(doc.id, { reason: comment });
           break;
         case 'withdraw':
-          await withdrawDocumentApi(doc.id);
+          await withdrawDocumentApi(doc.id, { reason: comment });
+          break;
+        case 'approvers':
+          await changeApproversApi(doc.id, people.map((p) => p.id));
+          break;
+        case 'owner':
+          await changeOwnerApi(doc.id, people[0].id, comment);
+          break;
+        case 'review':
+          await reviewDocumentApi(doc.id, { nextReviewDate: date || undefined, comments: comment, outcome: choice });
+          break;
+        case 'emergency':
+          await releaseInEmergencyApi(doc.id, { reason: comment, checkBy: date || undefined });
+          break;
+        case 'emergencyCheck':
+          await checkEmergencyApi(doc.id, choice === 'yes', comment);
+          break;
+        case 'archive':
+          saveDocumentDownload(await downloadArchivedApi(doc.id, comment), doc.originalFilename || `${doc.docNumber}-v${doc.version}`);
+          break;
+        case 'hold': case 'liftHold': case 'moveToArchive': case 'takeFromArchive':
+          await keepDocumentApi(doc, ACTIONS[actionKey].keep, comment);
           break;
         default: break;
       }
       setActionOpen(false);
       fetchAll();
-      onUpdated?.();
+      onUpdated?.(actionKey === 'obsolete' || (actionKey === 'review' && choice !== 'NO_CHANGE') ? 'Request sent. Someone else decides it.' : undefined);
     } catch (err) {
-      setActionError(err.response?.data?.message || 'Action failed.');
+      setActionError(await blobErrorMessage(err, 'Action failed.'));
     } finally {
       setActionBusy(false);
     }
   };
 
+  const changed = (text) => { fetchAll(); onUpdated?.(text); };
+
+  const [comparing, setComparing] = useState(null);   // ids of two versions
+  const toggleFavourite = async () => {
+    const on = !doc.favourite;
+    setDoc((d) => ({ ...d, favourite: on }));
+    try { await markFavouriteApi(doc.docNumber, on); onUpdated?.(on ? 'Added to your favourites.' : 'Removed from your favourites.'); }
+    catch (_) { setDoc((d) => ({ ...d, favourite: !on })); }
+  };
+
   // ── Render helpers ─────────────────────────────────────────────────────
-  const availableActions = doc ? (STATUS_ACTIONS[doc.status] || [])
-    .filter((k) => (MANAGE_ACTIONS.has(k) && canManage) || (APPROVE_ACTIONS.has(k) && canApprove)) : [];
+  const can = (key) => !!doc?.actions?.includes(key);
+  const buttons = BUTTONS.filter(can);
+  const reviewing = doc?.step === 'REVIEW';
+  const closed = ['OBSOLETE', 'SUPERSEDED', 'WITHDRAWN'].includes(doc?.status);
   const tags = doc?.tags ? String(doc.tags).split(',').map((t) => t.trim()).filter(Boolean) : [];
   const reviewLeft = doc?.reviewDate ? daysTo(doc.reviewDate) : null;
 
@@ -301,7 +468,10 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                   <Typography variant="caption" color="primary.main" fontFamily="monospace" fontWeight={700}>
                     {doc.docNumber} · v{doc.version}
                   </Typography>
-                  <StatusChip status={doc.status} />
+                  <StatusChip status={doc.scheduled ? 'SCHEDULED' : doc.status} />
+                  {doc.status === 'EFFECTIVE' && (
+                    <Chip label="Master copy" size="small" variant="outlined" color="primary" sx={{ fontSize: '0.68rem' }} />
+                  )}
                   {doc.isControlled && (
                     <Chip label="Controlled" size="small" variant="outlined" color="warning" sx={{ fontSize: '0.68rem' }} />
                   )}
@@ -312,7 +482,14 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
               </>
             )}
           </Box>
-          <IconButton onClick={onClose} size="small" sx={{ flexShrink: 0 }}>
+          {doc && !loading && (
+            <Tooltip title={doc.favourite ? 'Remove from my favourites' : 'Add to my favourites'}>
+              <IconButton onClick={toggleFavourite} size="small" sx={{ flexShrink: 0 }} aria-label={doc.favourite ? 'Remove from my favourites' : 'Add to my favourites'}>
+                {doc.favourite ? <StarIcon fontSize="small" color="warning" /> : <StarOffIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
+          )}
+          <IconButton onClick={onClose} size="small" sx={{ flexShrink: 0 }} aria-label="Close">
             <CloseIcon fontSize="small" />
           </IconButton>
         </Box>
@@ -325,7 +502,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                        borderBottom: '1px solid', borderColor: 'divider' }}>
               <Fact label="Type">{categoryLabel(doc.category)}</Fact>
               <Fact label="Owner">{doc.ownerName}</Fact>
-              <Fact label="Department">{doc.department}</Fact>
+              <Fact label="Department">{doc.department || null}</Fact>
               <Fact label="Effective">{doc.effectiveDate ? formatDate(doc.effectiveDate) : null}</Fact>
               <Fact label="Next review">
                 {doc.status === 'EFFECTIVE' && doc.reviewDate
@@ -338,14 +515,85 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
               <Alert severity="error" sx={{ mx: 2.5, mt: 1.5 }}><strong>Returned:</strong> {doc.rejectionReason}</Alert>
             )}
 
-            {(availableActions.length > 0 || !['OBSOLETE', 'SUPERSEDED', 'WITHDRAWN'].includes(doc.status)) && (
+            {doc.scheduled && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>
+                Approved. Becomes effective by itself on <strong>{fmtDocDate(doc.effectiveDate)}</strong>.
+              </Alert>
+            )}
+            {doc.currentId && (
+              <Alert severity="warning" sx={{ mx: 2.5, mt: 1.5 }}
+                     action={<Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={() => onOpenDoc?.(doc.currentId)}>Open v{doc.currentVersion}</Button>}>
+                Don't work with this version. Version {doc.currentVersion} is the current one.
+              </Alert>
+            )}
+            {closed && !doc.currentId && doc.status !== 'WITHDRAWN' && (
+              <Alert severity="warning" sx={{ mx: 2.5, mt: 1.5 }}>Don't work with this version. The document is no longer in use.</Alert>
+            )}
+            {doc.emergencyCheckBy && (
+              <Alert severity="error" sx={{ mx: 2.5, mt: 1.5 }}>
+                <strong>Released in an emergency by {doc.emergencyByName}, not approved yet.</strong> {doc.emergencyReason} Approval due {fmtDocDate(doc.emergencyCheckBy)}.
+              </Alert>
+            )}
+            {doc.holdReason && (
+              <Alert severity="warning" sx={{ mx: 2.5, mt: 1.5 }}><strong>On legal hold</strong> since {formatDate(doc.holdSince)}, placed by {doc.holdByName}: {doc.holdReason}</Alert>
+            )}
+            {doc.archivedAt && <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>In the archive since {formatDate(doc.archivedAt)}, moved by {doc.archivedByName}.</Alert>}
+            {doc.temporary && !closed && (
+              <Alert severity="warning" sx={{ mx: 2.5, mt: 1.5 }}>Temporary instruction, valid until {fmtDocDate(doc.expiryDate)}.</Alert>
+            )}
+            {doc.releaseProblem && <Alert severity="warning" sx={{ mx: 2.5, mt: 1.5 }}>{doc.releaseProblem}</Alert>}
+            {!doc.hasFile && doc.sourceLink && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}
+                     action={<Button color="inherit" size="small" href={doc.sourceLink} target="_blank" rel="noopener noreferrer">Open</Button>}>This document is kept online by its publisher.</Alert>
+            )}
+            {!doc.hasFile && doc.paperLocation && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>The original is on paper: {doc.paperLocation}</Alert>
+            )}
+            {doc.missingDetails?.length > 0 && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>Before you send it for review, add: {doc.missingDetails.join(', ')}.</Alert>
+            )}
+            {doc.status === 'UNDER_REVIEW' && (
+              <Alert severity={doc.stepDueOn && daysTo(doc.stepDueOn) < 0 ? 'warning' : 'info'} sx={{ mx: 2.5, mt: 1.5 }}>
+                {reviewing ? 'In review before the approval' : 'Waiting for approval'}
+                {doc.approvers?.length > 0 && ` by ${doc.approvers.map((a) => a.name).join(', ')}`}
+                {doc.stepDueOn && `, due ${fmtDocDate(doc.stepDueOn)}`}.
+              </Alert>
+            )}
+            {closed && doc.closingReason && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}><strong>{doc.status === 'WITHDRAWN' ? 'Withdrawn' : 'Obsolete'}:</strong> {doc.closingReason}</Alert>
+            )}
+            {doc.status === 'UNDER_REVIEW' && can('reject') && doc.authoredByMe && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>You uploaded this version, so someone else must {reviewing ? 'review' : 'approve'} it.</Alert>
+            )}
+            {can('history') && doc.newVersionProblem && doc.status === 'EFFECTIVE' && (
+              <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>{doc.newVersionProblem}</Alert>
+            )}
+            {doc.readRequired && (doc.readAcknowledgedAt ? (
+              <Alert severity="success" sx={{ mx: 2.5, mt: 1.5 }}>You confirmed reading this version on {formatDate(doc.readAcknowledgedAt)}.</Alert>
+            ) : (
+              <Alert severity="warning" sx={{ mx: 2.5, mt: 1.5 }}
+                     action={doc.readLogId && (
+                       <Button color="inherit" size="small" onClick={() => askToConfirm(doc.readLogId)}>Confirm reading</Button>
+                     )}>
+                {doc.readDueOn ? `Please read this version and confirm it by ${fmtDocDate(doc.readDueOn)}.`
+                  : doc.readLogId ? 'You have not confirmed reading this version.' : 'Controlled document: read it, then confirm.'}
+              </Alert>
+            ))}
+
+            {['edit', 'newVersion', 'download', 'original', 'view', ...BUTTONS].some(can) && (
               <Box sx={{
                 px: 2.5, py: 1.5,
                 display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center',
                 borderBottom: '1px solid', borderColor: 'divider',
                 bgcolor: 'grey.50',
               }}>
-                {availableActions.map((key) => {
+                {can('edit') && (
+                  <Button size="small" variant="outlined" startIcon={<EditIcon fontSize="small" />}
+                          onClick={() => setEditOpen(true)} sx={{ fontSize: '0.75rem' }}>
+                    Edit
+                  </Button>
+                )}
+                {buttons.map((key) => {
                   const a = ACTIONS[key];
                   return (
                     <Button
@@ -357,11 +605,13 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                       onClick={() => openAction(key)}
                       sx={{ fontSize: '0.75rem' }}
                     >
-                      {a.label}
+                      {key === 'publish' && doc.scheduled ? 'Change effective date'
+                        : key === 'approve' && reviewing ? 'Reviewed, pass on'
+                        : key === 'approvers' && reviewing ? 'Change reviewers' : a.label}
                     </Button>
                   );
                 })}
-                {doc.status === 'EFFECTIVE' && canManage && (
+                {can('newVersion') && (
                   <Button
                     size="small"
                     variant="outlined"
@@ -370,24 +620,30 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                     onClick={() => setNewVerOpen(true)}
                     sx={{ fontSize: '0.75rem' }}
                   >
-                    New version
+                    {doc.status === 'REJECTED' ? 'Upload corrected version' : 'New version'}
                   </Button>
                 )}
                 <Box sx={{ flex: 1 }} />
-                <Tooltip title={downloading ? 'Downloading…' : doc.isControlled ? 'Download (acknowledgement required)' : 'Download'}>
+                {can('original') && (
+                  <Button size="small" disabled={downloading} onClick={() => handleDownload('ORIGINAL')}>Original file</Button>
+                )}
+                {can('view') && (
+                  <Button size="small" variant="outlined" startIcon={<ViewIcon fontSize="small" />} onClick={() => setViewing(true)}>Read</Button>
+                )}
+                {can('download') && <Tooltip title={downloading ? 'Downloading…' : 'Download'}>
                   <span>
                     <Button
                       size="small"
                       variant="contained"
                       color="primary"
                       startIcon={downloading ? <CircularProgress size={14} color="inherit" /> : <DownloadIcon fontSize="small" />}
-                      onClick={handleDownload}
+                      onClick={() => handleDownload('MARKED')}
                       disabled={downloading}
                     >
-                      Download
+                      {doc.status === 'EFFECTIVE' && can('view') ? 'Uncontrolled copy' : 'Download'}
                     </Button>
                   </span>
-                </Tooltip>
+                </Tooltip>}
               </Box>
             )}
 
@@ -399,22 +655,36 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
 
             {/* ── Tabs ── */}
             <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-              <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="fullWidth">
-                <Tab icon={<InfoIcon fontSize="small" />} iconPosition="start" label="Details"   sx={{ minHeight: 44, fontSize: '0.8rem' }} />
-                {canManage && <Tab icon={<HistoryIcon fontSize="small" />} iconPosition="start" label="Versions"  sx={{ minHeight: 44, fontSize: '0.8rem' }} />}
-                {canManage && <Tab icon={<ApprovalIcon fontSize="small" />} iconPosition="start" label="Approvals" sx={{ minHeight: 44, fontSize: '0.8rem' }} />}
+              <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
+                {[
+                  ['details', 'Details', true],
+                  ['versions', 'Versions', can('history')],
+                  ['approvals', 'Approvals', can('history')],
+                  ['readers', 'Readers', can('history')],
+                  ['related', 'Related', true],
+                  ['reviews', 'Reviews', reviews.length > 0],
+                  ['copies', 'Copies', copies.length > 0],
+                ].filter((t) => t[2]).map(([key, label]) => (
+                  <Tab key={key} value={key} label={label} sx={{ minHeight: 44, minWidth: 0, px: 1.25, fontSize: '0.8rem', textTransform: 'none' }} />
+                ))}
               </Tabs>
             </Box>
 
             <Box sx={{ flex: 1, overflow: 'auto', p: 2.5 }}>
               {/* ── Tab 0: Details ── */}
-              {tab === 0 && (
+              {tab === 'details' && (
                 <Box>
                   <InfoRow label="Document number" value={doc.docNumber} />
                   <InfoRow label="Version"         value={`v${doc.version}`} />
-                  <InfoRow label="Access level"    value={doc.accessLevel} />
-                  <InfoRow label="Controlled copy" value={doc.isControlled ? 'Yes — downloads are logged' : 'No'} />
+                  <InfoRow label="Access level"    value={accessLabel(doc.accessLevel)} />
+                  {[['Publisher', doc.publisher], ['Edition', doc.edition], ['Link', doc.sourceLink && <a href={doc.sourceLink} target="_blank" rel="noopener noreferrer">{doc.sourceLink}</a>],
+                    ['Site', doc.site], ['Process', doc.process], ['Risk level', riskLabel(doc.riskLevel)], ['Retention category', doc.retentionCategory]]
+                    .filter(([, v]) => v).map(([label, value]) => <InfoRow key={label} label={label} value={value} />)}
+                  {doc.closedOn && <InfoRow label="Closed on" value={fmtDocDate(doc.closedOn)} />}
+                  {doc.retainUntil && <InfoRow label="Keep until" value={fmtDocDate(doc.retainUntil)} />}
+                  <InfoRow label="Controlled document" value={doc.isControlled ? 'Yes, readers confirm that they read it' : 'No'} />
                   <InfoRow label="Author"          value={doc.authorName} />
+                  {doc.submittedAt && <InfoRow label="Sent for review" value={`${formatDate(doc.submittedAt)} by ${doc.submittedByName}${doc.submissionComment ? `: ${doc.submissionComment}` : ''}`} />}
                   <InfoRow label="Approved by"     value={doc.approvedByName ? `${doc.approvedByName}, ${formatDate(doc.approvedAt)}` : null} />
                   <InfoRow label="File"            value={doc.originalFilename ? `${doc.originalFilename} (${doc.fileSizeHuman || '—'})` : null} />
                   <InfoRow label="Downloads"       value={doc.downloadCount ?? 0} />
@@ -450,7 +720,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
               )}
 
               {/* ── Tab 1: Versions ── */}
-              {tab === 1 && (
+              {tab === 'versions' && (
                 <Box>
                   {versions.length === 0 ? (
                     <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
@@ -461,7 +731,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                       <Table size="small">
                         <TableHead>
                           <TableRow>
-                            {['Version', 'Status', 'Author', 'Created', 'Change summary'].map((h) => (
+                            {['Version', 'Status', 'Author', 'Created', 'Change summary', ''].map((h) => (
                               <TableCell key={h} sx={{ fontWeight: 600, bgcolor: 'grey.50', whiteSpace: 'nowrap' }}>
                                 {h}
                               </TableCell>
@@ -472,7 +742,8 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                           {versions.map((v) => {
                             const isCurrent = v.id === doc.id;
                             return (
-                              <TableRow key={v.id} sx={{ bgcolor: isCurrent ? 'primary.50' : 'inherit' }}>
+                              <TableRow key={v.id} hover={!isCurrent} onClick={() => !isCurrent && onOpenDoc?.(v.id)}
+                                        sx={{ bgcolor: isCurrent ? 'primary.50' : 'inherit', cursor: isCurrent ? 'default' : 'pointer' }}>
                                 <TableCell>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     <Typography variant="body2" fontWeight={600}>v{v.version}</Typography>
@@ -493,6 +764,9 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                                 <TableCell sx={{ maxWidth: 160 }}>
                                   <Typography variant="caption" noWrap>{v.changeSummary || '—'}</Typography>
                                 </TableCell>
+                                <TableCell align="right">
+                                  {!isCurrent && <Button size="small" onClick={(e) => { e.stopPropagation(); setComparing([v.id, doc.id]); }}>Compare</Button>}
+                                </TableCell>
                               </TableRow>
                             );
                           })}
@@ -504,7 +778,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
               )}
 
               {/* ── Tab 2: Approvals ── */}
-              {tab === 2 && (
+              {tab === 'approvals' && (
                 <Box>
                   {approvals.length === 0 ? (
                     <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 4 }}>
@@ -518,11 +792,12 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                           <Paper key={a.id ?? i} variant="outlined" sx={{ p: 1.5, borderRadius: 1.5 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
                               <Typography variant="body2" fontWeight={600}>
-                                {a.approverName || `Approver #${i + 1}`}
+                                {a.step === 'REVIEW' ? 'Review: ' : 'Approval: '}{a.approverName || `Approver #${i + 1}`}
+                                {a.decidedByName && ` (${a.decidedByName} stood in)`}
                                 {a.reviewCycle > 1 && <Typography component="span" variant="caption" color="text.secondary"> · review round {a.reviewCycle}</Typography>}
                               </Typography>
                               <Chip
-                                label={isApproved ? 'Approved' : a.decision === 'REJECTED' ? 'Returned' : 'Pending'}
+                                label={isApproved ? 'Approved' : a.decision === 'REJECTED' ? 'Returned' : a.decision === 'WITHDRAWN' ? 'No longer needed' : 'Waiting'}
                                 size="small"
                                 color={isApproved ? 'success' : a.decision === 'REJECTED' ? 'error' : 'default'}
                               />
@@ -542,13 +817,28 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
                   )}
                 </Box>
               )}
+
+              {tab === 'readers' && <ReadingTab doc={doc} readers={readers} onChanged={(text) => onUpdated?.(text)} />}
+
+              {tab === 'reviews' && reviews.map((r) => (
+                <Paper key={r.id} variant="outlined" sx={{ p: 1.5, borderRadius: 1.5, mb: 1.5 }}>
+                  <Typography variant="body2" fontWeight={600}>{{ CHANGE: 'Change needed', RETIRE: 'No longer needed' }[r.outcome] || 'No change needed'} · {r.reviewedByName}</Typography>
+                  <Typography variant="body2" sx={{ my: 0.5 }}>{r.comments}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Reviewed {formatDate(r.reviewedAt)}{r.dueDate ? ` · was due ${fmtDocDate(r.dueDate)}` : ''} · next review {fmtDocDate(r.nextReviewDate)}
+                  </Typography>
+                </Paper>
+              ))}
+
+              {tab === 'related' && <RelatedTab doc={doc} onOpenDoc={onOpenDoc} onOpenChange={onOpenChange} />}
+              {tab === 'copies' && <CopyTable copies={copies} onOpen={setCopy} />}
             </Box>
           </>
         )}
 
         {!doc && !loading && (
           <Box sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}>
-            <Typography variant="body2">Unable to load document.</Typography>
+            <Typography variant="body2">This document can't be opened. It may not be available to you.</Typography>
           </Box>
         )}
       </Drawer>
@@ -561,7 +851,24 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, canManage = fal
         onConfirm={handleActionConfirm}
         busy={actionBusy}
         error={actionError}
+        doc={doc}
       />
+
+      <IssueCopyDialog open={actionOpen && actionKey === 'copy'} doc={doc} onClose={() => setActionOpen(false)} onDone={changed} />
+      <AskCopyDialog open={actionOpen && actionKey === 'askCopy'} doc={doc} onClose={() => setActionOpen(false)} onDone={changed} />
+      <AskChangeDialog open={actionOpen && actionKey === 'askChange'} doc={doc} onClose={() => setActionOpen(false)} onDone={changed} />
+      <CopyDialog copy={copy} onClose={() => setCopy(null)} onChanged={changed} />
+      <DocumentViewer canPrint={can('print')} doc={viewing ? doc : null} onClose={(logId) => {
+        setViewing(false);
+        if (logId) { setDoc((d) => ({ ...d, readLogId: Number(logId) })); askToConfirm(logId); }
+      }} />
+
+      <CompareDialog ids={comparing} title={doc?.title} onClose={() => setComparing(null)} />
+      <ReadConfirmDialog reading={reading} onClose={() => setReading(null)} onConfirmed={fetchAll} />
+
+      {/* ── Edit draft ── */}
+      <UploadDocumentDialog open={editOpen} onClose={() => setEditOpen(false)} editing={doc}
+                            onUploaded={() => { fetchAll(); onUpdated?.(); }} />
 
       {/* ── New Version Dialog ── */}
       <UploadDocumentDialog

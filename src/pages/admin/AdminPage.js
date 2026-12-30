@@ -25,6 +25,7 @@ import {
   AccountTree as WorkflowIcon,
   HelpOutline as HelpIcon,
   PictureAsPdf as PdfIcon,
+  Numbers as NumberIcon,
   SettingsEthernet as ErpIcon,
   Assessment as MgmtReviewIcon,
   Timeline as RiskTrendIcon,
@@ -102,6 +103,10 @@ const AdminWorkflowTab         = lazy(() => import('./AdminWorkflowTab'));
 const AdminFieldHelpTab        = lazy(() => import('./AdminFieldHelpTab'));
 // Phase 4 Stage 9G — PDF template editor.
 const AdminPdfTemplateTab      = lazy(() => import('./AdminPdfTemplateTab'));
+const AdminDocNumberTab        = lazy(() => import('./AdminDocNumberTab'));
+const AdminDocTypesTab         = lazy(() => import('./AdminDocTypesTab'));
+const AdminDocTemplatesTab = React.lazy(() => import('./AdminDocTemplatesTab'));
+const AdminDocSettingsTab      = lazy(() => import('./AdminDocSettingsTab'));
 // Phase 4 Stage 9H — ERP connectors.
 const AdminErpTab              = lazy(() => import('./AdminErpTab'));
 // Phase 4 Stage 10B — Management Review KPI pack.
@@ -153,6 +158,10 @@ const EXPLAIN = {
   workflow: 'The approval steps each type of record goes through, and who signs at each step.',
   'field-help': 'The help text people see next to form fields. Edit it to match your procedures.',
   'pdf-templates': 'How every PDF looks: company logo, header, footer, page numbers and watermark, with a default design and optional designs per area.',
+  'doc-types': 'What each type of document needs: details, steps before it is effective, and how often it is reviewed.',
+  'doc-templates': 'The Word and Excel files that new documents are written in.',
+  'doc-settings': 'Which documents people can only read on screen, how long a recalled copy may stay out, and how stamps look.',
+  'doc-numbers': 'How the number of a new document is built for each type. Numbers already given out stay as they are.',
   dashboard: 'Choose which dashboard tiles each role sees.',
   smtp: 'The mail server the system uses to send notifications, reminders and password resets.',
   erp: 'Links to ERP systems such as SAP, for batch and material look-ups.',
@@ -209,6 +218,14 @@ const TABS = [
     description: 'Help text shown next to form fields.' },
   { key: 'pdf-templates', group: 'config', label: 'PDF templates', icon: <PdfIcon />, perms: ['ROLE_MANAGE'], Component: AdminPdfTemplateTab,
     description: 'Layouts used when records are exported to PDF.' },
+  { key: 'doc-numbers', group: 'config', label: 'Document numbering', icon: <NumberIcon />, perms: ['DMS_NUMBERING'], Component: AdminDocNumberTab,
+    description: 'How document numbers are built for each type.' },
+  { key: 'doc-types', group: 'config', label: 'Document types', icon: <NumberIcon />, perms: ['DMS_SETTINGS'], Component: AdminDocTypesTab,
+    description: 'Mandatory details, review and approval steps, and the review interval of each type.' },
+  { key: 'doc-templates', group: 'config', label: 'Document templates', icon: <NumberIcon />, perms: ['DMS_SETTINGS'], Component: AdminDocTemplatesTab,
+    description: 'Word and Excel layouts for new documents.' },
+  { key: 'doc-settings', group: 'config', label: 'Document settings', icon: <NumberIcon />, perms: ['DMS_SETTINGS'], Component: AdminDocSettingsTab,
+    description: 'Which documents may be downloaded, the return of copies, and how stamps look.' },
   { key: 'dashboard', group: 'config', label: 'Dashboard tiles', icon: <DashboardIcon />, perms: ['ROLE_MANAGE'], Component: AdminDashboardTab,
     description: 'Which dashboard tiles each role sees.' },
   { key: 'smtp', group: 'config', label: 'Email (SMTP)', icon: <SmtpIcon />, perms: ['ROLE_MANAGE'], Component: AdminSmtpTab,

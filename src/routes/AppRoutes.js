@@ -20,6 +20,8 @@ const AdminPage = lazy(() => import('../pages/admin/AdminPage'));
 // goes away and /org/* redirects to the Department tab.
 const QmsPage = lazy(() => import('../pages/qms/QmsPage'));
 const DmsPage = lazy(() => import('../pages/dms/DmsPage'));
+const DocumentCheckPage = lazy(() => import('../pages/dms/DocumentCheckPage'));
+const PlacePage = lazy(() => import('../pages/dms/PlacePage'));
 const LmsPage = lazy(() => import('../pages/lms/LmsPage'));
 const ReportsPage = lazy(() => import('../pages/reports/ReportsPage'));
 const AuditPage = lazy(() => import('../pages/audit/AuditPage'));
@@ -71,6 +73,8 @@ const AppRoutes = () => (
         <Route path={ROUTES.ORG_SITE}        element={<Navigate to={`${ROUTES.ADMIN}?tab=site`} replace />} />
         <Route path={ROUTES.LICENSES}        element={<Navigate to={`${ROUTES.ADMIN}?tab=licence`} replace />} />
         <Route path={`${ROUTES.QMS}/*`} element={<ModuleRoute moduleKey="QMS"><QmsPage /></ModuleRoute>} />
+        <Route path={`${ROUTES.DMS}/check`} element={<ModuleRoute moduleKey="DMS"><DocumentCheckPage /></ModuleRoute>} />
+        <Route path={`${ROUTES.DMS}/place`} element={<ModuleRoute moduleKey="DMS"><PlacePage /></ModuleRoute>} />
         <Route path={ROUTES.DMS}    element={<ModuleRoute moduleKey="DMS">   <DmsPage />     </ModuleRoute>} />
         <Route path={`${ROUTES.LMS}/*`} element={<ModuleRoute moduleKey="LMS"><LmsPage /></ModuleRoute>} />
         <Route path={ROUTES.REPORTS_CUSTOM} element={<ModuleRoute moduleKey="REPORT"><CustomReportsPage /></ModuleRoute>} />
