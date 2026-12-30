@@ -3,7 +3,7 @@ import { Box, Chip, Typography } from '@mui/material';
 import { CloudUpload as UploadIcon, InsertDriveFile as FileIcon } from '@mui/icons-material';
 
 /** File types DMS stores — same list as dms.upload.allowed-mime-types on the server. */
-const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg';
+export const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg';
 
 /** Same limit as the server (dms.upload.max-file-size-bytes). */
 const MAX_MB = 50;

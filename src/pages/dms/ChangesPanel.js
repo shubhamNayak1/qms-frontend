@@ -6,7 +6,7 @@ import { EmptyState, Segmented, UI } from '../../components/ui';
 import { getChangesApi, getDocumentByIdApi } from '../../api/dmsApi';
 import { formatDate } from '../../utils/helpers';
 import { fmtDocDate } from './DmsViews';
-import { AskChangeDialog, CHANGE_KINDS, ChangeChip, ChangeDialog, NumbersDialog } from './ChangeViews';
+import { AskChangeDialog, CHANGE_CATEGORIES, CHANGE_KINDS, ChangeChip, ChangeDialog, NumbersDialog, UrgentChip } from './ChangeViews';
 import UploadDocumentDialog from './UploadDocumentDialog';
 
 /** Requests to create, change or retire documents. */
@@ -41,13 +41,14 @@ const ChangesPanel = ({ toDo, canAsk, seesNumbers, canReserve, changeId, onChoos
         <Typography variant="caption" component="div" sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.main' }} noWrap>{r.number}</Typography>
         <Typography variant="body2" sx={{ maxWidth: 340 }} noWrap title={r.title}>{r.title}</Typography>
       </Box>) },
-    { field: 'kind', headerName: 'Kind', minWidth: 120, renderCell: (r) => <Typography variant="body2">{CHANGE_KINDS[r.kind]}</Typography> },
+    { field: 'kind', headerName: 'Kind', minWidth: 120, renderCell: (r) => <Box><Typography variant="body2">{CHANGE_KINDS[r.kind]}</Typography><Typography variant="caption" color="text.secondary">{CHANGE_CATEGORIES[r.category]}</Typography></Box> },
     { field: 'requestedByName', headerName: 'Asked by', minWidth: 120, renderCell: (r) => (
       <Box><Typography variant="body2">{r.requestedByName}</Typography><Typography variant="caption" color="text.secondary">{formatDate(r.requestedAt)}</Typography></Box>) },
     { field: 'wantedBy', headerName: 'Needed by', minWidth: 110, renderCell: (r) => <Typography variant="body2" noWrap>{r.wantedBy ? fmtDocDate(r.wantedBy) : '—'}</Typography> },
     { field: 'status', headerName: 'Status', minWidth: 170, renderCell: (r) => (
       <Box>
-        <ChangeChip change={r} />
+        <Box sx={{ display: 'flex', gap: 0.5 }}><ChangeChip change={r} />{r.urgent && <UrgentChip />}</Box>
+        {r.status === 'DEFERRED' && <Typography variant="caption" component="div" color="text.secondary" noWrap>until {fmtDocDate(r.deferredUntil)}</Typography>}
         {r.status === 'ACCEPTED' && r.openActions > 0 && (
           <Typography variant="caption" component="div" color={r.overdue ? 'error' : 'text.secondary'} noWrap>{r.openActions} open action{r.openActions === 1 ? '' : 's'}{r.overdue ? ', overdue' : ''}</Typography>
         )}

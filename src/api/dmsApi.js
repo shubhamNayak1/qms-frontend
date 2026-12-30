@@ -105,7 +105,7 @@ export const getDocumentReviewsApi = (id) => apiClient.get(`/api/v1/dms/document
 
 // ── Numbered copies ────────────────────────────────────────────────────────
 // keeper: { custodianId | custodianName, department, location }
-// { type*, medium, quantity, keeper*, reason*, expiresOn, requestId } → PDF, or 204 for an electronic copy
+// { type*, medium, quantity, keeper*, reason*, expiresOn, requestId, statement (certified copies) } → PDF, or 204 for an electronic copy
 export const issueCopyApi = (id, data, ref) =>
   apiClient.post(`/api/v1/dms/documents/${id}/copies`, data, { responseType: 'blob', ...sign('Issue document copies', ref) });
 export const getDocumentCopiesApi = (id) => apiClient.get(`/api/v1/dms/documents/${id}/copies`);
@@ -114,6 +114,7 @@ export const getCopyRegisterApi = (params) => apiClient.get('/api/v1/dms/copies'
 export const getMyCopiesApi = () => apiClient.get('/api/v1/dms/copies/mine');
 export const getCopyCountsApi = () => apiClient.get('/api/v1/dms/copies/counts');
 export const getCopyHistoryApi = (id) => apiClient.get(`/api/v1/dms/copies/${id}/history`);
+export const getCopyReceiptApi = (id, stepId) => apiClient.get(`/api/v1/dms/copies/${id}/receipt/${stepId}`, { responseType: 'blob' });
 export const openCopyApi = (id) => apiClient.get(`/api/v1/dms/copies/${id}/file`, { responseType: 'blob' });
 export const receiveCopyApi = (c) => apiClient.post(`/api/v1/dms/copies/${c.id}/receive`, null, sign('Confirm that I received this copy', c.copyNumber));
 export const transferCopyApi = (c, data) => apiClient.post(`/api/v1/dms/copies/${c.id}/transfer`, data, sign('Hand over a copy', c.copyNumber));
@@ -195,7 +196,22 @@ export const acknowledgeDocumentApi = (downloadLogId, recordRef) =>
 const CHANGES = '/api/v1/dms/changes';
 export const getChangesApi = (params) => apiClient.get(CHANGES, { params });   // show: todo, open, closed; docNumber
 export const getChangeApi = (id) => apiClient.get(`${CHANGES}/${id}`);
-export const raiseChangeApi = (data) => apiClient.post(CHANGES, data, sign('Ask for a document change'));
+// data: { kind, documentId | title, reason*, wantedBy, category, urgent }; one save with its files
+export const raiseChangeApi = (data, files = []) => {
+  const fd = new FormData();
+  fd.append('request', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  files.forEach((f) => fd.append('files', f));
+  return apiClient.post(CHANGES, fd, { headers: { 'Content-Type': 'multipart/form-data' }, ...sign('Ask for a document change') });
+};
+export const addChangeFilesApi = (c, files) => {
+  const fd = new FormData();
+  files.forEach((f) => fd.append('files', f));
+  return apiClient.post(`${CHANGES}/${c.id}/files`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, ...sign('Add files to a change request', c.number) });
+};
+export const getChangeFileApi = (fileId) => apiClient.get(`${CHANGES}/files/${fileId}`, { responseType: 'blob' });
+export const askAboutChangeApi = (id, question) => apiClient.post(`${CHANGES}/${id}/question`, { question }, sign('Ask for more information'));
+export const answerChangeApi = (id, answer) => apiClient.post(`${CHANGES}/${id}/answer`, { answer }, sign('Answer a question about a change request'));
+export const deferChangeApi = (id, until, reason) => apiClient.post(`${CHANGES}/${id}/defer`, { until, reason }, sign('Put a change request off'));
 export const assessChangeApi = (id, items) => apiClient.put(`${CHANGES}/${id}/impact`, { items }, sign('Save the impact assessment'));
 export const decideChangeApi = (id, accept, note) =>
   apiClient.post(`${CHANGES}/${id}/decision`, { accept, note: note || undefined }, sign(accept ? 'Accept a change request' : 'Decline a change request'));
@@ -206,6 +222,8 @@ export const cancelChangeApi = (id, reason) => apiClient.post(`${CHANGES}/${id}/
 // ── Related documents ───────────────────────────────────────────────────────
 export const getRelationsApi = (id) => apiClient.get(`/api/v1/dms/documents/${id}/relations`);
 export const addRelationApi = (id, otherId, kind) => apiClient.post(`/api/v1/dms/documents/${id}/relations`, { otherId, kind }, sign('Relate two documents'));
+export const checkRelationApi = (id, checkId, changeNeeded, note) =>
+  apiClient.post(`/api/v1/dms/documents/${id}/relations/checks/${checkId}`, { changeNeeded, note }, sign('Record the check of a related document'));
 export const endRelationApi = (id, relationId, reason) => apiClient.post(`/api/v1/dms/documents/${id}/relations/${relationId}/end`, { reason }, sign('End a relation'));
 
 // ── Reserved numbers, documents without an owner, emergency release ─────────

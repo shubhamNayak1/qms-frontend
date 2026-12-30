@@ -177,7 +177,7 @@ const DmsPage = () => {
   const [ownerless, setOwnerless] = useState(false);
   const linkedDoc = params.get('doc');
   const wantsNew = params.get('new');
-  const dropParam = (key) => setParams((p) => { p.delete(key); return p; }, { replace: true });
+  const dropParam = (key) => setParams((p) => { p.delete(key); if (key === 'doc') p.delete('tab'); return p; }, { replace: true });
   const closeDoc = () => { setDrawerOpen(false); if (linkedDoc) dropParam('doc'); };
   useEffect(() => { if (linkedDoc) openDoc(Number(linkedDoc)); }, [linkedDoc, openDoc]);
   useEffect(() => {
@@ -401,6 +401,7 @@ const DmsPage = () => {
         open={drawerOpen}
         onClose={closeDoc}
         docId={drawerDocId}
+        startTab={linkedDoc && Number(linkedDoc) === drawerDocId ? params.get('tab') : null}
         onOpenDoc={openDoc}
         onOpenChange={(id) => { setDrawerOpen(false); openChange(id); }}
         onUpdated={(text) => { showToast(text || 'Document updated.'); refreshAll(); }}

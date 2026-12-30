@@ -8,7 +8,7 @@ import { addDocTypeApi, getDocTypesApi, saveDocTypeApi } from '../../api/dmsApi'
 import { DETAIL_FIELDS, loadDocTypes } from '../dms/docTypes';
 import { SkeletonTableRows } from '../../components/ui';
 
-const NEW = { code: '', name: '', active: true, requiredFields: [], reviewStep: true, reviewDays: 5, approvalDays: 5, reviewMonths: 24, external: false, changeRequest: false, retentionYears: '', versionScheme: 'DECIMAL', approvalPage: true, pageDesign: false, outline: '' };
+const NEW = { code: '', name: '', active: true, requiredFields: [], reviewStep: true, reviewDays: 5, approvalDays: 5, approversNeeded: 1, inOrder: false, reviewMonths: 24, external: false, changeRequest: false, retentionYears: '', versionScheme: 'DECIMAL', approvalPage: true, pageDesign: false, outline: '' };
 const SCHEMES = [['DECIMAL', '1.0, 1.1, 2.0'], ['WHOLE', '1, 2, 3'], ['LETTER', 'A, B, C']];
 const days = (v) => Number(v) >= 1 && Number(v) <= 90;
 
@@ -29,7 +29,7 @@ const AdminDocTypesTab = () => {
   const save = async () => {
     setSaving(true); setSaveError(null);
     try {
-      const body = { ...form, name: form.name.trim(), reviewDays: Number(form.reviewDays), approvalDays: Number(form.approvalDays),
+      const body = { ...form, name: form.name.trim(), reviewDays: Number(form.reviewDays), approvalDays: Number(form.approvalDays), approversNeeded: Number(form.approversNeeded),
         reviewMonths: form.reviewMonths === '' ? null : Number(form.reviewMonths),
         retentionYears: form.retentionYears === '' ? null : Number(form.retentionYears) };
       await (adding ? addDocTypeApi(body) : saveDocTypeApi(form.code, body));
@@ -39,6 +39,7 @@ const AdminDocTypesTab = () => {
     } finally { setSaving(false); }
   };
   const ok = form && form.name.trim() && (!adding || form.code.trim()) && days(form.approvalDays) && days(form.reviewDays)
+    && Number(form.approversNeeded) >= 1 && Number(form.approversNeeded) <= 10
     && (form.reviewMonths === '' || (Number(form.reviewMonths) >= 1 && Number(form.reviewMonths) <= 120))
     && (form.retentionYears === '' || (Number(form.retentionYears) >= 1 && Number(form.retentionYears) <= 100));
 
@@ -60,7 +61,7 @@ const AdminDocTypesTab = () => {
                   <Typography variant="body2" fontWeight={600}>{r.name}{!r.active && <Chip size="small" label="Disabled" sx={{ ml: 1 }} />}</Typography>
                   <Typography variant="caption" color="text.secondary" fontFamily="monospace">{r.code}</Typography>
                 </TableCell>
-                <TableCell>{r.changeRequest ? 'Change request, ' : ''}{r.reviewStep ? `Review (${r.reviewDays} days), then approval (${r.approvalDays} days)` : `Approval (${r.approvalDays} days)`}</TableCell>
+                <TableCell>{r.changeRequest ? 'Change request, ' : ''}{r.reviewStep ? `Review (${r.reviewDays} days), then approval (${r.approvalDays} days)` : `Approval (${r.approvalDays} days)`}{r.approversNeeded > 1 ? `, ${r.approversNeeded} approvers` : ''}{r.inOrder ? ', one after another' : ''}</TableCell>
                 <TableCell>{DETAIL_FIELDS.filter(([k]) => r.requiredFields.includes(k)).map(([, l]) => l).join(', ') || '—'}</TableCell>
                 <TableCell>{r.reviewMonths ? `Every ${r.reviewMonths} months` : '—'}</TableCell>
                 <TableCell>{r.retentionYears ? `${r.retentionYears} year${r.retentionYears === 1 ? '' : 's'}` : '—'}</TableCell>
@@ -92,7 +93,11 @@ const AdminDocTypesTab = () => {
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mt: 1 }}>
                   <TextField label="Days for the review" type="number" size="small" disabled={!form.reviewStep} value={form.reviewDays} onChange={set('reviewDays')} inputProps={{ min: 1, max: 90 }} />
                   <TextField label="Days for the approval" type="number" size="small" value={form.approvalDays} onChange={set('approvalDays')} inputProps={{ min: 1, max: 90 }} />
+                  <TextField label="People who must approve" type="number" size="small" value={form.approversNeeded} onChange={set('approversNeeded')} inputProps={{ min: 1, max: 10 }}
+                             helperText="At least this many. Documents already in review keep their number." sx={{ gridColumn: '1 / -1' }} />
                 </Box>
+                <FormControlLabel control={<Checkbox size="small" checked={!!form.inOrder} onChange={(e) => setForm((f) => ({ ...f, inOrder: e.target.checked }))} />}
+                                  label={<Typography variant="body2">One after another, in the order chosen when the document is submitted</Typography>} />
               </Box>
               <TextField label="Periodic review every … months" type="number" size="small" value={form.reviewMonths} onChange={set('reviewMonths')} inputProps={{ min: 1, max: 120 }}
                          helperText="Sets the review date of documents that have none. Empty: no automatic date." />
