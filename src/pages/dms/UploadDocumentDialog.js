@@ -2,16 +2,19 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, TextField, MenuItem, Grid, Alert, Box, Typography,
-  CircularProgress, FormControlLabel, Switch, Chip, Autocomplete,
+  CircularProgress, FormControlLabel, Switch, Chip, Autocomplete, Tab, Tabs,
 } from '@mui/material';
 import {
   CloudUpload as UploadIcon,
   InsertDriveFile as FileIcon,
 } from '@mui/icons-material';
-import { getChangesApi, getNumbersApi, getTemplateFileApi, getTemplatesApi, saveDocumentDownload, uploadDocumentApi, uploadNewVersionApi, updateDocumentApi, getDmsPeopleApi } from '../../api/dmsApi';
+import { getChangesApi, getNumbersApi, getTemplateFileApi, getTemplatesApi, saveDocumentDownload, uploadDocumentApi, uploadNewVersionApi, updateDocumentApi, getDmsPeopleApi, getWrittenApi, writeDocumentApi, writeNewVersionApi } from '../../api/dmsApi';
 import { blobErrorMessage } from '../../utils/helpers';
 import { listDepartmentsApi } from '../../api/orgApi';
 import PeoplePicker from './PeoplePicker';
+import SectionsEditor, { fromSections, sectionsProblem, toSections } from './SectionsEditor';
+import PdfPreview from './PdfPreview';
+import { Segmented } from '../../components/ui';
 import { RISK_LEVELS, useDocTypes } from './docTypes';
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -96,14 +99,20 @@ const DATES = ['effectiveDate', 'reviewDate', 'expiryDate'];
 
 // newVersionFor: pass a document object to upload a new version of it
 // request:       the accepted change request this upload carries out
+// write:         start with writing the text here instead of choosing a file
 // editing:       pass a draft to change its details (its file stays)
-const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null, editing = null, request = null }) => {
+const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null, editing = null, request = null, write = false }) => {
   const [form,      setForm]      = useState(EMPTY_FORM);
   const [file,      setFile]      = useState(null);
   const [uploading, setUploading] = useState(false);
   const [error,     setError]     = useState(null);
 
   const [onPaper,   setOnPaper]   = useState(false);   // no file: the original is on paper
+  const [writing,   setWriting]   = useState(false);   // the text is written here
+  const [part,      setPart]      = useState('details');
+  const [sections,  setSections]  = useState(() => toSections([]));
+  const [touched,   setTouched]   = useState(false);   // the text was changed by hand
+  const [preview,   setPreview]   = useState(null);
   const [duplicate, setDuplicate] = useState(null);    // what the server says is the same
   const types = useDocTypes();
 
@@ -156,6 +165,20 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
   const online = external && !file && !onPaper && !!form.sourceLink.trim();   // the link stands in for the file
   const corrected = newVersionFor?.status === 'REJECTED';
 
+  // Written documents go on with their text, new ones start with the headings of their type.
+  const goOn = !!newVersionFor?.written;
+  useEffect(() => { if (open && !editing) setWriting(goOn || write); }, [open, editing, goOn, write]);
+  const sourceId = newVersionFor?.id;
+  useEffect(() => {
+    if (!open || !sourceId) return;
+    getWrittenApi(sourceId).then(({ data }) => setSections(toSections(data.data.sections))).catch(() => setError('The text of this document could not be loaded. Close this window and try again.'));
+  }, [open, sourceId]);
+  const outline = type?.outline || '';
+  useEffect(() => {
+    if (open && !sourceId && !touched) setSections(toSections(outline.split('\n').filter(Boolean).map((title) => ({ title }))));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, sourceId, outline]);
+
   // Start from what the document already says.
   useEffect(() => {
     if (!open || !source) return;
@@ -173,16 +196,19 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, source?.id]);
 
-  const reset = () => { setForm(EMPTY_FORM); setFile(null); setError(null); setOnPaper(false); setDuplicate(null); setMajor(false); };
-  const handleClose = () => { reset(); onClose(); };
+  const reset = () => { setForm(EMPTY_FORM); setFile(null); setError(null); setOnPaper(false); setDuplicate(null); setMajor(false); setTouched(false); setPart('details'); setPreview(null); setWriting(false); };
+  const finish = () => { reset(); onClose(); };
+  const handleClose = () => { if (!uploading && (!writing || !touched || window.confirm('Close without saving what you wrote?'))) finish(); };
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value, ...(key === 'category' && { reservedNumber: '' }) }));
 
   const handleUpload = async (allowDuplicate = false) => {
     setDuplicate(null);
-    if (!editing && !onPaper && !file && !online) { setError(external ? 'Select a file or enter a link.' : 'Please select a file.'); return; }
+    const problem = writing ? sectionsProblem(sections) : null;
+    if (problem) { setPart('text'); setError(problem); return; }
+    if (!editing && !writing && !onPaper && !file && !online) { setError(external ? 'Select a file or enter a link.' : 'Please select a file.'); return; }
     if (form.temporary && !form.expiryDate) { setError('A temporary instruction needs an expiry date.'); return; }
-    if (onPaper && !form.paperLocation.trim()) { setError('Enter where the paper original is kept.'); return; }
-    if (!form.title.trim())  { setError('Document title is required.'); return; }
+    if (onPaper && !writing && !form.paperLocation.trim()) { setError('Enter where the paper original is kept.'); return; }
+    if (!form.title.trim())  { setPart('details'); setError('Document title is required.'); return; }
     if (!onPaper && file && file.size > MAX_MB * 1024 * 1024) { setError(`This file is too large. Files can be up to ${MAX_MB} MB.`); return; }
     if (form.accessLevel === 'RESTRICTED' && !form.department.trim()) {
       setError('A restricted document needs a department: only that department can open it.'); return;
@@ -203,7 +229,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
           clearDates: DATES.filter((k) => !form[k]),
         });
         onUploaded();
-        handleClose();
+        finish();
         return;
       }
       const metadata = {
@@ -221,13 +247,20 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
         ownerId:       isNewVersion ? undefined : form.owner?.id,
         ...Object.fromEntries(EXTRA.map((k) => [k, isNewVersion ? form[k].trim() : (form[k].trim() || undefined)])),
         riskLevel:     form.riskLevel || undefined,
-        paperLocation: onPaper ? form.paperLocation.trim() : undefined,
+        paperLocation: onPaper && !writing ? form.paperLocation.trim() : undefined,
         temporary: form.temporary || undefined,
         reservedNumber: (!isNewVersion && form.reservedNumber) || undefined,
         changeRequestIds: requests.map((c) => c.id),
         majorVersion: (isNewVersion && major) || undefined,
         allowDuplicate,
       };
+      if (writing) {
+        const data = { details: metadata, sections: fromSections(sections) };
+        await (isNewVersion ? writeNewVersionApi(newVersionFor, data) : writeDocumentApi(data));
+        onUploaded();
+        finish();
+        return;
+      }
       const fd = new FormData();
       if (!onPaper && file) fd.append('file', file);
       fd.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
@@ -238,22 +271,22 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
         await uploadDocumentApi(fd);
       }
       onUploaded();
-      handleClose();
+      finish();
     } catch (err) {
       if (err.response?.status === 409 && !editing) { setDuplicate(err.response.data?.message); return; }
-      setError(err.response?.data?.message || (editing ? 'The changes were not saved.' : 'Upload failed.'));
+      setError(err.response?.data?.message || (editing ? 'The changes were not saved.' : writing ? 'The document was not saved.' : 'Upload failed.'));
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={handleClose} maxWidth={writing ? 'lg' : 'md'} fullWidth>
       <DialogTitle sx={{ fontWeight: 700 }}>
         {editing ? 'Edit draft'
           : corrected ? `Corrected version — ${newVersionFor.title}`
           : isNewVersion ? `New Version — ${newVersionFor?.title}`
-          : 'Upload Document'}
+          : writing ? 'Write document' : 'Upload Document'}
         {editing && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
             {editing.docNumber} · v{editing.version}{editing.originalFilename ? ` · ${editing.originalFilename}` : ''}
@@ -270,7 +303,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {duplicate && (
           <Alert severity="warning" sx={{ mb: 2 }}
-                 action={<Button color="inherit" size="small" disabled={uploading} onClick={() => handleUpload(true)}>Upload anyway</Button>}>{duplicate}</Alert>
+                 action={<Button color="inherit" size="small" disabled={uploading} onClick={() => handleUpload(true)}>{writing ? 'Save anyway' : 'Upload anyway'}</Button>}>{duplicate}</Alert>
         )}
         {corrected && newVersionFor.rejectionReason && (
           <Alert severity="warning" sx={{ mb: 2 }}><strong>What needs to change:</strong> {newVersionFor.rejectionReason}</Alert>
@@ -282,7 +315,20 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
         )}
 
         {request && !isNewVersion && <Alert severity="info" sx={{ mb: 2 }}>For request {request.number}: {request.reason}</Alert>}
-        <Grid container spacing={2}>
+        {!editing && (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 2 }}>
+            <Segmented ariaLabel="Where the text comes from" size="sm" value={writing ? 'write' : 'file'} onChange={(v) => { setWriting(v === 'write'); setPart('details'); setError(null); setDuplicate(null); }}
+                       options={[{ value: 'file', label: 'Upload a file' }, { value: 'write', label: 'Write it here' }]} />
+            {writing && <Typography variant="body2" color="text.secondary">The PDF is made from your text, with the design of the PDF templates.</Typography>}
+          </Box>
+        )}
+        {writing && (
+          <Tabs value={part} onChange={(_, v) => setPart(v)} sx={{ mb: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Tab value="details" label="1. Details" /><Tab value="text" label="2. Text" />
+          </Tabs>
+        )}
+        {writing && part === 'text' && <SectionsEditor sections={sections} onChange={(v, byHand = true) => { if (byHand) setTouched(true); setSections(v); }} />}
+        <Grid container spacing={2} sx={{ display: writing && part === 'text' ? 'none' : undefined }}>
           {accepted.length > 0 && isNewVersion && (
             <Grid item xs={12}>
               <Autocomplete multiple disableCloseOnSelect size="small" options={accepted} value={requests} onChange={(_, v) => setRequests(v)}
@@ -466,7 +512,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
           )}
 
           {/* File drop zone */}
-          <Grid item xs={12}>
+          {!writing && <Grid item xs={12}>
             {!editing && (
               <FormControlLabel sx={{ mb: 1 }}
                 control={<Switch size="small" checked={onPaper} onChange={(e) => setOnPaper(e.target.checked)} />}
@@ -482,24 +528,31 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
               <TextField label="Where the paper original is kept" required fullWidth size="small" value={form.paperLocation}
                          onChange={set('paperLocation')} inputProps={{ maxLength: 300 }} placeholder="Archive room, shelf 4" />
             ) : !editing && <FileDropZone file={file} onChange={setFile} />}
-          </Grid>
+          </Grid>}
         </Grid>
       </DialogContent>
 
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={handleClose} disabled={uploading}>Cancel</Button>
-        <Button
+        {writing && (
+          <Button variant="outlined" disabled={uploading} onClick={() => {
+            const problem = sectionsProblem(sections); setError(problem);
+            if (!problem) setPreview({ newVersionOf: sourceId, title: form.title, category: form.category, department: form.department, sections: fromSections(sections) });
+          }}>Preview PDF</Button>
+        )}
+        {writing && part === 'details' ? <Button variant="contained" onClick={() => setPart('text')}>Next: text</Button> : <Button
           variant="contained"
           onClick={() => handleUpload()}
           disabled={uploading}
-          startIcon={uploading ? <CircularProgress size={16} /> : editing ? null : <UploadIcon />}
+          startIcon={uploading ? <CircularProgress size={16} /> : editing || writing ? null : <UploadIcon />}
         >
-          {editing ? (uploading ? 'Saving…' : 'Save changes') : uploading
+          {writing ? (uploading ? 'Saving…' : 'Save as draft') : editing ? (uploading ? 'Saving…' : 'Save changes') : uploading
             ? 'Uploading…'
             : corrected ? 'Upload Corrected Version'
             : isNewVersion ? 'Upload New Version' : 'Upload Document'}
-        </Button>
+        </Button>}
       </DialogActions>
+      <PdfPreview request={preview} onClose={() => setPreview(null)} />
     </Dialog>
   );
 };

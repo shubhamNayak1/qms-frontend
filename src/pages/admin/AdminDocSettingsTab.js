@@ -95,6 +95,9 @@ const AdminDocSettingsTab = () => {
                 {form.stampLogo && <Button size="small" onClick={() => setForm((f) => ({ ...f, stampLogo: null }))}>No logo</Button>}
               </Box>
             </Box>
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+              Pages with the design of Admin, PDF templates show the logo from there. This one is used on all other pages.
+            </Typography>
             <Button size="small" sx={{ mt: 1 }} onClick={showSample}>{sample ? 'Show the sample again' : 'Show a sample page'}</Button>
             {sample && <Box component="iframe" title="Sample page" src={sample} sx={{ display: 'block', mt: 1, width: '100%', height: 460, border: '1px solid', borderColor: 'divider' }} />}
           </Box>
