@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import {
-  Box, Card, Stack, Typography, Button, Chip, MenuItem, TextField, Alert, Switch,
-  FormControlLabel, Slider, ButtonBase, Tooltip, Divider, CircularProgress,
+  Box, Card, Stack, Typography, Button, TextField, Alert, Switch,
+  FormControlLabel, Slider, ButtonBase, Divider, CircularProgress,
 } from '@mui/material';
 import {
   UploadFileOutlined as UploadIcon,
@@ -16,7 +15,7 @@ import {
 } from '../../api/pdfTemplateApi';
 import { Segmented, SettingsSkeleton, UI } from '../../components/ui';
 import { useAuth } from '../../store/AuthContext';
-import { DesignGrid, PreviewColumn, Row, Section } from './DesignParts';
+import { DesignGrid, FrameFields, PreviewColumn, Row, Section, TAGS, useTextFields } from './DesignParts';
 
 /**
  * PDF design editor.
@@ -25,6 +24,7 @@ import { DesignGrid, PreviewColumn, Row, Section } from './DesignParts';
  * summaries and grid exports, management review) draws its logo, header,
  * footer, page numbers and watermark from one of these designs. "All
  * documents" (COMMON) is the default; any other area can have its own.
+ * DMS documents have their page in Admin, DMS.
  * The preview on the right updates as you type; "Download sample PDF"
  * renders the real thing on the server without saving.
  */
@@ -36,7 +36,6 @@ const AREAS = [
   { key: 'INCIDENT',          label: 'Incident',          hint: 'Incident record reports' },
   { key: 'MARKET_COMPLAINT',  label: 'Market complaint',  hint: 'Complaint record reports' },
   { key: 'CHANGE_CONTROL',    label: 'Change control',    hint: 'Change control reports' },
-  { key: 'DOCUMENTS',         label: 'Documents (DMS)',   hint: 'DMS documents' },
   { key: 'REPORTS',           label: 'Reports',           hint: 'Summary and list exports' },
   { key: 'MANAGEMENT_REVIEW', label: 'Management review', hint: 'Management review packs' },
 ];
@@ -54,16 +53,6 @@ const DEFAULTS = {
 const FIELDS = Object.keys(DEFAULTS);
 const pick = (r) => FIELDS.reduce((o, k) => ({ ...o, [k]: r?.[k] ?? DEFAULTS[k] }), {});
 
-const TOKENS = [
-  { token: '{company}', label: 'Company' },
-  { token: '{title}',   label: 'Document title' },
-  { token: '{record}',  label: 'Record no.' },
-  { token: '{module}',  label: 'Area' },
-  { token: '{date}',    label: 'Print date' },
-  { token: '{user}',    label: 'Printed by' },
-];
-const DOC_TOKENS = [{ token: '{version}', label: 'Version' }, { token: '{effective}', label: 'Effective date' }];
-const PAGE_FORMATS = ['Page {n} of {total}', 'Page {n}', '{n} / {total}', '{n}'];
 const MAX_LOGO = 500 * 1024;
 
 // ── Live preview (an A4 page drawn in HTML) ──────────────────────────────
@@ -159,12 +148,10 @@ const AdminPdfTemplateTab = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [params] = useSearchParams();
-  const [area, setArea] = useState(() => (AREAS.some((a) => a.key === params.get('area')) ? params.get('area') : 'COMMON'));
+  const [area, setArea] = useState('COMMON');
   const [form, setForm] = useState(pick(null));
   const [saved, setSaved] = useState(pick(null));
   const [busy, setBusy] = useState(null);       // 'save' | 'sample' | 'reset'
-  const lastField = useRef('headerLeft');
   const fileRef = useRef(null);
 
   const byModule = useMemo(() => Object.fromEntries(rows.map((r) => [r.module, r])), [rows]);
@@ -192,23 +179,14 @@ const AdminPdfTemplateTab = () => {
   }, [area, byModule]);
 
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
-  const txt = (k) => ({
-    value: form[k] || '',
-    onChange: (e) => set(k)(e.target.value),
-    onFocus: () => { lastField.current = k; },
-    size: 'small', fullWidth: true,
-  });
-  const insertToken = (t) => {
-    const k = lastField.current;
-    setForm((f) => ({ ...f, [k]: `${f[k] || ''}${f[k] ? ' ' : ''}${t}` }));
-  };
+  const { txt, insertTag } = useTextFields(form, setForm);
 
   const tokens = useMemo(() => {
     const now = new Date();
     return {
       company: 'Your company', module: areaLabel(area),
-      title: area === 'COMMON' ? 'CAPA report' : area === 'DOCUMENTS' ? 'Cleaning of the mixing room' : `${areaLabel(area)} report`,
-      record: area === 'DOCUMENTS' ? 'DOC-SOP-0001 v1.0' : 'CAPA-2026-0001', version: '1.0', effective: '1 Mar 2026',
+      title: area === 'COMMON' ? 'CAPA report' : `${areaLabel(area)} report`,
+      record: 'CAPA-2026-0001',
       date: now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-'),
       user: user?.name || user?.fullName || user?.username || 'Current user',
       username: user?.username || 'username',
@@ -358,71 +336,9 @@ const AdminPdfTemplateTab = () => {
             </Row>
           </Section>
 
-          <Section title="Header" subtitle="Text across the top of every page. Click a field, then a tag below to insert live values.">
-            <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-              <TextField label="Left" {...txt('headerLeft')} />
-              <TextField label="Centre" {...txt('headerCenter')} disabled={form.logoPosition === 'HEADER_CENTER' && !!(form.logoData || inheritedLogo)}
-                         helperText={form.logoPosition === 'HEADER_CENTER' && (form.logoData || inheritedLogo) ? 'The logo is here' : ' '} />
-              <TextField label="Right" {...txt('headerRight')} />
-            </Box>
-            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
-              {(area === 'DOCUMENTS' ? [...TOKENS, ...DOC_TOKENS] : TOKENS).map((t) => (
-                <Tooltip key={t.token} title={`Insert ${t.token}`}>
-                  <Chip size="small" variant="outlined" label={t.label} onClick={() => insertToken(t.token)} />
-                </Tooltip>
-              ))}
-            </Stack>
-            <Row label="Header line">
-              <Stack direction="row" spacing={2} alignItems="center">
-                <Switch checked={form.headerRule} onChange={(e) => set('headerRule')(e.target.checked)} />
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Box component="input" type="color" value={form.accentColor} onChange={(e) => set('accentColor')(e.target.value.toUpperCase())}
-                       sx={{ width: 32, height: 26, p: 0, border: `1px solid ${UI.hairline}`, borderRadius: 1, cursor: 'pointer', bgcolor: 'transparent' }} />
-                  <Typography variant="caption" color="text.secondary">Line colour (header and footer)</Typography>
-                </Stack>
-              </Stack>
-            </Row>
-          </Section>
+          <FrameFields form={form} set={set} txt={txt} insertTag={insertTag} tags={TAGS}
+                       logoInCentre={form.logoPosition === 'HEADER_CENTER' && !!(form.logoData || inheritedLogo)} />
 
-          <Section title="Footer" subtitle="Text across the bottom of every page.">
-            <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-              <TextField label="Left" {...txt('footerLeft')} />
-              <TextField label="Centre" {...txt('footerCenter')} />
-              <TextField label="Right" {...txt('footerRight')} />
-            </Box>
-            <Row label="Footer line">
-              <Switch checked={form.footerRule} onChange={(e) => set('footerRule')(e.target.checked)} />
-            </Row>
-          </Section>
-
-          <Section title="Page numbers">
-            <Row label="Show">
-              <TextField select size="small" value={form.pageNumberPosition} onChange={(e) => set('pageNumberPosition')(e.target.value)}
-                         sx={{ minWidth: 200 }} inputProps={{ 'aria-label': 'Page number position' }}>
-                {[['NONE', 'Off'], ['FOOTER_LEFT', 'Footer, left'], ['FOOTER_CENTER', 'Footer, centre'],
-                  ['FOOTER_RIGHT', 'Footer, right'], ['HEADER_RIGHT', 'Header, right']].map(([v, l]) => (
-                  <MenuItem key={v} value={v}>{l}</MenuItem>
-                ))}
-              </TextField>
-            </Row>
-            <Row label="Format">
-              <TextField select size="small" value={form.pageNumberFormat} onChange={(e) => set('pageNumberFormat')(e.target.value)}
-                         disabled={form.pageNumberPosition === 'NONE'} sx={{ minWidth: 200 }}>
-                {PAGE_FORMATS.map((p) => (
-                  <MenuItem key={p} value={p}>{p.replace('{n}', '2').replace('{total}', '5')}</MenuItem>
-                ))}
-              </TextField>
-            </Row>
-          </Section>
-
-          {area === 'DOCUMENTS' ? (
-            <Section title="Where it is used">
-              <Typography variant="body2" color="text.secondary">
-                On the approval page and on every page of documents written in the app. Uploaded PDF files get it on every page when their type says so
-                (Admin, Documents, Types). The stamp and the watermark of documents are set in Admin, Documents, Downloads, copies and stamps.
-              </Typography>
-            </Section>
-          ) : (<>
           <Section title="Watermark" subtitle="Drawn faintly behind the content of every page.">
             <Row label="Type">
               <Segmented size="sm" value={form.watermarkType} onChange={set('watermarkType')} ariaLabel="Watermark type"
@@ -465,8 +381,6 @@ const AdminPdfTemplateTab = () => {
             )}
           </Section>
 
-          </>)}
-
           {area !== 'COMMON' && own && (
             <Section title="Use this design">
               <FormControlLabel control={<Switch checked={form.enabled} onChange={(e) => set('enabled')(e.target.checked)} />}
@@ -495,7 +409,7 @@ const AdminPdfTemplateTab = () => {
 
         {/* Preview */}
         <PreviewColumn unsaved={dirty} note={'Page 1 of 3 with sample values. "Download sample PDF" shows the real output.'}>
-          <Preview f={area === 'DOCUMENTS' ? { ...form, watermarkType: 'NONE' } : form} tokens={tokens} inheritedLogo={inheritedLogo} />
+          <Preview f={form} tokens={tokens} inheritedLogo={inheritedLogo} />
         </PreviewColumn>
       </DesignGrid>
     </Box>
