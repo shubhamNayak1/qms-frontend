@@ -170,3 +170,18 @@ export const getStatusColor = (status) => {
   };
   return map[status?.toUpperCase()] || 'default';
 };
+
+/** The server's message from a failed file download, whose error body arrives as a Blob. */
+export const blobErrorMessage = async (err, fallback) => {
+  const body = err.response?.data;
+  if (!(body instanceof Blob)) return body?.message || err.message || fallback;
+  try { return JSON.parse(await body.text()).message || fallback; } catch { return fallback; }
+};
+
+/** The file name a download response carries, or null. */
+export const downloadFileName = (res) => {
+  const header = res.headers?.['content-disposition'] || '';
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (encoded) { try { return decodeURIComponent(encoded[1]); } catch { /* use the plain name */ } }
+  return header.match(/filename="([^"]+)"/i)?.[1] || null;
+};

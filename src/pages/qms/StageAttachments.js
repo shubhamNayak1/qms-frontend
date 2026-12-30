@@ -9,6 +9,8 @@ import {
 import {
   uploadRecordAttachmentApi, listRecordAttachmentsApi, downloadRecordAttachmentApi,
 } from '../../api/qmsCommonApi';
+import { blobErrorMessage, formatDateTime } from '../../utils/helpers';
+import { ATTACHMENT_ACCEPT, attachmentProblem } from './qmsConstants';
 
 const RECORD_TYPE_FOR_MODULE = {
   capa: 'CAPA',
@@ -19,8 +21,8 @@ const RECORD_TYPE_FOR_MODULE = {
 };
 
 /**
- * StageAttachments — reusable local-file attachment list for any QMS
- * record, at any workflow stage (Round-2 H4).
+ * StageAttachments — the files of a QMS record. Shown once per record, in
+ * RecordDetailDrawer, for every module and every status.
  *
  * Renders a heading + list of already-uploaded files + a Browse button to
  * upload another. Files are stored against (recordType, recordId) in
@@ -29,10 +31,11 @@ const RECORD_TYPE_FOR_MODULE = {
  * Props
  *   moduleKey  — 'changeControl' | 'capa' | 'deviation' | 'incident' | 'marketComplaint'
  *   recordId   — numeric record id
- *   readOnly   — when true, hides the Browse button (used on terminal stages)
- *   heading    — optional override (defaults to "Stage attachments")
+ *   readOnly   — when true, hides the Add file button (finished records)
+ *   onCount    — told how many files there are, after every load (use a stable function)
+ *   heading    — optional override (defaults to "Attachments")
  */
-const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) => {
+const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading, onCount }) => {
   const recordType = RECORD_TYPE_FOR_MODULE[moduleKey];
   const [rows, setRows]     = useState([]);
   const [loading, setLoading] = useState(false);
@@ -45,12 +48,13 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
     try {
       const { data } = await listRecordAttachmentsApi(recordType, recordId);
       setRows(data?.data || []);
+      onCount?.((data?.data || []).length);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load attachments.');
     } finally {
       setLoading(false);
     }
-  }, [recordType, recordId]);
+  }, [recordType, recordId, onCount]);
 
   useEffect(() => { fetch(); }, [fetch]);
 
@@ -58,10 +62,8 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
     const f = e.target.files?.[0];
     e.target.value = ''; // allow re-pick of same file
     if (!f) return;
-    if (f.size > 10 * 1024 * 1024) {
-      setError('File is larger than 10 MB. Check it into DMS first and reference its document id instead.');
-      return;
-    }
+    const problem = attachmentProblem(f);
+    if (problem) { setError(problem); return; }
     setUploading(true); setError(null);
     try {
       await uploadRecordAttachmentApi(f, recordType, recordId);
@@ -82,7 +84,7 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
       a.href = url; a.download = row.fileName || 'attachment'; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setError(err.response?.data?.message || 'Download failed.');
+      setError(await blobErrorMessage(err, 'Download failed.'));
     }
   };
 
@@ -91,7 +93,7 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
         <AttachFileIcon fontSize="small" color="primary" />
         <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4, flex: 1 }}>
-          {(heading || 'STAGE ATTACHMENTS').toUpperCase()}
+          {(heading || 'Attachments').toUpperCase()}
           {rows.length > 0 && (
             <Chip size="small" label={rows.length} sx={{ ml: 1, height: 18 }} />
           )}
@@ -107,7 +109,7 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
             {uploading ? 'Uploading…' : 'Add file'}
             <input
               type="file" hidden
-              accept=".doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.bmp,.xlsx,.xls,.txt,.csv"
+              accept={ATTACHMENT_ACCEPT}
               onChange={handleFile}
             />
           </Button>
@@ -118,7 +120,7 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
 
       {rows.length === 0 ? (
         <Typography variant="caption" color="text.secondary">
-          {readOnly ? 'No attachments.' : 'No files uploaded yet. Use "Add file" to attach evidence at this stage.'}
+          {readOnly ? 'No attachments.' : 'No files yet. Use "Add file" to attach evidence (PDF, Word, Excel, CSV, text or image, up to 10 MB).'}
         </Typography>
       ) : (
         <Stack spacing={0.8}>
@@ -134,11 +136,11 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading }) =>
                   {r.fileName}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {(r.sizeBytes / 1024).toFixed(0)} KB · {r.uploadedBy || '—'}
+                  {Math.max(1, Math.round(r.sizeBytes / 1024))} KB · {r.uploadedBy || '—'} · {formatDateTime(r.uploadedAt)}
                 </Typography>
               </Box>
               <Tooltip title="Download">
-                <IconButton size="small" onClick={() => handleDownload(r)}>
+                <IconButton size="small" onClick={() => handleDownload(r)} aria-label={`Download ${r.fileName}`}>
                   <DownloadIcon fontSize="small" />
                 </IconButton>
               </Tooltip>

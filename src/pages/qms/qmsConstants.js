@@ -188,3 +188,24 @@ export const CAPA_SOURCES = [
 
 // Who decides a target-date extension (server: TargetDateExtensionService). Shown in the overdue banners.
 export const EXTENSION_APPROVERS_NOTE = 'The first extension is decided by the department HOD or QA, later ones by the Site Head.';
+
+// Files a QMS record takes, up to 10 MB each. Keep in step with ALLOWED in the server's QmsRecordAttachmentController.
+export const ATTACHMENT_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.jpg,.jpeg,.png,.gif,.bmp';
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Why this file can't be attached, or null when it can. */
+export const attachmentProblem = (file) => {
+  const ext = file.name.includes('.') ? `.${file.name.split('.').pop().toLowerCase()}` : '';
+  if (!ext || !ATTACHMENT_ACCEPT.split(',').includes(ext)) {
+    return "This file type can't be attached. Use PDF, Word, Excel, CSV, text or an image (JPG, PNG, GIF, BMP).";
+  }
+  if (file.size === 0) return 'This file is empty.';
+  if (file.size > ATTACHMENT_MAX_BYTES) {
+    return 'File is larger than 10 MB. Check it into DMS first and reference its document id instead.';
+  }
+  return null;
+};
+
+/** Finished for good: files stay readable but none can be added. A CAPA in its effectiveness phase still takes evidence. */
+export const takesNoMoreFiles = (status) =>
+  ['CLOSED', 'CANCELLED', 'DEVIATION_SPAWNED', 'EFFECTIVENESS_VERIFIED'].includes(status);

@@ -4,7 +4,7 @@ import {
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box, Divider,
 } from '@mui/material';
 import ESignDialog from '../../components/ESignDialog';
-import StageAttachments from './StageAttachments';
+import DmsDocumentLink from './DmsDocumentLink';
 import {
   Save as SaveIcon, ArrowForward as ForwardIcon, Cancel as RejectIcon,
 } from '@mui/icons-material';
@@ -222,6 +222,15 @@ const FIELD_LABELS = {
   initialRiskAssessment: 'Initial Risk Assessment Narrative',
 };
 
+/** What the initiator attached when raising the change: a DMS document opens on click, anything else is shown as typed. */
+const InitialAttachment = ({ record }) => (record.initialAttachmentDmsId ? (
+  <>
+    <DmsDocumentLink id={record.initialAttachmentDmsId} number={record.initialAttachmentDmsNumber}
+                     version={record.initialAttachmentDmsVersion} title={record.initialAttachmentDmsTitle} />
+    {record.initialAttachmentDmsTitle && ` ${record.initialAttachmentDmsTitle}`}
+  </>
+) : (record.initialAttachmentDmsTitle || record.initialAttachmentDmsNumber));
+
 // Round-4 L2: InitiatorContext (the Alert-style "captured by initiator"
 // block) retired — replaced by the linear flow's StageSection at key=DRAFT
 // which renders RoDraftView. The component below is kept commented out as
@@ -270,8 +279,7 @@ const _InitiatorContext_legacy = ({ record, lineItems }) => (
       {record.initialAttachmentDmsNumber && (
         <Grid item xs={12}>
           <Typography variant="body2">
-            <strong>Attachment:</strong> {record.initialAttachmentDmsNumber} v{record.initialAttachmentDmsVersion || '?'}
-            {record.initialAttachmentDmsTitle && ` · ${record.initialAttachmentDmsTitle}`}
+            <strong>Attachment:</strong> <InitialAttachment record={record} />
           </Typography>
         </Grid>
       )}
@@ -626,9 +634,7 @@ const RoDraftView = ({ record }) => {
         {record.initialAttachmentDmsNumber && (
           <Grid item xs={12}>
             <Typography variant="body2">
-              <strong>Initial Attachment:</strong> {record.initialAttachmentDmsNumber}
-              {record.initialAttachmentDmsTitle && ` · ${record.initialAttachmentDmsTitle}`}
-              {record.initialAttachmentDmsVersion && ` v${record.initialAttachmentDmsVersion}`}
+              <strong>Initial Attachment:</strong> <InitialAttachment record={record} />
             </Typography>
           </Grid>
         )}
@@ -742,9 +748,7 @@ const DraftEditView = ({ record, form, setForm }) => {
         {record.initialAttachmentDmsNumber && (
           <Grid item xs={12}>
             <Typography variant="body2">
-              <strong>Initial Attachment:</strong> {record.initialAttachmentDmsNumber}
-              {record.initialAttachmentDmsTitle && ` · ${record.initialAttachmentDmsTitle}`}
-              {record.initialAttachmentDmsVersion && ` v${record.initialAttachmentDmsVersion}`}
+              <strong>Initial Attachment:</strong> <InitialAttachment record={record} />
             </Typography>
           </Grid>
         )}
@@ -1557,7 +1561,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
   };
 
   // ── Editable body for current stage ──────────────────────────
-  // The editable form (fields + Remark/Justification + StageAttachments)
+  // The editable form (fields + Remark/Justification)
   // for the stage the user is currently filling. Returned by renderEditableBody.
   const renderEditableBody = () => {
     const isQaPhase1WithDepts = status === 'PENDING_QA_REVIEW'
@@ -1755,16 +1759,6 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
             value={comment} onChange={setComment}
             placeholder={remarkPlaceholder} />
         </Box>
-
-        {/* Round-3 R15 — Stage attachments BELOW Remark / Justification. */}
-        {record?.id && (
-          <StageAttachments
-            moduleKey="changeControl"
-            recordId={record.id}
-            readOnly={false}
-            heading="Stage attachments"
-          />
-        )}
       </>
     );
   };
