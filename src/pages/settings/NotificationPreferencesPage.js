@@ -25,6 +25,7 @@ import { RowsSkeleton } from '../../components/ui';
  * the user's recent email delivery log for context.
  */
 
+const OUTCOME = { SENT: 'Sent', FAILED: 'Failed', SKIPPED_DISABLED: 'Switched off', SKIPPED_DIGEST: 'In the next digest', SKIPPED_NO_RECIPIENT: 'No address', SKIPPED_NO_SERVER: 'Not sent: no mail server' };
 const EVENTS = [
   // Workflow
   { code: 'RECORD_STATUS_CHANGED',      label: 'Record status changed',       group: 'Workflow',
@@ -243,11 +244,11 @@ const NotificationPreferencesPage = () => {
                   </Typography>
                   <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
                     <Chip size="small"
-                      label={r.outcome || 'SENT'}
+                      label={OUTCOME[r.outcome] || r.outcome}
                       color={r.outcome === 'FAILED' ? 'error'
                            : r.outcome === 'SKIPPED_DISABLED' ? 'warning'
                            : r.outcome === 'SKIPPED_DIGEST' ? 'info'
-                           : 'success'} />
+                           : r.outcome === 'SENT' ? 'success' : 'default'} />
                     <Typography variant="caption" color="text.secondary">
                       {r.dispatchedAt ? new Date(r.dispatchedAt).toLocaleString() : ''}
                     </Typography>
