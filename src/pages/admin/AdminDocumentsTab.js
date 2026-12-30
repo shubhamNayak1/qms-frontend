@@ -12,7 +12,7 @@ const DOC_SECTIONS = [
     Component: lazy(() => import('./AdminDocNumberTab')) },
   { key: 'templates', old: 'doc-templates', label: 'Word and Excel templates', hint: 'Files new documents start from', perm: 'DMS_SETTINGS',
     Component: lazy(() => import('./AdminDocTemplatesTab')) },
-  { key: 'settings', old: 'doc-settings', label: 'Downloads, copies and stamps', hint: 'Who may download, how stamps look', perm: 'DMS_SETTINGS',
+  { key: 'settings', old: 'doc-settings', label: 'Downloads, copies and stamps', hint: 'Logo, stamp, watermark, who may download', perm: 'DMS_SETTINGS',
     Component: lazy(() => import('./AdminDocSettingsTab')) },
 ];
 

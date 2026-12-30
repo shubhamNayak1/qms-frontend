@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box, Card, Stack, Typography, Button, Chip, MenuItem, TextField, Alert, Switch,
   FormControlLabel, Slider, ButtonBase, Tooltip, Divider, CircularProgress,
@@ -15,6 +16,7 @@ import {
 } from '../../api/pdfTemplateApi';
 import { Segmented, SettingsSkeleton, UI } from '../../components/ui';
 import { useAuth } from '../../store/AuthContext';
+import { DesignGrid, PreviewColumn, Row, Section } from './DesignParts';
 
 /**
  * PDF design editor.
@@ -63,21 +65,6 @@ const TOKENS = [
 const DOC_TOKENS = [{ token: '{version}', label: 'Version' }, { token: '{effective}', label: 'Effective date' }];
 const PAGE_FORMATS = ['Page {n} of {total}', 'Page {n}', '{n} / {total}', '{n}'];
 const MAX_LOGO = 500 * 1024;
-
-// ── Small layout pieces ──────────────────────────────────────────────────
-const Section = ({ title, subtitle, children }) => (
-  <Box sx={{ px: 2.5, py: 2.25, '& + &': { borderTop: `1px solid ${UI.hairline}` } }}>
-    <Typography fontWeight={700} sx={{ fontSize: 15 }}>{title}</Typography>
-    {subtitle && <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1.5 }}>{subtitle}</Typography>}
-    {children}
-  </Box>
-);
-const Row = ({ label, children }) => (
-  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', xl: '110px minmax(0, 1fr)' }, gap: { xs: 0.5, xl: 2 }, alignItems: 'center', py: 0.75 }}>
-    <Typography variant="body2" color="text.secondary">{label}</Typography>
-    <Box sx={{ minWidth: 0 }}>{children}</Box>
-  </Box>
-);
 
 // ── Live preview (an A4 page drawn in HTML) ──────────────────────────────
 const fill = (s, t) => (s || '').replace(/\{(\w+)\}/g, (m, k) => (t[k] ?? m));
@@ -172,34 +159,13 @@ const AdminPdfTemplateTab = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [area, setArea] = useState('COMMON');
+  const [params] = useSearchParams();
+  const [area, setArea] = useState(() => (AREAS.some((a) => a.key === params.get('area')) ? params.get('area') : 'COMMON'));
   const [form, setForm] = useState(pick(null));
   const [saved, setSaved] = useState(pick(null));
   const [busy, setBusy] = useState(null);       // 'save' | 'sample' | 'reset'
   const lastField = useRef('headerLeft');
   const fileRef = useRef(null);
-  const previewCol = useRef(null);
-  const previewBox = useRef(null);
-
-  // Keep the preview in view while the form scrolls. (CSS sticky can't be
-  // used: the layout's <main> has overflow:auto but the window scrolls.)
-  useEffect(() => {
-    const onScroll = () => {
-      const col = previewCol.current, box = previewBox.current;
-      if (!col || !box) return;
-      if (window.innerWidth < 900) { box.style.transform = ''; return; }
-      const r = col.getBoundingClientRect();
-      const offset = Math.max(0, Math.min(88 - r.top, r.height - box.offsetHeight));
-      box.style.transform = offset ? `translateY(${offset}px)` : '';
-    };
-    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
-    window.addEventListener('resize', onScroll);
-    onScroll();
-    return () => {
-      window.removeEventListener('scroll', onScroll, { capture: true });
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [loading]);
 
   const byModule = useMemo(() => Object.fromEntries(rows.map((r) => [r.module, r])), [rows]);
   const own = byModule[area];
@@ -342,8 +308,7 @@ const AdminPdfTemplateTab = () => {
         </Box>
       </Card>
 
-      <Box sx={{ display: 'grid', gap: 2.5, alignItems: 'start',
-                 gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 280px', xl: 'minmax(0, 1fr) 360px' } }}>
+      <DesignGrid>
 
         {/* Editor */}
         <Card>
@@ -454,7 +419,7 @@ const AdminPdfTemplateTab = () => {
             <Section title="Where it is used">
               <Typography variant="body2" color="text.secondary">
                 On the approval page and on every page of documents written in the app. Uploaded PDF files get it on every page when their type says so
-                (Admin, Documents, Types). Stamps such as UNCONTROLLED COPY are always added on top, so there is no watermark here.
+                (Admin, Documents, Types). The stamp and the watermark of documents are set in Admin, Documents, Downloads, copies and stamps.
               </Typography>
             </Section>
           ) : (<>
@@ -529,18 +494,10 @@ const AdminPdfTemplateTab = () => {
         </Card>
 
         {/* Preview */}
-        <Box ref={previewCol} sx={{ alignSelf: 'stretch' }}>
-        <Box ref={previewBox} sx={{ willChange: { md: 'transform' } }}>
-          <Typography variant="overline" color="text.secondary">Preview{dirty ? ' · unsaved' : ''}</Typography>
-          <Box sx={{ maxWidth: { xs: 300, md: 'none' }, mx: { xs: 'auto', md: 0 } }}>
-            <Preview f={area === 'DOCUMENTS' ? { ...form, watermarkType: 'NONE' } : form} tokens={tokens} inheritedLogo={inheritedLogo} />
-          </Box>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-            Page 1 of 3 with sample values. "Download sample PDF" shows the real output.
-          </Typography>
-        </Box>
-        </Box>
-      </Box>
+        <PreviewColumn unsaved={dirty} note={'Page 1 of 3 with sample values. "Download sample PDF" shows the real output.'}>
+          <Preview f={area === 'DOCUMENTS' ? { ...form, watermarkType: 'NONE' } : form} tokens={tokens} inheritedLogo={inheritedLogo} />
+        </PreviewColumn>
+      </DesignGrid>
     </Box>
   );
 };
