@@ -144,6 +144,67 @@ const SOURCE_UI = {
       { key: 'docs-expiring', title: 'Expiring in 60 days', text: 'Documents whose validity ends soon.',
         extra: [{ field: 'expiry_date', op: 'BETWEEN', value: todayIso(), value2: daysAhead(60) }],
         addColumns: ['expiry_date'], sort: ['expiry_date', 'ASC'] },
+      { key: 'docs-external', title: 'External documents', text: 'Standards, guidelines and manuals made by others, with edition and next check.',
+        quick: { status: ['EFFECTIVE'] }, extra: [{ field: 'origin', op: 'EQ', value: 'External' }], addColumns: ['publisher', 'edition', 'source_link'] },
+      { key: 'docs-emergency', title: 'Emergency releases', text: 'Documents that were effective before they were approved.',
+        extra: [{ field: 'emergency_release', op: 'CONTAINS', value: 'Yes' }], addColumns: ['emergency_release', 'emergency_reason', 'emergency_check_by'] },
+    ],
+  },
+  DOCUMENT_READINGS: {
+    quick: [
+      { type: 'chips', field: 'status', label: 'Status' },
+      { type: 'chips', field: 'department', label: 'Department' },
+      { type: 'dates', field: 'due_on', label: 'Due between' },
+    ],
+    templates: [
+      { key: 'rd-late', title: 'Overdue reading', text: 'People who have not confirmed a document in time.', quick: { status: ['Overdue'] }, addColumns: ['days_late'], sort: ['due_on', 'ASC'] },
+      { key: 'rd-all', title: 'Reading progress', text: 'Everyone who was asked to read a version, and when they confirmed it.' },
+    ],
+  },
+  DOCUMENT_CHANGES: {
+    quick: [
+      { type: 'chips', field: 'kind', label: 'Kind' },
+      { type: 'chips', field: 'status', label: 'Status' },
+      { type: 'dates', field: 'requested_at', label: 'Asked between' },
+    ],
+    templates: [
+      { key: 'ch-open', title: 'Running change requests', text: 'Waiting for a decision or in work, with their open actions.',
+        quick: { status: ['Waiting for decision', 'In work'] } },
+      { key: 'ch-all', title: 'Change request register', text: 'Every request to create, change or retire a document.' },
+    ],
+  },
+  DOCUMENT_APPROVALS: {
+    quick: [
+      { type: 'chips', field: 'step', label: 'Step' },
+      { type: 'chips', field: 'decision', label: 'Decision' },
+      { type: 'chips', field: 'category', label: 'Type' },
+      { type: 'chips', field: 'department', label: 'Department' },
+      { type: 'dates', field: 'asked_at', label: 'Asked between' },
+    ],
+    templates: [
+      { key: 'ap-time', title: 'Reviews and approvals with their time', text: 'Who decided what, and how many days after submission.' },
+      { key: 'ap-late', title: 'Late reviews and approvals', text: 'Decisions that are past their deadline.',
+        extra: [{ field: 'overdue', op: 'EQ', value: 'Yes' }] },
+    ],
+  },
+  DOCUMENT_COPIES: {
+    quick: [
+      { type: 'chips', field: 'status', label: 'Copy status' },
+      { type: 'chips', field: 'copy_type', label: 'Copy type' },
+      { type: 'chips', field: 'department', label: 'Department' },
+      { type: 'chips', field: 'overdue', label: 'Overdue' },
+      { type: 'dates', field: 'issued_at', label: 'Issued between' },
+    ],
+    templates: [
+      { key: 'cp-register', title: 'Copy register', text: 'Every numbered copy.' },
+      { key: 'cp-open', title: 'Outstanding copies', text: 'Copies in use or not yet returned.',
+        extra: [{ field: 'outstanding', op: 'EQ', value: 'Yes' }] },
+      { key: 'cp-overdue', title: 'Overdue copies', text: 'Recalled copies past their return date.',
+        quick: { overdue: ['Yes'] }, addColumns: ['return_by', 'recall_reason'], sort: ['return_by', 'ASC'] },
+      { key: 'cp-recall', title: 'Recalled copies and their outcome', text: 'What came back, what was destroyed and what is still out.',
+        extra: [{ field: 'recalled_at', op: 'IS_NOT_NULL' }], addColumns: ['recalled_at', 'recall_reason', 'return_by', 'closed_at', 'closing_note'] },
+      { key: 'cp-replaced', title: 'Replacement copies', text: 'New copies with what happened to the old one.',
+        extra: [{ field: 'replaces', op: 'IS_NOT_NULL' }], addColumns: ['replaces', 'replaced_copy_was', 'reason'] },
     ],
   },
   DOCUMENT_DOWNLOADS: {

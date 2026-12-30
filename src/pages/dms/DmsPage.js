@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Box, Button, Card, TextField, InputAdornment, IconButton, Tooltip, Typography, Alert,
-  MenuItem, Select, FormControl, InputLabel, Snackbar, FormControlLabel, Switch,
+  MenuItem, Select, FormControl, FormControlLabel, Checkbox, InputLabel, Snackbar,
 } from '@mui/material';
 import {
   Search as SearchIcon, Refresh as RefreshIcon, CloudUpload as UploadIcon,
@@ -14,12 +14,22 @@ import { Segmented, EmptyState, UI, PageSkeleton } from '../../components/ui';
 import { ROUTES }           from '../../utils/constants';
 import apiClient            from '../../api/axios';
 import {
-  getDocumentsApi, downloadDocumentApi, acknowledgeDocumentApi, saveDocumentDownload,
+  getDocumentsApi, downloadDocumentApi, saveDocumentDownload,
 } from '../../api/dmsApi';
-import UploadDocumentDialog, { DOC_CATEGORIES } from './UploadDocumentDialog';
+import UploadDocumentDialog from './UploadDocumentDialog';
+import ChangesPanel from './ChangesPanel';
+import PlacesPanel from './PlacesPanel';
+import { OwnerlessDialog } from './ChangeViews';
+import ImportDialog from './ImportDialog';
+import SavedSearches from './SavedSearches';
+import DocumentFilters, { filterParams, NO_FILTERS } from './DocumentFilters';
+import { useDocTypes } from './docTypes';
 import DocumentDetailDrawer from './DocumentDetailDrawer';
+import ReadConfirmDialog from './ReadConfirmDialog';
+import CopiesPanel from './CopiesPanel';
+import { blobErrorMessage } from '../../utils/helpers';
 import {
-  ControlDesk, MyDocuments, CategoryChips, RecentlyEffective, StatusChip, STATUS_META,
+  ControlDesk, ToRead, MyDocuments, CategoryChips, RecentlyEffective, StatusChip, STATUS_META,
   categoryLabel, ReviewCell, fmtDocDate,
 } from './DmsViews';
 
@@ -36,8 +46,8 @@ const normDoc = (d) => ({
   category:       d.category,
   version:        d.version || '1.0',
   status:         d.status || 'DRAFT',
+  scheduled:      !!d.scheduled,
   isControlled:   !!d.isControlled,
-  disabled:       !!d.disabled,
   owner:          d.ownerName || '—',
   department:     d.department || '—',
   effectiveDate:  d.effectiveDate,
@@ -46,12 +56,16 @@ const normDoc = (d) => ({
   fileSize:       d.fileSizeHuman || '—',
   fileName:       d.originalFilename,
   downloads:      d.downloadCount ?? 0,
+  downloadOff:    !!d.downloadOff,
 });
 
 const VIEWS = {
   desk:    { label: 'Control desk', subtitle: 'Approvals, publishing and periodic reviews across the document set.' },
   mine:    { label: 'My documents', subtitle: 'Documents you own and when each is next due for review.' },
   library: { label: 'Library',      subtitle: 'The current effective version of every approved document.' },
+  copies:  { label: 'Copies',       subtitle: 'Numbered copies: who keeps them and what became of them.' },
+  places:  { label: 'Places',       subtitle: 'Rooms, lines and equipment with the documents used there.' },
+  changes: { label: 'Changes',      subtitle: 'Requests to create, change or retire a document.' },
   all:     { label: 'All documents', subtitle: 'Every document and version, in any status.' },
 };
 
@@ -71,12 +85,17 @@ const DmsPage = () => {
   const [search,         setSearch]         = useState('');
   const [statusFilter,   setStatusFilter]   = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [includeDisabled, setIncludeDisabled] = useState(false);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [inText, setInText] = useState(false);          // look inside the files too
+  const [favourites, setFavourites] = useState(false);  // only mine
+  const [importOpen, setImportOpen] = useState(false);
+  const types = useDocTypes();
 
   const [uploadOpen,  setUploadOpen]  = useState(false);
   const [drawerDocId, setDrawerDocId] = useState(null);
   const [drawerOpen,  setDrawerOpen]  = useState(false);
   const [dlBusy, setDlBusy] = useState({});
+  const [reading, setReading] = useState(null);   // download to confirm as read
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
   const showToast = (message, severity = 'success') => setToast({ open: true, message, severity });
 
@@ -96,6 +115,9 @@ const DmsPage = () => {
       (overview.myDocuments || []).length > 0 && 'mine',
       'library',
       canManage && 'all',
+      'copies',
+      (overview.canAskForChange || overview.changesToDo > 0) && 'changes',
+      (overview.canManagePlaces || overview.places > 0) && 'places',
     ].filter(Boolean);
   }, [overview, canManage]);
   const requested = params.get('view');
@@ -111,19 +133,27 @@ const DmsPage = () => {
       const status = view === 'library' ? 'EFFECTIVE' : statusFilter;
       const { data } = await getDocumentsApi({
         page, size: rowsPerPage,
-        ...(search && { search }), ...(status && { status }), ...(categoryFilter && { category: categoryFilter }),
+        ...(search && { search }), ...(search && inText && { inText }), ...(favourites && { favourites }), ...(status && { status }), ...(categoryFilter && { category: categoryFilter }),
+        ...filterParams(filters, view),
       });
       const payload = data?.data;
       const items = (payload?.content ?? (Array.isArray(payload) ? payload : [])).map(normDoc);
-      setRows(includeDisabled ? items : items.filter((d) => !d.disabled));
+      setRows(items);
       setTotalCount(payload?.totalElements ?? items.length);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load documents.');
     } finally {
       setLoading(false);
     }
-  }, [isTable, view, page, rowsPerPage, search, statusFilter, categoryFilter, includeDisabled]);
+  }, [isTable, view, page, rowsPerPage, search, statusFilter, categoryFilter, filters, inText, favourites]);
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
+  const narrowed = !!(search || categoryFilter || statusFilter || favourites || Object.keys(filterParams(filters, view)).length);
+  const chooseSearch = (q) => {
+    setSearch(q.search || ''); setInText(!!q.inText); setFavourites(!!q.favourites); setStatusFilter(q.status || ''); setCategoryFilter(q.category || '');
+    setFilters({ ...NO_FILTERS, ...q.filters });
+    if (visible.includes(q.view)) setView(q.view);
+    setPage(0);
+  };
   const refreshAll = () => { fetchOverview(); fetchDocs(); };
 
   // ── Download ─────────────────────────────────────────────────────────────
@@ -131,30 +161,43 @@ const DmsPage = () => {
     setDlBusy((p) => ({ ...p, [row.id]: true }));
     try {
       const res = await downloadDocumentApi(row.id);
-      const fromS3 = saveDocumentDownload(res,
+      saveDocumentDownload(res,
         row.fileName || `${row.documentNumber || row.docNumber}-v${row.version}.pdf`);
       const logId = res.headers?.['x-download-log-id'];
-      if (fromS3 && row.isControlled && logId) await acknowledgeDocumentApi(logId).catch(() => {});
-    } catch (_) {
-      showToast('Download failed.', 'error');
+      if (logId) setReading({ logId, ref: `${row.documentNumber || row.docNumber} v${row.version}`, title: row.title });
+    } catch (err) {
+      showToast(await blobErrorMessage(err, 'Download failed.'), 'error');
     } finally {
       setDlBusy((p) => ({ ...p, [row.id]: false }));
     }
   };
-  const openDoc = (id) => { setDrawerDocId(id); setDrawerOpen(true); };
+  const openDoc = useCallback((id) => { setDrawerDocId(id); setDrawerOpen(true); }, []);
+  // Links from the bell, search and emails: /dms?doc=12. The N shortcut: /dms?new=1.
+  const openChange = (id) => setParams(id ? { view: 'changes', change: id } : { view: 'changes' }, { replace: true });
+  const [ownerless, setOwnerless] = useState(false);
+  const linkedDoc = params.get('doc');
+  const wantsNew = params.get('new');
+  const dropParam = (key) => setParams((p) => { p.delete(key); return p; }, { replace: true });
+  const closeDoc = () => { setDrawerOpen(false); if (linkedDoc) dropParam('doc'); };
+  useEffect(() => { if (linkedDoc) openDoc(Number(linkedDoc)); }, [linkedDoc, openDoc]);
+  useEffect(() => {
+    if (!wantsNew || !overviewReady) return;
+    if (overview?.canUpload) setUploadOpen(true);
+    dropParam('new');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsNew, overviewReady]);
 
   // ── Columns ──────────────────────────────────────────────────────────────
   const docCell = (r) => (
-    <Box sx={{ minWidth: 0, opacity: r.disabled ? 0.55 : 1 }}>
+    <Box sx={{ minWidth: 0 }}>
       <Typography variant="body2" fontWeight={600} sx={{ maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                   title={r.title}>{r.title}</Typography>
       <Typography variant="caption" color="text.secondary" component="div" noWrap>
         <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.main' }}>{r.documentNumber}</Box>
-        {r.disabled && ' · Disabled'}
       </Typography>
     </Box>
   );
-  const downloadCell = (r) => (
+  const downloadCell = (r) => overview?.canDownload && !r.downloadOff && (
     <Tooltip title="Download">
       <span>
         <IconButton size="small" color="primary" disabled={!!dlBusy[r.id] || ['OBSOLETE', 'SUPERSEDED', 'WITHDRAWN'].includes(r.status)}
@@ -177,7 +220,7 @@ const DmsPage = () => {
   ];
   const allColumns = [
     { field: 'title', headerName: 'Document', minWidth: 280, renderCell: docCell },
-    { field: 'status', headerName: 'Status', minWidth: 110, renderCell: (r) => <StatusChip status={r.status} /> },
+    { field: 'status', headerName: 'Status', minWidth: 110, renderCell: (r) => <StatusChip status={r.scheduled ? 'SCHEDULED' : r.status} /> },
     { field: 'category', headerName: 'Type', minWidth: 110,
       renderCell: (r) => <Typography variant="body2">{categoryLabel(r.category)}</Typography> },
     { field: 'version', headerName: 'Ver.', minWidth: 60,
@@ -214,8 +257,11 @@ const DmsPage = () => {
         title="Documents"
         subtitle={subtitle}
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Documents' }]}
-        action={canManage && (
-          <Button variant="contained" startIcon={<UploadIcon />} onClick={() => setUploadOpen(true)}>Upload document</Button>
+        action={overview?.canUpload && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" onClick={() => setImportOpen(true)}>Import list</Button>
+            <Button variant="contained" startIcon={<UploadIcon />} onClick={() => setUploadOpen(true)}>Upload document</Button>
+          </Box>
         )}
       />
 
@@ -226,14 +272,22 @@ const DmsPage = () => {
                        value: v, label: VIEWS[v].label,
                        count: v === 'desk' ? (overview?.awaitingMyReview || []).length + (overview?.toPublish || []).length
                             : v === 'mine' ? (reviewDueMine || undefined)
+                            : v === 'copies' ? (overview?.myCopiesToDo || undefined)
+                            : v === 'changes' ? (overview?.changesToDo || undefined)
                             : undefined,
-                       tone: v === 'mine' ? 'alert' : undefined,
+                       tone: ['mine', 'copies', 'changes'].includes(v) ? 'alert' : undefined,
                      }))} />
         </Box>
       )}
 
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
 
+      {['desk', 'mine', 'library'].includes(view) && <ToRead list={overview?.toRead} onOpen={openDoc} />}
+      {view === 'desk' && overview?.withoutOwner > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => setOwnerless(true)}>Choose owner</Button>}>
+          {overview.withoutOwner === 1 ? '1 document has' : `${overview.withoutOwner} documents have`} no active owner.
+        </Alert>
+      )}
       {view === 'desk' && overview && (
         <ControlDesk o={overview} onOpen={openDoc} onShowAll={() => setView('all')} />
       )}
@@ -241,7 +295,20 @@ const DmsPage = () => {
 
       {view === 'library' && (
         <RecentlyEffective list={overview?.recentlyEffective} onOpen={openDoc}
-                           onDownload={(d) => handleDownload({ ...d, documentNumber: d.docNumber, isControlled: true })} />
+                           onDownload={overview?.canDownload && ((d) => handleDownload({ ...d, documentNumber: d.docNumber }))} />
+      )}
+
+      {view === 'copies' && (
+        <CopiesPanel register={!!overview?.copyRegister} canIssue={!!overview?.canIssueCopies} onOpenDoc={openDoc}
+                     onChanged={(text) => { showToast(text); fetchOverview(); }} />
+      )}
+
+      {view === 'places' && <PlacesPanel canEdit={!!overview?.canManagePlaces} onOpenDoc={openDoc} onChanged={(text) => { showToast(text); fetchOverview(); }} />}
+
+      {view === 'changes' && (
+        <ChangesPanel toDo={overview?.changesToDo || 0} canAsk={!!overview?.canAskForChange} seesNumbers={!!overview?.seesNumbers} canReserve={!!overview?.canReserveNumbers}
+                      changeId={params.get('change') ? Number(params.get('change')) : null} onChoose={openChange}
+                      onOpenDoc={(id) => { openChange(null); openDoc(id); }} onChanged={(text) => { showToast(text); fetchOverview(); }} />
       )}
 
       {isTable && (
@@ -261,7 +328,7 @@ const DmsPage = () => {
                   <InputLabel>Status</InputLabel>
                   <Select label="Status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
                     <MenuItem value="">All statuses</MenuItem>
-                    {Object.keys(STATUS_META).map((s) => <MenuItem key={s} value={s}>{STATUS_META[s].label}</MenuItem>)}
+                    {Object.keys(STATUS_META).filter((s) => s !== 'SCHEDULED').map((s) => <MenuItem key={s} value={s}>{STATUS_META[s].label}</MenuItem>)}
                   </Select>
                 </FormControl>
               )}
@@ -270,19 +337,21 @@ const DmsPage = () => {
                   <InputLabel>Type</InputLabel>
                   <Select label="Type" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(0); }}>
                     <MenuItem value="">All types</MenuItem>
-                    {DOC_CATEGORIES.map((c) => <MenuItem key={c.value} value={c.value}>{categoryLabel(c.value)}</MenuItem>)}
+                    {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}</MenuItem>)}
                   </Select>
                 </FormControl>
               )}
-              {view === 'all' && (
-                <FormControlLabel
-                  control={<Switch size="small" checked={includeDisabled} onChange={(e) => { setIncludeDisabled(e.target.checked); setPage(0); }} />}
-                  label={<Typography variant="body2" color="text.secondary">Show disabled</Typography>} />
-              )}
+              <DocumentFilters value={filters} view={view} canChooseOwner={!!overview?.canSearchByOwner} canSeeCopies={!!overview?.copyRegister}
+                               onChange={(f) => { setFilters(f); setPage(0); }} />
+              <SavedSearches current={narrowed ? { view, search, inText, favourites, status: statusFilter, category: categoryFilter, filters } : null} onChoose={chooseSearch} />
+            </Box>
+            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', mt: -0.5 }}>
+              <FormControlLabel control={<Checkbox size="small" checked={inText} onChange={(e) => { setInText(e.target.checked); setPage(0); }} />} label={<Typography variant="body2">Also look inside the files</Typography>} />
+              <FormControlLabel control={<Checkbox size="small" checked={favourites} onChange={(e) => { setFavourites(e.target.checked); setPage(0); }} />} label={<Typography variant="body2">Only my favourites</Typography>} />
               <Box sx={{ flex: 1 }} />
               <Typography variant="caption" color="text.secondary">{totalCount} document{totalCount === 1 ? '' : 's'}</Typography>
               <Tooltip title="Refresh">
-                <IconButton onClick={refreshAll} disabled={loading} aria-label="Refresh"><RefreshIcon /></IconButton>
+                <span><IconButton onClick={refreshAll} disabled={loading} aria-label="Refresh"><RefreshIcon /></IconButton></span>
               </Tooltip>
             </Box>
             {view === 'library' && (
@@ -305,9 +374,9 @@ const DmsPage = () => {
                 ? { boxShadow: `inset 3px 0 0 ${UI.critical}` } : {})}
               emptyContent={
                 <EmptyState icon={<DocIcon />}
-                  title={search || categoryFilter || statusFilter ? 'No matching documents' : 'No documents yet'}
-                  text={search || categoryFilter || statusFilter ? 'Try a different search or clear the filters.'
-                    : canManage ? 'Use “Upload document” to add the first one.' : 'Approved documents will appear here.'} />
+                  title={narrowed ? 'No matching documents' : 'No documents yet'}
+                  text={narrowed ? 'Try a different search or clear the filters.'
+                    : overview?.canUpload ? 'Use “Upload document” to add the first one.' : 'Approved documents will appear here.'} />
               }
             />
           </Box>
@@ -324,14 +393,21 @@ const DmsPage = () => {
         }}
       />
 
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onDone={(text) => { showToast(text); refreshAll(); }} />
+
       <DocumentDetailDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={closeDoc}
         docId={drawerDocId}
-        canManage={canManage}
-        canApprove={!!overview?.canApprove}
-        onUpdated={() => { showToast('Document updated.'); refreshAll(); }}
+        onOpenDoc={openDoc}
+        onOpenChange={(id) => { setDrawerOpen(false); openChange(id); }}
+        onUpdated={(text) => { showToast(text || 'Document updated.'); refreshAll(); }}
       />
+
+      <OwnerlessDialog open={ownerless} onClose={() => setOwnerless(false)} onDone={(text) => { showToast(text); refreshAll(); }} />
+
+      <ReadConfirmDialog reading={reading} onClose={() => setReading(null)}
+                         onConfirmed={() => showToast('Reading confirmed.')} />
 
       <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast((t) => ({ ...t, open: false }))}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>

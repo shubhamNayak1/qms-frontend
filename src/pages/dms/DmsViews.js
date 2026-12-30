@@ -7,7 +7,7 @@ import {
 } from '@mui/icons-material';
 import { KpiStrip, Panel, Segmented, EmptyState, UI } from '../../components/ui';
 import { BarList, ColumnChart } from '../dashboard/charts';
-import { DOC_CATEGORIES } from './UploadDocumentDialog';
+import { categoryLabel } from './docTypes';
 
 /*
  * Documents page views (redesign 2026-12-19):
@@ -17,15 +17,13 @@ import { DOC_CATEGORIES } from './UploadDocumentDialog';
  *   Library       — everyone: find and read the current effective version.
  */
 
-export const categoryLabel = (c) => {
-  const m = DOC_CATEGORIES.find((x) => x.value === c);
-  return m ? m.label.split(' – ')[0].split(' /')[0] : (c || '—');
-};
+export { categoryLabel };
 
 export const STATUS_META = {
   DRAFT:        { label: 'Draft',        bg: '#F3F4F6', fg: '#374151' },
   UNDER_REVIEW: { label: 'In review',    bg: '#FEF3C7', fg: '#92400E' },
   APPROVED:     { label: 'Approved',     bg: '#DBEAFE', fg: '#1E40AF' },
+  SCHEDULED:    { label: 'Scheduled',    bg: '#E0E7FF', fg: '#3730A3' },   // approved, effective date ahead
   EFFECTIVE:    { label: 'Effective',    bg: '#D1FAE5', fg: '#065F46' },
   REJECTED:     { label: 'Returned',     bg: '#FEE2E2', fg: '#991B1B' },
   OBSOLETE:     { label: 'Obsolete',     bg: '#F3F4F6', fg: '#6B7280' },
@@ -103,8 +101,9 @@ const fmt = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`)
 
 export const ControlDesk = ({ o, onOpen, onShowAll }) => {
   const queues = [
-    o.canApprove && { value: 'review', label: 'Waiting on my review', list: o.awaitingMyReview || [], tone: 'alert' },
-    { value: 'publish', label: 'Ready to publish', list: o.toPublish || [] },
+    o.canApprove && { value: 'review', label: 'My review', list: o.awaitingMyReview || [], tone: 'alert' },
+    o.canPublish && { value: 'publish', label: 'Ready to publish', list: o.toPublish || [] },
+    (o.scheduled || []).length > 0 && { value: 'scheduled', label: 'Scheduled', list: o.scheduled },
     { value: 'drafts', label: 'Drafts & returned', list: o.drafts || [] },
   ].filter(Boolean);
   const firstBusy = queues.find((q) => q.list.length)?.value || queues[0].value;
@@ -125,7 +124,7 @@ export const ControlDesk = ({ o, onOpen, onShowAll }) => {
             o.canApprove && { key: 'review', icon: <ReviewIcon />, label: 'Waiting on you', value: (o.awaitingMyReview || []).length,
               tone: (o.awaitingMyReview || []).length ? '#1565C0' : undefined, note: `${o.inReviewCount} in review overall`,
               onClick: () => setQueue('review'), active: queue === 'review' },
-            { key: 'publish', icon: <PublishIcon />, label: 'Ready to publish', value: (o.toPublish || []).length,
+            o.canPublish && { key: 'publish', icon: <PublishIcon />, label: 'Ready to publish', value: (o.toPublish || []).length,
               note: 'approved, not live', onClick: () => setQueue('publish'), active: queue === 'publish' },
             { key: 'drafts', icon: <DraftIcon />, label: 'Drafts', value: (o.drafts || []).length,
               note: 'incl. returned', onClick: () => setQueue('drafts'), active: queue === 'drafts' },
@@ -159,7 +158,16 @@ export const ControlDesk = ({ o, onOpen, onShowAll }) => {
                         ? (d.status === 'REJECTED'
                           ? <Tooltip title={d.rejectionReason || ''}><span><StatusChip status="REJECTED" /></span></Tooltip>
                           : <Waiting days={d.waitingDays} verb="since created" />)
-                        : <Waiting days={d.waitingDays} verb={current.value === 'review' ? 'in review' : 'since approval'} />} />
+                        : current.value === 'scheduled'
+                          ? <Typography variant="body2" noWrap>Effective {fmt(d.effectiveDate)}</Typography>
+                        : current.value === 'review' && d.stepDaysLeft != null
+                          ? (
+                            <Typography variant="body2" noWrap sx={{ color: d.stepDaysLeft < 0 ? UI.critical : 'text.primary', fontWeight: d.stepDaysLeft < 0 ? 700 : 500 }}>
+                              {d.step === 'REVIEW' ? 'Review' : 'Approval'} {d.stepDaysLeft < 0 ? `${-d.stepDaysLeft} day${d.stepDaysLeft === -1 ? '' : 's'} late`
+                                : d.stepDaysLeft === 0 ? 'due today' : `due in ${d.stepDaysLeft} day${d.stepDaysLeft === 1 ? '' : 's'}`}
+                            </Typography>
+                          )
+                          : <Waiting days={d.waitingDays} verb={current.value === 'review' ? 'in review' : 'since approval'} />} />
             ))}
             <Box sx={{ px: 2.5, py: 1.25, borderTop: '1px solid #F1F3F7' }}>
               <Button size="small" onClick={onShowAll}>See all documents</Button>
@@ -201,6 +209,21 @@ export const ControlDesk = ({ o, onOpen, onShowAll }) => {
   );
 };
 
+/** Documents this person was asked to read and confirm. */
+export const ToRead = ({ list, onOpen }) => (list?.length ? (
+  <Box sx={{ mb: 2.5 }}>
+    <Panel bodySx={{ px: 0, pb: 0 }} title={<Typography variant="h6" sx={{ px: 2.5, lineHeight: 1.2 }}>Please read</Typography>}
+           subtitle={<Box sx={{ px: 2.5 }}>Open each document, read it and confirm</Box>}>
+      {list.map((d) => (
+        <DocRow key={d.id} d={d} onOpen={onOpen} accent={d.readDaysLeft < 0 ? UI.critical : undefined}
+                right={<Typography variant="body2" noWrap sx={{ color: d.readDaysLeft < 0 ? UI.critical : 'text.primary', fontWeight: d.readDaysLeft < 0 ? 700 : 500 }}>
+                  {d.readDaysLeft < 0 ? `${-d.readDaysLeft} day${d.readDaysLeft === -1 ? '' : 's'} late` : d.readDaysLeft === 0 ? 'Due today' : `Due ${fmt(d.readDueOn)}`}
+                </Typography>} />
+      ))}
+    </Panel>
+  </Box>
+) : null);
+
 /* ── My documents ────────────────────────────────────────────────────── */
 
 export const MyDocuments = ({ o, onOpen }) => {
@@ -214,7 +237,7 @@ export const MyDocuments = ({ o, onOpen }) => {
            title={<Typography variant="h6" sx={{ px: 2.5, lineHeight: 1.2 }}>Documents you own</Typography>}
            subtitle={<Box sx={{ px: 2.5 }}>
              {o.myReviewDueCount
-               ? `${o.myReviewDueCount} due for periodic review within ${o.warningDays} days — start a revision or confirm they are still correct.`
+               ? `${o.myReviewDueCount} due for periodic review within ${o.warningDays} days — open one to record the review, or start a new version.`
                : 'Work in progress first, then by next periodic review.'}
            </Box>}>
       {list.map((d) => (
@@ -222,7 +245,7 @@ export const MyDocuments = ({ o, onOpen }) => {
                 accent={d.status === 'EFFECTIVE' && d.reviewDaysLeft < 0 ? UI.critical : undefined}
                 right={d.status === 'EFFECTIVE'
                   ? <ReviewCell date={d.reviewDate} daysLeft={d.reviewDaysLeft} />
-                  : <StatusChip status={d.status} />} />
+                  : <StatusChip status={d.scheduled ? 'SCHEDULED' : d.status} />} />
       ))}
     </Panel>
   );
@@ -270,9 +293,11 @@ export const RecentlyEffective = ({ list, onOpen, onDownload }) => {
               </Typography>
               <Typography variant="caption" sx={{ color: UI.good, fontWeight: 600 }}>Effective {fmt(d.effectiveDate)}</Typography>
             </ButtonBase>
-            <Tooltip title="Download">
-              <IconButton size="small" onClick={() => onDownload(d)} aria-label={`Download ${d.title}`}><DownloadIcon fontSize="small" /></IconButton>
-            </Tooltip>
+            {onDownload && !d.downloadOff && (
+              <Tooltip title="Download">
+                <IconButton size="small" onClick={() => onDownload(d)} aria-label={`Download ${d.title}`}><DownloadIcon fontSize="small" /></IconButton>
+              </Tooltip>
+            )}
           </Box>
         ))}
       </Box>

@@ -35,6 +35,11 @@ const EVENTS = [
     help: 'Fires when a record you own (or your direct report owns) is past due.' },
   { code: 'COMMENT_MENTION',            label: 'You were @-mentioned',        group: 'Workflow',
     help: 'Fires when someone @-mentions your username in a comment.' },
+  // Documents
+  { code: 'DOCUMENT_ACTION',            label: 'Document needs you',          group: 'Documents',
+    help: 'Approval requests, documents ready to become effective, periodic reviews, expiry dates and new versions to read.' },
+  { code: 'DOCUMENT_STATUS',            label: 'Document status changed',     group: 'Documents',
+    help: 'Your document was approved, returned, made effective or expired, or you became its owner.' },
   // Training
   { code: 'TRAINING_ASSIGNED',          label: 'Training assigned',           group: 'Training',
     help: 'Fires when a training program is assigned to you.' },

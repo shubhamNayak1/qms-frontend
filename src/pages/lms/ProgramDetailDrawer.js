@@ -3,7 +3,7 @@ import {
   Drawer, Box, Typography, IconButton, Tooltip, Chip, Divider,
   CircularProgress, Alert, Button, Stack, LinearProgress,
   List, ListItem, ListItemText, ListItemIcon,
-  Dialog, DialogTitle, DialogContent, DialogActions, TextField,
+  Dialog, DialogTitle, DialogContent, DialogActions, TextField, Switch, FormControlLabel,
 } from '@mui/material';
 import {
   Close as CloseIcon, Refresh as RefreshIcon,
@@ -12,7 +12,8 @@ import {
   CalendarMonth as CalIcon, Badge as MandatoryIcon,
   WarningAmber as RejectIcon,
 } from '@mui/icons-material';
-import { getProgramByIdApi, getProgramSessionsApi, raiseReviewApi, approveProgramApi,
+import { DocumentPicker } from '../dms/ChangeViews';
+import { addDocumentLinkApi, retrainOnNewVersionApi, getProgramByIdApi, getProgramSessionsApi, raiseReviewApi, approveProgramApi,
   rejectProgramApi, planProgramApi, activateProgramApi,
   completeProgramApi, archiveProgramApi, cancelSessionApi, completeSessionApi } from '../../api/lmsApi';
 import { formatDate } from '../../utils/helpers';
@@ -95,6 +96,14 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
   }, [programId]);
 
   useEffect(() => { if (open) load(); }, [open, load]);
+
+  const [linking, setLinking] = useState(false);
+  const [chosen, setChosen] = useState(null);
+  const saveLink = async (call) => {
+    setError(null);
+    try { await call(); setLinking(false); setChosen(null); load(); }
+    catch (err) { setError(err.response?.data?.message || 'This was not saved.'); }
+  };
 
   const handleAction = async (action, extra) => {
     setActBusy(action); setError(null);
@@ -299,18 +308,34 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
               )}
 
               {/* ── Document Links ── */}
-              {program.documentLinks?.length > 0 && (
+              {program && (
                 <>
                   <Divider sx={{ my: 2 }} />
-                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-                    Linked Documents <Chip label={program.documentLinks.length} size="small" sx={{ ml: 0.5 }} />
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="subtitle2" fontWeight={700}>
+                      Linked Documents <Chip label={program.documentLinks?.length || 0} size="small" sx={{ ml: 0.5 }} />
+                    </Typography>
+                    {!linking && <Button size="small" startIcon={<AddIcon />} onClick={() => setLinking(true)}>Link Document</Button>}
+                  </Box>
+                  {linking && (
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
+                      <DocumentPicker label="Document" value={chosen} onChange={setChosen} />
+                      <Button size="small" onClick={() => setLinking(false)}>Cancel</Button>
+                      <Button size="small" variant="contained" disabled={!chosen} onClick={() => saveLink(() => addDocumentLinkApi(program.id, { dmsDocumentId: chosen.id }))}>Link</Button>
+                    </Box>
+                  )}
+                  {program.documentLinks?.length > 0 && (
+                    <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>With the switch on, a new version starts the training again for everyone who finished it.</Typography>
+                  )}
                   <Stack spacing={0.5}>
-                    {program.documentLinks.map((d) => (
-                      <Box key={d.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    {(program.documentLinks || []).map((d) => (
+                      <Box key={d.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         <DocIcon fontSize="small" color="action" />
                         <Typography variant="caption">{d.dmsDocNumber} v{d.dmsDocVersion}</Typography>
                         {d.dmsDocTitle && <Typography variant="caption" color="text.secondary">· {d.dmsDocTitle}</Typography>}
+                        <Box sx={{ flex: 1 }} />
+                        <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="caption">Train again</Typography>}
+                                          control={<Switch size="small" checked={!!d.triggerReviewOnUpdate} onChange={(e) => { const on = e.target.checked; saveLink(() => retrainOnNewVersionApi(program.id, d.id, on)); }} />} />
                       </Box>
                     ))}
                   </Stack>

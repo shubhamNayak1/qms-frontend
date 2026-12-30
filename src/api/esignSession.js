@@ -53,6 +53,8 @@ const EXEMPT = [
   /^\/api\/v1\/notify\/(prefs|digest)\/mine$/,
   /^\/api\/v1\/notifications\/me\/prefs\//,
   /^\/api\/v1\/qms\/saved-views(\/.*)?$/,
+  /^\/api\/v1\/dms\/my\//,
+  /^\/api\/v1\/dms\/(settings\/sample|import\/check)$/,
   /^\/api\/v1\/mobile\/devices(\/.*)?$/,
   /^\/api\/v1\/reports\/custom\/preview$/,
   /^\/api\/v1\/reports\/dashboard\/export\//,
