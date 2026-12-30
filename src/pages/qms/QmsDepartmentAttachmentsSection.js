@@ -19,6 +19,7 @@ import {
 import { listDepartmentsApi } from '../../api/orgApi';
 import { useVoidReason, VoidedChip, VoidedNote } from '../../components/VoidReason';
 import { getDocumentsApi } from '../../api/dmsApi';
+import DmsDocumentLink from './DmsDocumentLink';
 import { formatDateTime } from '../../utils/helpers';
 
 /**
@@ -335,11 +336,8 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
                 </Typography>
                 {r.voided ? <VoidedChip row={r} /> : <Chip size="small" label={r.status} color={statusColor(r.status)} />}
                 {r.dmsDocumentNumber && (
-                  <Tooltip title={r.dmsDocumentTitle || ''}>
-                    <Chip size="small" icon={<AttachIcon fontSize="small" />}
-                          label={`${r.dmsDocumentNumber} v${r.dmsDocumentVersion || '?'}`}
-                          variant="outlined" />
-                  </Tooltip>
+                  <DmsDocumentLink id={r.dmsDocumentId} number={r.dmsDocumentNumber}
+                                   version={r.dmsDocumentVersion} title={r.dmsDocumentTitle} />
                 )}
                 {r.attachmentRef && !r.dmsDocumentId && (
                   <Chip size="small" icon={<AttachIcon fontSize="small" />}
@@ -580,8 +578,10 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
           </Alert>
           {decideRow?.dmsDocumentTitle && (
             <Typography variant="body2" sx={{ mb: 2 }}>
-              <strong>Reviewing:</strong> {decideRow.dmsDocumentNumber} —{' '}
-              {decideRow.dmsDocumentTitle} (v{decideRow.dmsDocumentVersion})
+              <strong>Reviewing:</strong>{' '}
+              <DmsDocumentLink id={decideRow.dmsDocumentId} number={decideRow.dmsDocumentNumber}
+                               version={decideRow.dmsDocumentVersion} title={decideRow.dmsDocumentTitle} />
+              {' '}{decideRow.dmsDocumentTitle}
             </Typography>
           )}
           {decideRow?.attachmentRef && !decideRow?.dmsDocumentId && (

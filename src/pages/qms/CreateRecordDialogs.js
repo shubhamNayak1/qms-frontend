@@ -22,7 +22,7 @@ import { listDepartmentsApi } from '../../api/orgApi';
 import ESignDialog from '../../components/ESignDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import RichTextField from '../../components/RichTextField';
-import { CAPA_SOURCES } from './qmsConstants';
+import { CAPA_SOURCES, ATTACHMENT_ACCEPT, attachmentProblem } from './qmsConstants';
 import { getDocumentsApi } from '../../api/dmsApi';
 import { useAuth } from '../../store/AuthContext';
 import { FieldHelpProvider, useFieldHelpContext } from '../../hooks/FieldHelpProvider';
@@ -999,7 +999,6 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
     initialAttachmentRef: '',                  // raw DMS id or free text
     _attachmentDoc: null,                      // selected DMS document object (UI-only)
     _localFile: null,                          // Round-2 A1 selected local file (UI-only)
-    _localAttachmentRef: '',                   // Round-2 A1 server-assigned "QMS-ATT-{id}" after upload
     lineItems: [{ existingSystem: '', proposedSystem: '', justification: '' }],
   };
 
@@ -1061,15 +1060,15 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
   const persist = async (form, signaturePassword) => {
     const today = todayIso();
     const {
-      lineItems = [], _attachmentDoc, _localFile, _localAttachmentRef, ...payload
+      lineItems = [], _attachmentDoc, _localFile, ...payload
     } = form;
-    // Round-2 A1: a local file takes precedence when supplied; otherwise we
-    // fall back to the DMS picker. Both store on the same column slot.
-    if (_localAttachmentRef) {
-      payload.initialAttachmentRef = _localAttachmentRef;
-    } else if (_attachmentDoc?.id) {
+    // A DMS document is linked by id; a local file is uploaded to the record below.
+    if (_attachmentDoc?.id) {
       payload.initialAttachmentRef = String(_attachmentDoc.id);
     }
+    // Both are optional; the server reads '' as a code it doesn't know.
+    payload.qualitySystemCode = payload.qualitySystemCode || null;
+    payload.ccSubtypeCode = payload.ccSubtypeCode || null;
     const { data } = await createChangeControlApi(payload);
     const created  = data?.data || data;
     const newId    = created?.id;
@@ -1080,6 +1079,11 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
         justification:  li.justification.trim(),
         proposedDate:   today,
       }).catch(() => null)));
+    }
+    let fileError = null;
+    if (newId && _localFile) {
+      await uploadRecordAttachmentApi(_localFile, 'CHANGE_CONTROL', newId)
+        .catch((err) => { fileError = err.response?.data?.message || 'Upload failed.'; });
     }
     // Round-L (2026-06-27): tester feedback — after the Initiate dialog
     // creates the record, the Initiator was being asked again to type a
@@ -1094,6 +1098,10 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
         .catch(() => null);
     }
     onCreated?.();
+    if (fileError) {
+      alert(`${created.recordNumber || 'The Change Control'} was created, but "${_localFile.name}" was not attached: ${fileError} `
+        + 'Open the record and add the file under Attachments.');
+    }
   };
 
   // Two-step submit: validate → confirm pop-up → persist
@@ -1124,13 +1132,11 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
     confirmInFlight.current = true;
     setConfirmSaving(true);
     try {
+      // A refusal is shown in the signing window, which stays open for another try.
       await persist(pendingForm, signaturePassword);
       setESignOpen(false);
       setPendingForm(null);
       onClose();
-    } catch (err) {
-      setESignOpen(false);
-      throw err;
     } finally {
       setConfirmSaving(false);
       setTimeout(() => { confirmInFlight.current = false; }, 300);
@@ -1451,45 +1457,27 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                   variant="outlined"
                   startIcon={<UploadIcon />}
                   component="label"
-                  disabled={!!form._attachmentDoc || form._uploadingFile}
+                  disabled={!!form._attachmentDoc}
                   fullWidth
                 >
-                  {form._uploadingFile ? 'Uploading…' : 'Browse local file'}
+                  Browse local file
                   <input
                     type="file"
                     hidden
-                    accept=".doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.bmp"
-                    onChange={async (e) => {
+                    accept={ATTACHMENT_ACCEPT}
+                    onChange={(e) => {
                       const f = e.target.files?.[0];
                       e.target.value = ''; // allow re-pick of same file
                       if (!f) return;
-                      if (f.size > 10 * 1024 * 1024) {
-                        alert('File is larger than 10 MB. Check it into DMS first and reference the document id instead.');
-                        return;
-                      }
-                      setForm(prev => ({ ...prev, _localFile: f, _uploadingFile: true }));
-                      try {
-                        const { data } = await uploadRecordAttachmentApi(f);
-                        const ref = data?.data?.attachmentRef || data?.attachmentRef;
-                        setForm(prev => ({
-                          ...prev,
-                          _localAttachmentRef: ref || '',
-                          _uploadingFile: false,
-                          _attachmentDoc: null,
-                        }));
-                      } catch (err) {
-                        const msg = err?.response?.data?.message || 'Upload failed.';
-                        alert(msg);
-                        setForm(prev => ({
-                          ...prev, _localFile: null, _localAttachmentRef: '',
-                          _uploadingFile: false,
-                        }));
-                      }
+                      const problem = attachmentProblem(f);
+                      if (problem) { alert(problem); return; }
+                      // Sent once the Change Control exists: every file belongs to a record.
+                      setForm(prev => ({ ...prev, _localFile: f, _attachmentDoc: null }));
                     }}
                   />
                 </Button>
                 <Typography variant="caption" color="text.secondary">
-                  Word, PDF, or JPG up to 10 MB.
+                  PDF, Word, Excel, CSV, text or image, up to 10 MB.
                 </Typography>
               </Box>
             </Grid>
@@ -1501,7 +1489,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                   <Tooltip title="Remove this file">
                     <IconButton size="small"
                                 onClick={() => setForm(prev => ({
-                                  ...prev, _localFile: null, _localAttachmentRef: '',
+                                  ...prev, _localFile: null,
                                 }))}>
                       <ClearIcon fontSize="small" />
                     </IconButton>

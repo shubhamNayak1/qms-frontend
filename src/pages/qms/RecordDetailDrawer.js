@@ -30,11 +30,12 @@ import {
   // Round-N (2026-07-04) tester CC-Point-2 · new "Report" ask.
   downloadChangeControlReportPdfApi,
 } from '../../api/qmsApi';
-import { listRecordAttachmentsApi, getRecordWorkflowApi } from '../../api/qmsCommonApi';
+import { getRecordWorkflowApi } from '../../api/qmsCommonApi';
 import {
   STATUS_COLORS, STATUS_LABELS, PRIORITY_COLORS,
   BRANCH_TRANSITIONS, getPrimaryForward, ACTION_LABELS,
   MODULE_META,
+  takesNoMoreFiles,
 } from './qmsConstants';
 import WorkflowActionDialog from './WorkflowActionDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
@@ -846,22 +847,6 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
     if (!open) setRecord(null);
   }, [open, recordId, fetchRecord]);
 
-  // Round-4 G1 (=R7): fetch attachment count whenever the record (re)loads.
-  // We refetch on every drawer open or refresh so the chip reflects uploads
-  // that happened in the current session.
-  useEffect(() => {
-    if (!open || !recordId || !moduleKey) { setAttachmentCount(0); return; }
-    const recordType = {
-      changeControl: 'CHANGE_CONTROL', capa: 'CAPA',
-      deviation: 'DEVIATION', incident: 'INCIDENT',
-      marketComplaint: 'MARKET_COMPLAINT',
-    }[moduleKey];
-    if (!recordType) { setAttachmentCount(0); return; }
-    listRecordAttachmentsApi(recordType, recordId)
-      .then(({ data }) => setAttachmentCount((data?.data || []).length))
-      .catch(() => setAttachmentCount(0));
-  }, [open, recordId, moduleKey, record?.updatedAt]);
-
   // Open workflow action dialog
   const handleAction = (action, label, targetStatus = null) => {
     setWfAction(action);
@@ -1068,7 +1053,6 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                     • Risk & Customer
                     • Verification of Implementation
                     • Line Items accordion (lives inside Draft StageSection)
-                    • Record Attachments (lives inside current StageSection)
                   Dept Comments accordion + Target Date Extension stay
                   because they're functional UIs (invite depts / request
                   extension), not just read-only summaries. */}
@@ -1181,15 +1165,14 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                     </>
                   )}
 
-                  {/* Stage attachments / Record Attachments — Round-4 F4
-                      hidden for linear-flow modules (StageAttachments lives
-                      inside the current StageSection's editable body). */}
-                  {!['changeControl','capa','deviation','incident','marketComplaint'].includes(moduleKey) && recordId && (
+                  {/* The record's files: one list for every module and status.
+                      A finished record keeps them readable but takes no more. */}
+                  {recordId && (
                     <StageAttachments
                       moduleKey={moduleKey}
                       recordId={recordId}
-                      readOnly={isTerminal}
-                      heading="Record attachments"
+                      readOnly={takesNoMoreFiles(record.status)}
+                      onCount={setAttachmentCount}
                     />
                   )}
 
