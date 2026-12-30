@@ -38,6 +38,7 @@ import { Segmented, UI } from '../../components/ui';
 import {
   AuditProgramme, TrailSummary, TypeChip, AuditStatusChip, AUDIT_TYPE_META,
 } from './AuditViews';
+import TrailReviews, { SignReviewDialog } from './TrailReviews';
 import {
   searchAuditLogsApi, exportAuditCsvApi,
   getAuditStatsApi,
@@ -447,11 +448,12 @@ const CompleteDialog = ({ open, onClose, onConfirm, audit, busy }) => {
 const AuditPage = () => {
   // View lives in the URL so the Reports page can link straight to the trail.
   const [params, setParams] = useSearchParams();
-  const tab = params.get('view') === 'trail' ? 1 : 0;
-  const setTab = (v) => setParams(v === 1 ? { view: 'trail' } : {}, { replace: true });
+  const VIEWS = [null, 'trail', 'reviews'];
+  const tab = Math.max(0, VIEWS.indexOf(params.get('view')));
+  const setTab = (v) => setParams(v ? { view: VIEWS[v] } : {}, { replace: true });
   // Scheduling / editing / cancelling is QA's job; auditors may start and
   // complete. Mirrors AuditScheduleController. Others get a read-only view.
-  const { hasRole, isSuperAdmin } = useAuth();
+  const { hasRole, isSuperAdmin, hasPermission } = useAuth();
   const canSchedule = isSuperAdmin || hasRole('QA_HEAD') || hasRole('QA_MANAGER');
   const canRun = canSchedule || hasRole('AUDITOR');
   const [allAudits, setAllAudits] = useState(null);   // null until the first load answers
@@ -484,6 +486,9 @@ const AuditPage = () => {
   const [trailSearch,   setTrailSearch]   = useState('');
   const [moduleFilter,  setModuleFilter]  = useState('ALL');
   const [actionFilter,  setActionFilter]  = useState('ALL');
+  const [trailFrom,     setTrailFrom]     = useState('');
+  const [trailTo,       setTrailTo]       = useState('');
+  const [signOpen,      setSignOpen]      = useState(false);
   const [trailPage,     setTrailPage]     = useState(0);
   const [trailRpp,      setTrailRpp]      = useState(15);
   const [stats,         setStats]         = useState(null);
@@ -528,6 +533,15 @@ const AuditPage = () => {
   }, []);
   useEffect(() => { fetchAllAudits(); }, [fetchAllAudits]);
 
+  // The filters of the trail: for the list, its export and the sign-off alike
+  const trailFilters = {
+    ...(trailSearch            && { username: trailSearch }),
+    ...(moduleFilter !== 'ALL' && { module:   moduleFilter }),
+    ...(actionFilter !== 'ALL' && { action:   actionFilter }),
+  };
+  const trailQuery = JSON.stringify({ ...trailFilters, ...(trailFrom && { from: `${trailFrom}T00:00:00` }), ...(trailTo && { to: `${trailTo}T23:59:59.999` }) });
+  const todayStr = new Date().toLocaleDateString('en-CA');
+
   // ── Fetch activity trail ────────────────────────────────────────────────
   const fetchTrail = useCallback(async () => {
     setTrailLoading(true);
@@ -537,9 +551,7 @@ const AuditPage = () => {
       const params = {
         page:       trailPage,
         size:       trailRpp,
-        ...(trailSearch                  && { username: trailSearch }),
-        ...(moduleFilter !== 'ALL'       && { module:   moduleFilter }),
-        ...(actionFilter !== 'ALL'       && { action:   actionFilter }),
+        ...JSON.parse(trailQuery),
       };
       const { data } = await searchAuditLogsApi(params);
       const payload = data?.data;
@@ -551,7 +563,7 @@ const AuditPage = () => {
     } finally {
       setTrailLoading(false);
     }
-  }, [trailSearch, moduleFilter, actionFilter, trailPage, trailRpp]);
+  }, [trailQuery, trailPage, trailRpp]);
 
   useEffect(() => {
     if (tab === 0) fetchAudits(auditPage, auditRpp);
@@ -647,7 +659,7 @@ const AuditPage = () => {
 
   const formatTimestamp = (iso) => {
     if (!iso) return '-';
-    // Backend stores UTC. If the string has no timezone offset or Z suffix,
+    // The server sends the offset. Without one (older servers) the time is UTC:
     // append Z so JavaScript parses it as UTC instead of treating it as local time.
     const utc = /Z$|[+-]\d{2}:\d{2}$/.test(iso.trim()) ? iso.trim() : iso.trim() + 'Z';
     return new Date(utc).toLocaleString('en-US', {
@@ -673,7 +685,8 @@ const AuditPage = () => {
         title="Audits"
         subtitle={tab === 0
           ? 'The site audit programme: internal, supplier, customer and regulatory audits.'
-          : 'Who did what in the system, when, and what changed (21 CFR Part 11 audit trail).'}
+          : tab === 1 ? 'Who did what in the system, when, and what changed (21 CFR Part 11 audit trail).'
+          : 'Who reviewed the activity trail, for which period, and with what result.'}
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Audits' }]}
         action={
           tab === 0 && canSchedule && (
@@ -691,6 +704,7 @@ const AuditPage = () => {
                    options={[
                      { value: 0, label: 'Audit programme', count: (allAudits || []).filter((x) => x.status === 'PLANNED' && x.overdue).length || undefined, tone: 'alert' },
                      { value: 1, label: 'Activity trail' },
+                     { value: 2, label: 'Trail reviews' },
                    ]} />
       </Box>
 
@@ -700,6 +714,7 @@ const AuditPage = () => {
                         onOpen={canSchedule ? (a) => openEdit(a) : undefined} />
       )}
       {tab === 1 && <TrailSummary stats={stats} />}
+      {tab === 2 && <TrailReviews />}
 
       {/* ════════════════════════════════════════════════════════════════════
           TAB 0: AUDIT SCHEDULE
@@ -957,6 +972,10 @@ const AuditPage = () => {
                 <MenuItem key={a} value={a}>{a.replace(/_/g, ' ')}</MenuItem>
               ))}
             </TextField>
+            <TextField label="From" type="date" size="small" value={trailFrom} onChange={(e) => { setTrailFrom(e.target.value); setTrailPage(0); }}
+                       InputLabelProps={{ shrink: true }} inputProps={{ max: trailTo || todayStr }} />
+            <TextField label="To" type="date" size="small" value={trailTo} onChange={(e) => { setTrailTo(e.target.value); setTrailPage(0); }}
+                       InputLabelProps={{ shrink: true }} inputProps={{ min: trailFrom || undefined, max: todayStr }} />
             <Tooltip title="Refresh">
               <IconButton onClick={fetchTrail} disabled={trailLoading}>
                 {trailLoading ? <CircularProgress size={20} /> : <RefreshIcon />}
@@ -965,12 +984,7 @@ const AuditPage = () => {
             <Tooltip title="Export filtered trail (CSV, max 50k rows)">
               <IconButton color="primary" onClick={async () => {
                 try {
-                  const params = {
-                    ...(trailSearch            && { username: trailSearch }),
-                    ...(moduleFilter !== 'ALL' && { module:   moduleFilter }),
-                    ...(actionFilter !== 'ALL' && { action:   actionFilter }),
-                  };
-                  const res = await exportAuditCsvApi(params);
+                  const res = await exportAuditCsvApi(JSON.parse(trailQuery));
                   const url = URL.createObjectURL(res.data);
                   const a = document.createElement('a');
                   a.href = url;
@@ -986,7 +1000,14 @@ const AuditPage = () => {
                 <DownloadIcon />
               </IconButton>
             </Tooltip>
+            {hasPermission('AUDIT_REVIEW') && (
+              <Tooltip title={trailFrom && trailTo ? '' : 'Choose the period first: From and To'}>
+                <span><Button variant="outlined" disabled={!trailFrom || !trailTo || trailTo < trailFrom} onClick={() => setSignOpen(true)}>Sign off review</Button></span>
+              </Tooltip>
+            )}
           </Stack>
+          <SignReviewDialog open={signOpen} scope={{ from: trailFrom, to: trailTo, ...trailFilters }} onClose={() => setSignOpen(false)}
+                            onSigned={() => { showToast('Review signed.'); setTab(2); }} />
 
           <Typography variant="caption" color="text.secondary" sx={{ px: 2.5, pb: 1.5, display: 'block', borderBottom: '1px solid', borderColor: UI.hairline }}>
             {trailLoading ? 'Loading records…' : `${totalTrail} total records`} · {expandedRows.size > 0 ? `${expandedRows.size} expanded` : 'Click ▶ to expand a row and view change details'}

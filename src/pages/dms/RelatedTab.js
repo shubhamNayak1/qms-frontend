@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, MenuItem, TextField, Typography } from '@mui/material';
-import { addRelationApi, endRelationApi, getChangesApi, getRelationsApi } from '../../api/dmsApi';
+import { addRelationApi, checkRelationApi, endRelationApi, getChangesApi, getRelationsApi } from '../../api/dmsApi';
 import { getRecordsOfDocumentApi } from '../../api/recordDocumentsApi';
 import { getCoursesOfDocumentApi } from '../../api/lmsApi';
+import { formatDate } from '../../utils/helpers';
 import { ROUTES } from '../../utils/constants';
 import { StatusChip } from './DmsViews';
 import { CHANGE_KINDS, ChangeChip, DocumentPicker } from './ChangeViews';
@@ -33,25 +34,44 @@ const RelatedTab = ({ doc, onOpenDoc, onOpenChange }) => {
   const [other, setOther] = useState(null);
   const [ending, setEnding] = useState(null);
   const [reason, setReason] = useState('');
+  const [checking, setChecking] = useState(null);
+  const [note, setNote] = useState('');
   const load = useCallback(() => getRelationsApi(doc.id).then((r) => setData(r.data?.data)).catch(() => setData({ relations: [] })), [doc.id]);
+  const loadChanges = useCallback(() => getChangesApi({ docNumber: doc.docNumber }).then((r) => setChanges(r.data?.data || [])).catch(() => setChanges([])), [doc.docNumber]);
   useEffect(() => {
-    load();
-    getChangesApi({ docNumber: doc.docNumber }).then((r) => setChanges(r.data?.data || [])).catch(() => setChanges([]));
+    load(); loadChanges();
     getRecordsOfDocumentApi(doc.id).then((r) => setRecords(r.data?.data || [])).catch(() => setRecords([]));
     getCoursesOfDocumentApi(doc.id).then((r) => setCourses(r.data?.data || [])).catch(() => setCourses([]));
-  }, [load, doc.docNumber, doc.id]);
+  }, [load, loadChanges, doc.id]);
   const run = async (work) => {
     setBusy(true); setError(null);
-    try { await work(); setAdding(false); setOther(null); setEnding(null); await load(); }
+    try { await work(); setAdding(false); setOther(null); setEnding(null); setChecking(null); await load(); await loadChanges(); }
     catch (err) { setError(err.response?.data?.message || 'This was not saved.'); } finally { setBusy(false); }
   };
   const relations = data?.relations || [];
+  const checks = data?.checks || [];
   const groups = Object.entries(KINDS).flatMap(([k, [out, back]]) => [[out, relations.filter((r) => r.kind === k && !r.incoming)], [back, relations.filter((r) => r.kind === k && r.incoming)]])
     .filter(([, list]) => list.length);
   const row = { display: 'flex', alignItems: 'center', gap: 1, py: 1, borderBottom: '1px solid', borderColor: 'divider' };
   return (
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       {error && <Alert severity="error">{error}</Alert>}
+      {checks.map((k) => (k.checkedAt ? null : (
+        <Alert key={k.id} severity="warning" sx={{ '& .MuiAlert-message': { flex: 1 } }}>
+          <Typography variant="body2">
+            {k.otherId ? <Button size="small" sx={{ p: 0, minWidth: 0, verticalAlign: 'baseline' }} onClick={() => onOpenDoc(k.otherId)}>{k.otherNumber}</Button> : k.otherNumber}: {k.what}, since {formatDate(k.since)}. Must this document change, too?
+          </Typography>
+          {data.mayCheck && (checking === k.id ? (
+            <Box sx={{ display: 'grid', gap: 1, mt: 1 }}>
+              <TextField size="small" required autoFocus label="What did you check?" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 1000 }} />
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Button size="small" variant="outlined" disabled={busy || !note.trim()} onClick={() => run(() => checkRelationApi(doc.id, k.id, false, note.trim()))}>No change needed</Button>
+                <Button size="small" variant="contained" disabled={busy || !note.trim()} onClick={() => run(() => checkRelationApi(doc.id, k.id, true, note.trim()))}>{doc.status === 'EFFECTIVE' ? 'Ask for a change' : 'Change needed'}</Button>
+              </Box>
+            </Box>
+          ) : <Button size="small" sx={{ mt: 0.5 }} onClick={() => { setChecking(k.id); setNote(''); }}>Record the check</Button>)}
+        </Alert>
+      )))}
       {data && !relations.length && <Typography variant="body2" color="text.secondary">No related documents.</Typography>}
       {groups.map(([label, list]) => (
         <Box key={label}>
@@ -91,6 +111,17 @@ const RelatedTab = ({ doc, onOpenDoc, onOpenChange }) => {
           </Box>
         </Box>
       ) : <Box><Button size="small" variant="outlined" onClick={() => setAdding(true)}>Add relation</Button></Box>)}
+      {checks.some((k) => k.checkedAt) && (
+        <Box>
+          <Typography variant="subtitle2">Checks after a related document changed</Typography>
+          {checks.filter((k) => k.checkedAt).map((k) => (
+            <Box key={k.id} sx={{ py: 0.75, borderBottom: '1px solid', borderColor: 'divider' }}>
+              <Typography variant="body2">{k.otherNumber}: {k.what}. <strong>{k.changeNeeded ? 'Change needed' : 'No change needed'}</strong>: {k.note}</Typography>
+              <Typography variant="caption" color="text.secondary">{k.checkedByName}, {formatDate(k.checkedAt)}</Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
       {records.length > 0 && (
         <Box>
           <Typography variant="subtitle2">Quality records</Typography>

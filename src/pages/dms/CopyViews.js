@@ -4,11 +4,12 @@ import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import {
-  askForCopyApi, closeCopyApi, getCopyHistoryApi, getDmsPeopleApi, issueCopyApi, openCopyApi, receiveCopyApi,
+  askForCopyApi, closeCopyApi, getCopyHistoryApi, getCopyReceiptApi, getDmsPeopleApi, issueCopyApi, openCopyApi, receiveCopyApi,
   recallCopyApi, replaceCopyApi, saveDocumentDownload, transferCopyApi,
 } from '../../api/dmsApi';
 import { listDepartmentsApi } from '../../api/orgApi';
 import { blobErrorMessage, formatDate } from '../../utils/helpers';
+import { useAuth } from '../../store/AuthContext';
 import PeoplePicker from './PeoplePicker';
 import { fmtDocDate } from './DmsViews';
 
@@ -17,7 +18,9 @@ export const COPY_TYPES = [
   { value: 'REFERENCE',  label: 'Reference copy',  help: 'To look something up, until a last day.' },
   { value: 'DISPLAY',    label: 'Display copy',    help: 'To put up on a board.' },
   { value: 'MASTER',     label: 'Master copy',     help: 'A print of the approved original, for the archive.' },
+  { value: 'CERTIFIED',  label: 'Certified true copy', help: 'For an authority or a customer. You compare it with the original and sign for it. A new version does not recall it.' },
 ];
+const STATEMENT = 'I compared this copy with the approved original in the document management system. It is a true and complete copy.';
 export const copyTypeLabel = (t) => COPY_TYPES.find((c) => c.value === t)?.label || t;
 
 const STATUS = {
@@ -104,12 +107,13 @@ const KeeperFields = ({ value, onChange, open, onlyUsers }) => {
 
 /** `doc`: { id, docNumber, version }. `request`: a copy request to answer, optional. */
 export const IssueCopyDialog = ({ open, doc, request, onClose, onDone }) => {
-  const [f, setF] = useState({ type: 'CONTROLLED', medium: 'PRINTED', quantity: 1, reason: '', expiresOn: '' });
+  const { hasPermission } = useAuth();
+  const [f, setF] = useState({ type: 'CONTROLLED', medium: 'PRINTED', quantity: 1, reason: '', expiresOn: '', statement: STATEMENT });
   const [keeper, setKeeper] = useState(NOBODY);
   const { busy, error, run } = useSave(open);
   useEffect(() => {
     if (!open) return;
-    setF({ type: 'CONTROLLED', medium: 'PRINTED', quantity: request?.quantity || 1, reason: request?.reason || '', expiresOn: '' });
+    setF({ type: 'CONTROLLED', medium: 'PRINTED', quantity: request?.quantity || 1, reason: request?.reason || '', expiresOn: '', statement: STATEMENT });
     setKeeper(request ? { person: { id: request.requestedById, name: request.requestedByName }, custodianName: '',
       department: request.department || '', location: request.location || '' } : NOBODY);
   }, [open, request]);
@@ -118,7 +122,7 @@ export const IssueCopyDialog = ({ open, doc, request, onClose, onDone }) => {
   const electronic = f.medium === 'ELECTRONIC';
   const count = Number(f.quantity);
   const ok = f.reason.trim() && (electronic ? keeper.person : hasKeeper(keeper) && count >= 1 && count <= 25)
-    && (f.type !== 'REFERENCE' || f.expiresOn);
+    && (f.type !== 'REFERENCE' || f.expiresOn) && (f.type !== 'CERTIFIED' || f.statement.trim());
   const ref = `${doc.docNumber} v${doc.version}`;
   return (
     <Shell open={open} title="Issue copy" subtitle={ref} onClose={onClose} busy={busy} error={error} ok={ok}
@@ -127,6 +131,7 @@ export const IssueCopyDialog = ({ open, doc, request, onClose, onDone }) => {
              const res = await issueCopyApi(doc.id, {
                type: f.type, medium: f.medium, quantity: electronic ? 1 : count, keeper: keeperBody(keeper),
                reason: f.reason.trim(), expiresOn: f.type === 'REFERENCE' ? f.expiresOn : undefined, requestId: request?.id,
+               statement: f.type === 'CERTIFIED' ? f.statement.trim() : undefined,
              }, ref);
              if (!electronic) saveDocumentDownload(res, `${doc.docNumber}_copy.pdf`);
              onDone?.(electronic ? `Copy issued to ${keeper.person.name}.` : 'Copy issued. Print the downloaded file.');
@@ -134,7 +139,7 @@ export const IssueCopyDialog = ({ open, doc, request, onClose, onDone }) => {
            })}>
       <TextField select label="Type of copy" size="small" value={f.type} onChange={set('type')}
                  helperText={COPY_TYPES.find((c) => c.value === f.type)?.help}>
-        {COPY_TYPES.map((c) => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
+        {COPY_TYPES.filter((c) => c.value !== 'CERTIFIED' || hasPermission('DMS_CERTIFY')).map((c) => <MenuItem key={c.value} value={c.value}>{c.label}</MenuItem>)}
       </TextField>
       <TextField select label="Printed or electronic" size="small" value={f.medium} onChange={set('medium')}>
         <MenuItem value="PRINTED">Printed</MenuItem>
@@ -147,6 +152,10 @@ export const IssueCopyDialog = ({ open, doc, request, onClose, onDone }) => {
       {f.type === 'REFERENCE' && (
         <TextField label="Last day" type="date" size="small" required value={f.expiresOn} onChange={set('expiresOn')}
                    InputLabelProps={{ shrink: true }} inputProps={{ min: inDays(1) }} helperText="The copy is recalled after this day." />
+      )}
+      {f.type === 'CERTIFIED' && (
+        <TextField label="What you certify" size="small" required multiline rows={3} value={f.statement} onChange={set('statement')} inputProps={{ maxLength: 500 }}
+                   helperText="Printed on a last page with your name, the time and the fingerprint of the original." />
       )}
       <KeeperFields value={keeper} onChange={setKeeper} open={open} onlyUsers={electronic} />
       <TextField label="Reason" size="small" required multiline rows={2} value={f.reason} onChange={set('reason')} inputProps={{ maxLength: 1000 }} />
@@ -234,6 +243,8 @@ const CopyActionDialog = ({ action, copy, onClose, onDone }) => {
 const STEPS = { ISSUED: 'Issued', OPENED: 'Opened', RECEIVED: 'Received', TRANSFERRED: 'Handed over', RECALLED: 'Recalled', REPLACED: 'Replaced',
   RETURNED: 'Returned', DESTROYED: 'Destroyed', LOST: 'Lost', VOID: 'Void' };
 
+const RECEIPTS = ['ISSUED', 'TRANSFERRED', 'RETURNED', 'DESTROYED', 'LOST', 'VOID'];   // steps with a paper to sign
+
 /** One copy with its history and what can be done with it. */
 export const CopyDialog = ({ copy, onClose, onChanged, onOpenDoc }) => {
   const [steps, setSteps] = useState(null);
@@ -248,12 +259,16 @@ export const CopyDialog = ({ copy, onClose, onChanged, onOpenDoc }) => {
     setError(null);
     try { saveDocumentDownload(await openCopyApi(copy.id), 'copy.pdf'); } catch (err) { setError(await blobErrorMessage(err, 'The copy could not be opened.')); }
   };
+  const print = async (s) => {
+    setError(null);
+    try { saveDocumentDownload(await getCopyReceiptApi(copy.id, s.id), 'receipt.pdf'); } catch (err) { setError(await blobErrorMessage(err, 'The receipt could not be made.')); }
+  };
   const facts = [
     ['Document', `${copy.docNumber} v${copy.version} · ${copy.title}`],
     ['Type', `${copyTypeLabel(copy.type)}, ${copy.medium === 'PRINTED' ? 'printed' : 'electronic'}`],
     ['Keeper and place', placeOf(copy)],
     ['Received', copy.receivedAt && formatDate(copy.receivedAt)],
-    ['Reason', copy.reason],
+    ['Reason', copy.reason], ['Certified', copy.statement],
     ['Valid until', copy.expiresOn && fmtDocDate(copy.expiresOn)],
     ['Return by', copy.status === 'RECALLED' && fmtDocDate(copy.returnBy)],
     ['Replaces', copy.replaces], ['Replaced by', copy.replacedBy],
@@ -273,9 +288,12 @@ export const CopyDialog = ({ copy, onClose, onChanged, onOpenDoc }) => {
           ))}
           <Typography variant="subtitle2" sx={{ mt: 2, mb: 0.5 }}>History</Typography>
           {!steps ? <CircularProgress size={18} /> : steps.map((s) => (
-            <Box key={s.id} sx={{ py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="body2"><strong>{STEPS[s.action] || s.action}</strong>{s.note ? `: ${s.note}` : ''}</Typography>
-              <Typography variant="caption" color="text.secondary">{formatDate(s.at)} · {s.byName}</Typography>
+            <Box key={s.id} sx={{ py: 0.75, borderTop: '1px solid', borderColor: 'divider', display: 'flex', gap: 1, alignItems: 'center' }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2"><strong>{STEPS[s.action] || s.action}</strong>{s.note ? `: ${s.note}` : ''}</Typography>
+                <Typography variant="caption" color="text.secondary">{formatDate(s.at)} · {s.byName}</Typography>
+              </Box>
+              {RECEIPTS.includes(s.action) && <Button size="small" onClick={() => print(s)} aria-label={`Receipt: ${STEPS[s.action]}`}>Receipt</Button>}
             </Box>
           ))}
         </DialogContent>

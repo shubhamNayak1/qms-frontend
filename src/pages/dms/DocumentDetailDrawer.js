@@ -205,7 +205,10 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error, doc 
 
   const handleConfirm = () => onConfirm({ comment: comment.trim(), date: asksForMore ? '' : date, people, reviewers, choice });
   const scheduling = actionKey === 'publish' && date > localToday();
-  const incomplete = (needsText && !comment.trim()) || (act.dateRequired && !asksForMore && !date)
+  const needed = (actionKey === 'submit' && doc?.approversNeeded) || 1;
+  const inOrder = act.people === 'approvers' && !!doc?.inOrder;
+  const tooFew = actionKey === 'submit' && (people.length ? people.length < needed : inOrder);
+  const incomplete = tooFew || (needsText && !comment.trim()) || (act.dateRequired && !asksForMore && !date)
     || (act.peopleRequired && !people.length);
 
   return (
@@ -247,18 +250,20 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error, doc 
         )}
         {twoSteps && (
           <Box sx={{ mt: 2 }}>
-            <PeoplePicker multiple options={reviewerOptions.filter((p) => !people.some((x) => x.id === p.id))} value={reviewers} onChange={setReviewers}
-                          label="Reviewers (optional)" helperText="First step. Empty: anyone who may review documents can do it." />
+            <PeoplePicker multiple numbered={inOrder} options={reviewerOptions.filter((p) => !people.some((x) => x.id === p.id))} value={reviewers} onChange={setReviewers}
+                          label="Reviewers (optional)" helperText={`First step. ${inOrder ? 'They review one after another, in this order. ' : ''}Empty: anyone who may review documents can do it.`} />
           </Box>
         )}
         {act.people && (
           <Box sx={{ mt: act.commentLabel ? 2 : 0.5 }}>
             <PeoplePicker
-              multiple={act.people === 'approvers'} options={(options || []).filter((p) => !reviewers.some((x) => x.id === p.id))}
+              multiple={act.people === 'approvers'} numbered={inOrder} options={(options || []).filter((p) => !reviewers.some((x) => x.id === p.id))}
               value={act.people === 'approvers' ? people : (people[0] || null)}
               onChange={(v) => setPeople(act.people === 'approvers' ? v : (v ? [v] : []))}
-              label={reviewing ? 'Reviewers' : act.peopleLabel} required={act.peopleRequired}
-              helperText={options && !options.length ? 'Nobody can be chosen. An admin gives people the permission for this step.' : act.peopleHelp}
+              label={reviewing ? 'Reviewers' : actionKey === 'submit' && inOrder ? 'Approvers' : act.peopleLabel} required={act.peopleRequired || (actionKey === 'submit' && inOrder)}
+              helperText={options && !options.length ? 'Nobody can be chosen. An admin gives people the permission for this step.'
+                : inOrder ? `${needed > 1 ? `Choose at least ${needed}. ` : ''}They decide one after another, in this order.`
+                  : needed > 1 ? `Everyone you choose must approve, at least ${needed} people. Empty: any ${needed} who may approve documents.` : act.peopleHelp}
             />
           </Box>
         )}
@@ -289,7 +294,7 @@ const Fact = ({ label, children }) => (
 );
 
 const daysTo = (iso) => Math.round((new Date(`${String(iso).slice(0, 10)}T00:00:00`) - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00')) / 864e5);
-const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOpenChange }) => {
+const DocumentDetailDrawer = ({ open, onClose, docId, startTab, onUpdated, onOpenDoc, onOpenChange }) => {
   useDocTypes();   // names of the types
   const [doc,          setDoc]          = useState(null);
   const [versions,     setVersions]     = useState([]);
@@ -342,7 +347,8 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
   }, [docId]);
 
   useEffect(() => {
-    if (open && docId) { setTab('details'); fetchAll(); }
+    if (open && docId) { setTab(startTab || 'details'); fetchAll(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, docId, fetchAll]);
 
   // ── Download ───────────────────────────────────────────────────────────
@@ -561,7 +567,9 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
             {doc.status === 'UNDER_REVIEW' && (
               <Alert severity={doc.stepDueOn && daysTo(doc.stepDueOn) < 0 ? 'warning' : 'info'} sx={{ mx: 2.5, mt: 1.5 }}>
                 {reviewing ? 'In review before the approval' : 'Waiting for approval'}
-                {doc.approvers?.length > 0 && ` by ${doc.approvers.map((a) => a.name).join(', ')}`}
+                {doc.approvers?.length > 0 && (doc.inOrder ? ` by ${doc.approvers[0].name}${doc.approvers.length > 1 ? `, then ${doc.approvers.slice(1).map((a) => a.name).join(', ')}` : ''}`
+                  : ` by ${doc.approvers.map((a) => a.name).join(', ')}`)}
+                {!reviewing && doc.approversNeeded > 1 && ` (${doc.approvalsGiven || 0} of ${Math.max(doc.approversNeeded, (doc.approvalsGiven || 0) + (doc.approvers?.length || 0))} approvals)`}
                 {doc.stepDueOn && `, due ${fmtDocDate(doc.stepDueOn)}`}.
               </Alert>
             )}

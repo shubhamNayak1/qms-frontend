@@ -26,6 +26,11 @@ export const enableQmsAuditApi  = (id) => apiClient.patch(`/api/v1/qms-audits/${
 export const searchAuditLogsApi = (params) =>
   apiClient.get('/api/v1/audit/logs', { params });
 
+// Sign-off of audit trail reviews: { from*, to*, module, action, username, result* (NO_FINDINGS | FINDINGS), remark* }
+export const getTrailReviewsApi = () => apiClient.get('/api/v1/audit/reviews');
+export const signTrailReviewApi = (data) =>
+  apiClient.post('/api/v1/audit/reviews', data, { esignMeaning: 'I reviewed the audit trail', esignRecordRef: `${data.from} to ${data.to}` });
+
 export const getAuditLogByIdApi = (id) =>
   apiClient.get(`/api/v1/audit/logs/${id}`);
 
