@@ -104,7 +104,7 @@ const AdminFieldHelpTab        = lazy(() => import('./AdminFieldHelpTab'));
 // Phase 4 Stage 9G — PDF template editor.
 const AdminPdfTemplateTab      = lazy(() => import('./AdminPdfTemplateTab'));
 // Everything for DMS: types, numbering, Word and Excel templates, downloads and stamps.
-const AdminDocumentsTab        = lazy(() => import('./AdminDocumentsTab'));
+const AdminDmsTab        = lazy(() => import('./AdminDmsTab'));
 // Phase 4 Stage 9H — ERP connectors.
 const AdminErpTab              = lazy(() => import('./AdminErpTab'));
 // Phase 4 Stage 10B — Management Review KPI pack.
@@ -155,8 +155,8 @@ const EXPLAIN = {
   alcoa: 'Run a self-check that records are attributable, legible, contemporaneous, original and accurate.',
   workflow: 'The approval steps each type of record goes through, and who signs at each step.',
   'field-help': 'The help text people see next to form fields. Edit it to match your procedures.',
-  'pdf-templates': 'How every PDF looks: company logo, header, footer, page numbers and watermark, for QMS records and DMS documents, with a default design and optional designs per area.',
-  documents: 'How documents work in DMS: their types, numbers and templates, who may download them, and how copies are stamped.',
+  'pdf-templates': 'How every PDF looks: company logo, header, footer, page numbers and watermark, for QMS records and reports, with a default design and optional designs per area.',
+  dms: 'Everything for documents: their types, numbers and templates, how their PDFs look, who may download them, and how copies are stamped.',
   dashboard: 'Choose which dashboard tiles each role sees.',
   smtp: 'The mail server the system uses to send notifications, reminders and password resets.',
   erp: 'Links to ERP systems such as SAP, for batch and material look-ups.',
@@ -166,7 +166,7 @@ const EXPLAIN = {
 };
 
 // Sections that were put together: their old ?tab= links still work.
-const MOVED = { 'doc-numbers': 'documents', 'doc-types': 'documents', 'doc-templates': 'documents', 'doc-settings': 'documents' };
+const MOVED = { documents: 'dms', 'doc-numbers': 'dms', 'doc-types': 'dms', 'doc-templates': 'dms', 'doc-settings': 'dms' };
 
 const TABS = [
   // ── Organisation ──
@@ -216,8 +216,8 @@ const TABS = [
     description: 'Help text shown next to form fields.' },
   { key: 'pdf-templates', group: 'config', label: 'PDF templates', icon: <PdfIcon />, perms: ['ROLE_MANAGE'], roles: ['QA_HEAD', 'QA_MANAGER'], Component: AdminPdfTemplateTab,
     description: 'Layouts used when records are exported to PDF.' },
-  { key: 'documents', group: 'config', label: 'Documents', icon: <DocumentIcon />, perms: ['DMS_SETTINGS','DMS_NUMBERING'], Component: AdminDocumentsTab,
-    description: 'Document types, numbering, Word and Excel templates, downloads, copies and stamps.' },
+  { key: 'dms', group: 'config', label: 'DMS', icon: <DocumentIcon />, perms: ['DMS_SETTINGS','DMS_NUMBERING'], roles: ['QA_HEAD', 'QA_MANAGER'], Component: AdminDmsTab,
+    description: 'Document types, numbering, Word and Excel templates, PDF design, logo, stamp, watermark, downloads and copies.' },
   { key: 'dashboard', group: 'config', label: 'Dashboard tiles', icon: <DashboardIcon />, perms: ['ROLE_MANAGE'], Component: AdminDashboardTab,
     description: 'Which dashboard tiles each role sees.' },
   { key: 'smtp', group: 'config', label: 'Email (SMTP)', icon: <SmtpIcon />, perms: ['ROLE_MANAGE'], Component: AdminSmtpTab,

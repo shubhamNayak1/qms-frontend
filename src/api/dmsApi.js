@@ -259,4 +259,7 @@ export const runImportApi = (list, files, allowDuplicates) => {
   return apiClient.post('/api/v1/dms/import', fd, { ...FORM, ...sign('Import documents') });
 };
 
-export const getStampSampleApi = (settings) => apiClient.post('/api/v1/dms/settings/sample', settings, { responseType: 'blob' });
+// How pages look. Body: { look: logo, stamp and watermark, frame: header, footer and page numbers or null }
+export const getPageLookApi = () => apiClient.get('/api/v1/dms/look');
+export const savePageLookApi = (body) => apiClient.put('/api/v1/dms/look', body, sign('Change the page design and stamps'));
+export const getPageSampleApi = (body) => apiClient.post('/api/v1/dms/look/sample', body, { responseType: 'blob' });
