@@ -24,6 +24,7 @@ import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import RichTextField from '../../components/RichTextField';
 import { CAPA_SOURCES, ATTACHMENT_ACCEPT, attachmentProblem } from './qmsConstants';
 import { getDocumentsApi } from '../../api/dmsApi';
+import { stripHtmlForRequired } from '../../utils/helpers';
 import { useAuth } from '../../store/AuthContext';
 import { FieldHelpProvider, useFieldHelpContext } from '../../hooks/FieldHelpProvider';
 import { Box, IconButton, Tooltip, Chip, Stack } from '@mui/material';
@@ -34,13 +35,6 @@ import {
 } from '@mui/icons-material';
 
 const PRIORITY_OPTS = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
-
-// RichTextField stores HTML. An "empty" Quill editor emits "<p><br></p>",
-// so a plain .trim() is not enough to catch truly empty inputs. This helper
-// strips tags and NBSPs, then trims — used for required-field validation on
-// the three rich-text line-item fields (Existing / Proposed / Justification).
-const stripHtmlForRequired = (s) =>
-  String(s || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
 
 /**
  * Tiny Error subclass that mirrors the axios error shape the BaseDialog's

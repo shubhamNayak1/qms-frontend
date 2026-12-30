@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
+import { showPicture } from './storedPictures';
 
 /**
  * SafeHtml — render a Quill-produced HTML string in a read-only block.
@@ -121,6 +122,7 @@ const sanitize = (html) => {
 // Quill's "empty editor" is "<p><br></p>" — treat as empty.
 const isEffectivelyEmpty = (html) => {
   if (!html) return true;
+  if (/<img\b[^>]*\ssrc=/i.test(html)) return false;   // a picture alone is content, too
   const t = String(html).replace(/<p>\s*<br\s*\/?>\s*<\/p>/gi, '')
                         .replace(/<[^>]+>/g, '')
                         .replace(/&nbsp;/g, ' ')
@@ -136,6 +138,7 @@ const SafeHtml = ({ html, plain = false, emptyAs, maxLines, sx }) => {
     if (plain) {
       // Strip all tags, collapse whitespace.
       return String(html)
+        .replace(/<img\b[^>]*>/gi, ' [Picture] ')
         .replace(/<br\s*\/?>/gi, ' ')
         .replace(/<\/p>\s*<p[^>]*>/gi, ' · ')
         .replace(/<[^>]+>/g, '')
@@ -145,6 +148,9 @@ const SafeHtml = ({ html, plain = false, emptyAs, maxLines, sx }) => {
     }
     return sanitize(html);
   }, [html, plain, empty]);
+
+  const block = useRef(null);
+  useLayoutEffect(() => { block.current?.querySelectorAll('img').forEach(showPicture); }, [content]);
 
   if (empty) {
     return (
@@ -175,6 +181,7 @@ const SafeHtml = ({ html, plain = false, emptyAs, maxLines, sx }) => {
 
   return (
     <Box
+      ref={block}
       sx={{
         '& p': { m: 0, mb: 0.5 },
         '& p:last-child': { mb: 0 },

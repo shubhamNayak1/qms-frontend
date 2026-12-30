@@ -55,6 +55,13 @@ export const uploadNewVersionApi = (id, formData) =>
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 
+// POST /{id}/pdf — the PDF of a draft that was uploaded as Word, Excel, …
+export const addPdfApi = (doc, file) => {
+  const fd = new FormData();
+  fd.append('file', file);
+  return apiClient.post(`/api/v1/dms/documents/${doc.id}/pdf`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, ...sign('Add the PDF of a document', `${doc.docNumber} v${doc.version}`) });
+};
+
 // ── Documents written in the app ───────────────────────────────────────────
 // { details: same as the metadata of an upload, sections: [{ title*, html }] }
 export const writeDocumentApi = (data) => apiClient.post('/api/v1/dms/written', data, sign('Create a document', data.details.title));

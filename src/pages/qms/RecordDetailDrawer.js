@@ -525,9 +525,7 @@ const StatusHistoryTimeline = ({ history }) => {
               </Typography>
             </Box>
             {h.comment && (
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.3, fontStyle: 'italic' }}>
-                "{h.comment}"
-              </Typography>
+              <SafeHtml html={h.comment} sx={{ mt: 0.3, typography: 'caption', fontStyle: 'italic', color: 'text.secondary' }} />
             )}
           </Box>
         </Box>

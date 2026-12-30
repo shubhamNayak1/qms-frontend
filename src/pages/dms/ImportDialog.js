@@ -45,7 +45,7 @@ const ImportDialog = ({ open, onClose, onDone }) => {
         {!stored && (
           <>
             <Box>
-              <Typography variant="body2" sx={{ mb: 1 }}>Fill in the Excel list, one row for each document. Then add the list and the files it names.</Typography>
+              <Typography variant="body2" sx={{ mb: 1 }}>Fill in the Excel list, one row for each document. Then add the list and the files it names. A Word or Excel file can come with its PDF.</Typography>
               <Button size="small" onClick={() => work(async () => saveDocumentDownload(await getImportListApi(), 'Document list.xlsx'))} disabled={busy}>Download the empty list</Button>
             </Box>
             <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
