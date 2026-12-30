@@ -50,6 +50,7 @@ import {
 import UploadDocumentDialog, { ACCESS_LEVELS } from './UploadDocumentDialog';
 import PeoplePicker from './PeoplePicker';
 import CompareDialog from './CompareDialog';
+import WriteDialog from './WriteDialog';
 import RelatedTab from './RelatedTab';
 import ReadingTab from './ReadingTab';
 import { AskChangeDialog } from './ChangeViews';
@@ -305,6 +306,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
   // New version dialog
   const [newVerOpen,   setNewVerOpen]   = useState(false);
   const [editOpen,     setEditOpen]     = useState(false);
+  const [writing,      setWriting]      = useState(false);
   const [reading,      setReading]      = useState(null);   // download to confirm as read
   const [viewing,      setViewing]      = useState(false);
   const [copy,         setCopy]         = useState(null);   // copy shown in detail
@@ -580,7 +582,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
               </Alert>
             ))}
 
-            {['edit', 'newVersion', 'download', 'original', 'view', ...BUTTONS].some(can) && (
+            {['edit', 'write', 'newVersion', 'download', 'original', 'view', ...BUTTONS].some(can) && (
               <Box sx={{
                 px: 2.5, py: 1.5,
                 display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center',
@@ -590,8 +592,11 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
                 {can('edit') && (
                   <Button size="small" variant="outlined" startIcon={<EditIcon fontSize="small" />}
                           onClick={() => setEditOpen(true)} sx={{ fontSize: '0.75rem' }}>
-                    Edit
+                    {can('write') ? 'Edit details' : 'Edit'}
                   </Button>
+                )}
+                {can('write') && (
+                  <Button size="small" variant="outlined" startIcon={<EditIcon fontSize="small" />} onClick={() => setWriting(true)} sx={{ fontSize: '0.75rem' }}>Edit text</Button>
                 )}
                 {buttons.map((key) => {
                   const a = ACTIONS[key];
@@ -865,6 +870,8 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
 
       <CompareDialog ids={comparing} title={doc?.title} onClose={() => setComparing(null)} />
       <ReadConfirmDialog reading={reading} onClose={() => setReading(null)} onConfirmed={fetchAll} />
+
+      <WriteDialog doc={writing ? doc : null} onClose={() => setWriting(false)} onSaved={() => { fetchAll(); onUpdated?.('Text saved.'); }} />
 
       {/* ── Edit draft ── */}
       <UploadDocumentDialog open={editOpen} onClose={() => setEditOpen(false)} editing={doc}

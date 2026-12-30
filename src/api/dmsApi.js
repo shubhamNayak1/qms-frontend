@@ -55,6 +55,15 @@ export const uploadNewVersionApi = (id, formData) =>
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 
+// ── Documents written in the app ───────────────────────────────────────────
+// { details: same as the metadata of an upload, sections: [{ title*, html }] }
+export const writeDocumentApi = (data) => apiClient.post('/api/v1/dms/written', data, sign('Create a document', data.details.title));
+export const writeNewVersionApi = (doc, data) => apiClient.post(`/api/v1/dms/written/${doc.id}/new-version`, data, sign('Start a new version', doc.docNumber));
+// → { revision, sections }; headings of the type when the version was uploaded as a file
+export const getWrittenApi = (id) => apiClient.get(`/api/v1/dms/written/${id}`);
+export const saveWrittenApi = (doc, data) => apiClient.put(`/api/v1/dms/written/${doc.id}`, data, sign('Change the text of a draft', `${doc.docNumber} v${doc.version}`));
+export const previewWrittenApi = (data) => apiClient.post('/api/v1/dms/written/preview', data, { responseType: 'blob' });
+
 // PUT /{id} — DRAFT only. Null fields are left as they are; clearDates empties dates.
 export const updateDocumentApi = (id, data) =>
   apiClient.put(`/api/v1/dms/documents/${id}`, data);

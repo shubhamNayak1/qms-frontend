@@ -5,7 +5,7 @@ import {
   MenuItem, Select, FormControl, FormControlLabel, Checkbox, InputLabel, Snackbar,
 } from '@mui/material';
 import {
-  Search as SearchIcon, Refresh as RefreshIcon, CloudUpload as UploadIcon,
+  Search as SearchIcon, Refresh as RefreshIcon, CloudUpload as UploadIcon, EditNote as WriteIcon,
   Download as DownloadIcon, Description as DocIcon,
 } from '@mui/icons-material';
 import PageHeader           from '../../components/PageHeader';
@@ -91,7 +91,7 @@ const DmsPage = () => {
   const [importOpen, setImportOpen] = useState(false);
   const types = useDocTypes();
 
-  const [uploadOpen,  setUploadOpen]  = useState(false);
+  const [uploadOpen,  setUploadOpen]  = useState(false);   // 'file' or 'write'
   const [drawerDocId, setDrawerDocId] = useState(null);
   const [drawerOpen,  setDrawerOpen]  = useState(false);
   const [dlBusy, setDlBusy] = useState({});
@@ -182,7 +182,7 @@ const DmsPage = () => {
   useEffect(() => { if (linkedDoc) openDoc(Number(linkedDoc)); }, [linkedDoc, openDoc]);
   useEffect(() => {
     if (!wantsNew || !overviewReady) return;
-    if (overview?.canUpload) setUploadOpen(true);
+    if (overview?.canUpload) setUploadOpen('file');
     dropParam('new');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsNew, overviewReady]);
@@ -260,7 +260,8 @@ const DmsPage = () => {
         action={overview?.canUpload && (
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Button variant="outlined" onClick={() => setImportOpen(true)}>Import list</Button>
-            <Button variant="contained" startIcon={<UploadIcon />} onClick={() => setUploadOpen(true)}>Upload document</Button>
+            <Button variant="outlined" startIcon={<WriteIcon />} onClick={() => setUploadOpen('write')}>Write document</Button>
+            <Button variant="contained" startIcon={<UploadIcon />} onClick={() => setUploadOpen('file')}>Upload document</Button>
           </Box>
         )}
       />
@@ -384,11 +385,12 @@ const DmsPage = () => {
       )}
 
       <UploadDocumentDialog
-        open={uploadOpen}
+        open={!!uploadOpen}
+        write={uploadOpen === 'write'}
         onClose={() => setUploadOpen(false)}
         onUploaded={() => {
           setUploadOpen(false);
-          showToast('Document uploaded as a draft.');
+          showToast('Document saved as a draft.');
           refreshAll();
         }}
       />

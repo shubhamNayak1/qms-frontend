@@ -57,6 +57,7 @@ const EXEMPT = [
   /^\/api\/v1\/dms\/(settings\/sample|import\/check)$/,
   /^\/api\/v1\/mobile\/devices(\/.*)?$/,
   /^\/api\/v1\/reports\/custom\/preview$/,
+  /^\/api\/v1\/dms\/written\/preview$/,
   /^\/api\/v1\/reports\/dashboard\/export\//,
   /^\/api\/v1\/reports\/bi\/refresh$/,
   /^\/api\/v1\/admin\/pdf-templates\/sample$/,

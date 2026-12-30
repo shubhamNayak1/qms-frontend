@@ -34,6 +34,7 @@ const AREAS = [
   { key: 'INCIDENT',          label: 'Incident',          hint: 'Incident record reports' },
   { key: 'MARKET_COMPLAINT',  label: 'Market complaint',  hint: 'Complaint record reports' },
   { key: 'CHANGE_CONTROL',    label: 'Change control',    hint: 'Change control reports' },
+  { key: 'DOCUMENTS',         label: 'Documents (DMS)',   hint: 'DMS documents' },
   { key: 'REPORTS',           label: 'Reports',           hint: 'Summary and list exports' },
   { key: 'MANAGEMENT_REVIEW', label: 'Management review', hint: 'Management review packs' },
 ];
@@ -59,6 +60,7 @@ const TOKENS = [
   { token: '{date}',    label: 'Print date' },
   { token: '{user}',    label: 'Printed by' },
 ];
+const DOC_TOKENS = [{ token: '{version}', label: 'Version' }, { token: '{effective}', label: 'Effective date' }];
 const PAGE_FORMATS = ['Page {n} of {total}', 'Page {n}', '{n} / {total}', '{n}'];
 const MAX_LOGO = 500 * 1024;
 
@@ -239,8 +241,8 @@ const AdminPdfTemplateTab = () => {
     const now = new Date();
     return {
       company: 'Your company', module: areaLabel(area),
-      title: area === 'COMMON' ? 'CAPA report' : `${areaLabel(area)} report`,
-      record: 'CAPA-2026-0001',
+      title: area === 'COMMON' ? 'CAPA report' : area === 'DOCUMENTS' ? 'Cleaning of the mixing room' : `${areaLabel(area)} report`,
+      record: area === 'DOCUMENTS' ? 'DOC-SOP-0001 v1.0' : 'CAPA-2026-0001', version: '1.0', effective: '1 Mar 2026',
       date: now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-'),
       user: user?.name || user?.fullName || user?.username || 'Current user',
       username: user?.username || 'username',
@@ -399,7 +401,7 @@ const AdminPdfTemplateTab = () => {
               <TextField label="Right" {...txt('headerRight')} />
             </Box>
             <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
-              {TOKENS.map((t) => (
+              {(area === 'DOCUMENTS' ? [...TOKENS, ...DOC_TOKENS] : TOKENS).map((t) => (
                 <Tooltip key={t.token} title={`Insert ${t.token}`}>
                   <Chip size="small" variant="outlined" label={t.label} onClick={() => insertToken(t.token)} />
                 </Tooltip>
@@ -448,6 +450,14 @@ const AdminPdfTemplateTab = () => {
             </Row>
           </Section>
 
+          {area === 'DOCUMENTS' ? (
+            <Section title="Where it is used">
+              <Typography variant="body2" color="text.secondary">
+                On the approval page and on every page of documents written in the app. Uploaded PDF files get it on every page when their type says so
+                (Admin, Documents, Types). Stamps such as UNCONTROLLED COPY are always added on top, so there is no watermark here.
+              </Typography>
+            </Section>
+          ) : (<>
           <Section title="Watermark" subtitle="Drawn faintly behind the content of every page.">
             <Row label="Type">
               <Segmented size="sm" value={form.watermarkType} onChange={set('watermarkType')} ariaLabel="Watermark type"
@@ -490,6 +500,8 @@ const AdminPdfTemplateTab = () => {
             )}
           </Section>
 
+          </>)}
+
           {area !== 'COMMON' && own && (
             <Section title="Use this design">
               <FormControlLabel control={<Switch checked={form.enabled} onChange={(e) => set('enabled')(e.target.checked)} />}
@@ -521,7 +533,7 @@ const AdminPdfTemplateTab = () => {
         <Box ref={previewBox} sx={{ willChange: { md: 'transform' } }}>
           <Typography variant="overline" color="text.secondary">Preview{dirty ? ' · unsaved' : ''}</Typography>
           <Box sx={{ maxWidth: { xs: 300, md: 'none' }, mx: { xs: 'auto', md: 0 } }}>
-            <Preview f={form} tokens={tokens} inheritedLogo={inheritedLogo} />
+            <Preview f={area === 'DOCUMENTS' ? { ...form, watermarkType: 'NONE' } : form} tokens={tokens} inheritedLogo={inheritedLogo} />
           </Box>
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
             Page 1 of 3 with sample values. "Download sample PDF" shows the real output.

@@ -8,7 +8,7 @@ import { addDocTypeApi, getDocTypesApi, saveDocTypeApi } from '../../api/dmsApi'
 import { DETAIL_FIELDS, loadDocTypes } from '../dms/docTypes';
 import { SkeletonTableRows } from '../../components/ui';
 
-const NEW = { code: '', name: '', active: true, requiredFields: [], reviewStep: true, reviewDays: 5, approvalDays: 5, reviewMonths: 24, external: false, changeRequest: false, retentionYears: '', versionScheme: 'DECIMAL' };
+const NEW = { code: '', name: '', active: true, requiredFields: [], reviewStep: true, reviewDays: 5, approvalDays: 5, reviewMonths: 24, external: false, changeRequest: false, retentionYears: '', versionScheme: 'DECIMAL', approvalPage: true, pageDesign: false, outline: '' };
 const SCHEMES = [['DECIMAL', '1.0, 1.1, 2.0'], ['WHOLE', '1, 2, 3'], ['LETTER', 'A, B, C']];
 const days = (v) => Number(v) >= 1 && Number(v) <= 90;
 
@@ -24,7 +24,7 @@ const AdminDocTypesTab = () => {
     .catch((err) => { setRows([]); setError(err.response?.data?.message || 'The document types could not be loaded.'); }), []);
   useEffect(() => { load(); }, [load]);
 
-  const open = (row) => { setSaveError(null); setAdding(!row); setForm(row ? { ...row, reviewMonths: row.reviewMonths ?? '', retentionYears: row.retentionYears ?? '' } : NEW); };
+  const open = (row) => { setSaveError(null); setAdding(!row); setForm(row ? { ...row, reviewMonths: row.reviewMonths ?? '', retentionYears: row.retentionYears ?? '', outline: row.outline ?? '' } : NEW); };
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const save = async () => {
     setSaving(true); setSaveError(null);
@@ -108,6 +108,18 @@ const AdminDocTypesTab = () => {
                 <FormControlLabel control={<Checkbox size="small" checked={!!form.external} onChange={(e) => setForm((f) => ({ ...f, external: e.target.checked }))} />}
                                   label={<Typography variant="body2">External documents: made by others, with publisher, edition and link</Typography>} />
               </Box>
+              <Box sx={{ display: 'grid' }}>
+                <Typography variant="subtitle2">PDF design</Typography>
+                <FormControlLabel control={<Checkbox size="small" checked={!!form.approvalPage} onChange={(e) => setForm((f) => ({ ...f, approvalPage: e.target.checked }))} />}
+                                  label={<Typography variant="body2">Approval page in front: number, version, dates and signatures</Typography>} />
+                <FormControlLabel control={<Checkbox size="small" checked={!!form.pageDesign} onChange={(e) => setForm((f) => ({ ...f, pageDesign: e.target.checked }))} />}
+                                  label={<Typography variant="body2">Header and footer on every page of uploaded PDF files</Typography>} />
+                <Typography variant="caption" color="text.secondary">
+                  The pages are made a little smaller for the header and footer. The uploaded file itself never changes. Word and Excel files stay as they are. Set the look in Admin, PDF templates.
+                </Typography>
+              </Box>
+              <TextField label="Headings for documents written in the app" size="small" multiline minRows={3} maxRows={10} value={form.outline} onChange={set('outline')}
+                         inputProps={{ maxLength: 4000 }} placeholder={'Purpose\nScope\nProcedure'} helperText="One per line. Every new document of this type starts with them." />
               <Box>
                 <Typography variant="subtitle2">Mandatory details</Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
