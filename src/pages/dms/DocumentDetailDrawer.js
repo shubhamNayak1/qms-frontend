@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import {
   Close        as CloseIcon,
+  UploadFile   as UploadIcon,
   Download     as DownloadIcon,
   Send         as SubmitIcon,
   CheckCircle  as ApproveIcon,
@@ -51,6 +52,7 @@ import UploadDocumentDialog, { ACCESS_LEVELS } from './UploadDocumentDialog';
 import PeoplePicker from './PeoplePicker';
 import CompareDialog from './CompareDialog';
 import WriteDialog from './WriteDialog';
+import PdfDialog from './PdfDialog';
 import RelatedTab from './RelatedTab';
 import ReadingTab from './ReadingTab';
 import { AskChangeDialog } from './ChangeViews';
@@ -129,6 +131,7 @@ const ACTIONS = {
   archive: {
     label: 'Download old version', Icon: DownloadIcon, color: 'warning',
     commentLabel: 'Why is this old version needed?', required: true,
+    help: 'A PDF says on every page that this version must not be used.',
   },
   hold: {
     label: 'Legal hold', Icon: HoldIcon, color: 'warning', commentLabel: 'Why is the document needed?', required: true, keep: 'hold',
@@ -309,6 +312,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
   const [writing,      setWriting]      = useState(false);
   const [reading,      setReading]      = useState(null);   // download to confirm as read
   const [viewing,      setViewing]      = useState(false);
+  const [pdfOpen,      setPdfOpen]      = useState(false);
   const [copy,         setCopy]         = useState(null);   // copy shown in detail
 
   // Download
@@ -350,7 +354,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
     setDlError(null);
     try {
       const res = await downloadDocumentApi(doc.id, kind);
-      saveDocumentDownload(res, doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`);
+      saveDocumentDownload(res, (kind === 'SOURCE' && doc.sourceFilename) || doc.originalFilename || `${doc.docNumber}-v${doc.version}.pdf`);
       const logId = res.headers?.['x-download-log-id'];
       if (logId) {
         setDoc((d) => ({ ...d, readLogId: Number(logId) }));
@@ -439,7 +443,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
 
   // ── Render helpers ─────────────────────────────────────────────────────
   const can = (key) => !!doc?.actions?.includes(key);
-  const buttons = BUTTONS.filter(can);
+  const buttons = BUTTONS.filter(can).filter((key) => key !== 'submit' || !doc.needsPdf);   // the PDF comes first
   const reviewing = doc?.step === 'REVIEW';
   const closed = ['OBSOLETE', 'SUPERSEDED', 'WITHDRAWN'].includes(doc?.status);
   const tags = doc?.tags ? String(doc.tags).split(',').map((t) => t.trim()).filter(Boolean) : [];
@@ -582,7 +586,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
               </Alert>
             ))}
 
-            {['edit', 'write', 'newVersion', 'download', 'original', 'view', ...BUTTONS].some(can) && (
+            {['edit', 'write', 'pdf', 'newVersion', 'download', 'original', 'source', 'view', ...BUTTONS].some(can) && (
               <Box sx={{
                 px: 2.5, py: 1.5,
                 display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center',
@@ -597,6 +601,11 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
                 )}
                 {can('write') && (
                   <Button size="small" variant="outlined" startIcon={<EditIcon fontSize="small" />} onClick={() => setWriting(true)} sx={{ fontSize: '0.75rem' }}>Edit text</Button>
+                )}
+                {can('pdf') && (
+                  <Button size="small" variant={doc.needsPdf ? 'contained' : 'outlined'} startIcon={<UploadIcon fontSize="small" />} onClick={() => setPdfOpen(true)} sx={{ fontSize: '0.75rem' }}>
+                    {doc.needsPdf ? 'Add PDF' : 'Replace PDF'}
+                  </Button>
                 )}
                 {buttons.map((key) => {
                   const a = ACTIONS[key];
@@ -629,6 +638,9 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
                   </Button>
                 )}
                 <Box sx={{ flex: 1 }} />
+                {can('source') && (
+                  <Button size="small" disabled={downloading} onClick={() => handleDownload('SOURCE')}>Source file</Button>
+                )}
                 {can('original') && (
                   <Button size="small" disabled={downloading} onClick={() => handleDownload('ORIGINAL')}>Original file</Button>
                 )}
@@ -692,6 +704,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
                   {doc.submittedAt && <InfoRow label="Sent for review" value={`${formatDate(doc.submittedAt)} by ${doc.submittedByName}${doc.submissionComment ? `: ${doc.submissionComment}` : ''}`} />}
                   <InfoRow label="Approved by"     value={doc.approvedByName ? `${doc.approvedByName}, ${formatDate(doc.approvedAt)}` : null} />
                   <InfoRow label="File"            value={doc.originalFilename ? `${doc.originalFilename} (${doc.fileSizeHuman || '—'})` : null} />
+                  {doc.sourceFilename && <InfoRow label="Source file" value={`${doc.sourceFilename} (${doc.sourceSizeHuman})`} />}
                   <InfoRow label="Downloads"       value={doc.downloadCount ?? 0} />
                   <InfoRow label="Created"         value={`${formatDate(doc.createdAt)}${doc.createdBy ? ` by ${doc.createdBy}` : ''}`} />
                   <InfoRow label="Last updated"    value={formatDate(doc.updatedAt)} />
@@ -872,6 +885,8 @@ const DocumentDetailDrawer = ({ open, onClose, docId, onUpdated, onOpenDoc, onOp
       <ReadConfirmDialog reading={reading} onClose={() => setReading(null)} onConfirmed={fetchAll} />
 
       <WriteDialog doc={writing ? doc : null} onClose={() => setWriting(false)} onSaved={() => { fetchAll(); onUpdated?.('Text saved.'); }} />
+
+      <PdfDialog open={pdfOpen} doc={doc} onClose={() => setPdfOpen(false)} onDone={changed} />
 
       {/* ── Edit draft ── */}
       <UploadDocumentDialog open={editOpen} onClose={() => setEditOpen(false)} editing={doc}

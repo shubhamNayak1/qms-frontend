@@ -151,7 +151,7 @@ export const formatUserAgent = (ua) => {
  * button-disabled guards and any "is this empty?" check on rich-text values.
  */
 export const stripHtmlForRequired = (s) =>
-  String(s || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+  String(s || '').replace(/<img\b[^>]*>/gi, '[Picture]').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
 
 export const getStatusColor = (status) => {
   const map = {

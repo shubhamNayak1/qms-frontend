@@ -1,8 +1,21 @@
-import React, { useMemo, useRef } from 'react';
-import ReactQuill from 'react-quill-new';
+import React, { useMemo, useRef, useState } from 'react';
+import ReactQuill, { Quill } from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { Box, Button, Typography } from '@mui/material';
 import { uploadInlineImageApi } from '../api/dmsApi';
+import { showPicture } from './storedPictures';
+
+// Pictures of a record are fetched with the sign-in; see storedPictures.
+const QuillImage = Quill.import('formats/image');
+class StoredImage extends QuillImage {
+  static create(value) {
+    const node = super.create(value);
+    showPicture(node);
+    return node;
+  }
+}
+Quill.register('formats/image', StoredImage, true);
+const PICTURES = ['image/png', 'image/jpeg', 'image/gif'];
 
 /**
  * RichTextField — the shared WYSIWYG input used by every QMS form that
@@ -16,17 +29,12 @@ import { uploadInlineImageApi } from '../api/dmsApi';
  * clear-formatting.
  *
  * Image handling:
- *   • If an `onImageUpload(file) => Promise<string>` prop is passed, the
- *     image button opens a file picker, calls the handler (expected to
- *     POST the file somewhere and return the final URL), and inserts an
- *     <img src="<url>">. This is the pharma-grade path — images live as
- *     DMS artefacts, not binary blobs in the `TEXT` column.
- *   • Without a handler, Quill's default base64 inline insertion is used.
- *     Fine for prototypes and quick drafts; bloats the DB on long-term use.
+ *   • A chosen, pasted or dropped picture is uploaded and the text keeps
+ *     its address. `onImageUpload(file) => Promise<string>` replaces the
+ *     upload, for a caller that keeps its pictures somewhere else.
  *
  * The content is stored as HTML. The backend keeps the existing TEXT
- * columns; the PDF exporter strips HTML back to plain text until we
- * upgrade to OpenHTMLtoPDF (planned Batch R.3).
+ * columns; the PDF exporter prints plain text with the pictures in it.
  */
 const DEFAULT_TOOLBAR = [
   [{ header: [1, 2, 3, false] }],
@@ -65,39 +73,45 @@ const RichTextField = ({
   }, [value]);
   const overLimit = maxChars != null && plainLen > maxChars;
   const quillRef = useRef(null);
+  const [pictureNote, setPictureNote] = useState(null);   // { busy } or { text }
 
   // Image button handler. Opens a file picker, uploads to the DMS
   // inline-image endpoint (R.2) and inserts the returned URL at the
   // cursor. Callers can override via `onImageUpload(file) => Promise<url>`
   // if they want a different storage target (e.g. a module-specific
   // attachments bucket).
-  const imageHandler = useMemo(() => {
+  const pictures = useMemo(() => {
     const upload = onImageUpload
       ? onImageUpload
       : async (file) => {
           const { data } = await uploadInlineImageApi(file);
           return data?.data?.url || data?.url;
         };
-    return function handle() {
+    const insert = async (files) => {
+      setPictureNote({ busy: true });
+      try {
+        for (const file of files) {
+          const url = await upload(file);   // one after the other, so they keep their order
+          const editor = quillRef.current?.getEditor();
+          if (!url || !editor) continue;
+          const at = editor.getSelection(true)?.index ?? editor.getLength() - 1;
+          editor.insertEmbed(at, 'image', url, 'user');
+          editor.setSelection(at + 1);
+        }
+        setPictureNote(null);
+      } catch (err) {
+        // A caller with its own upload says itself what went wrong.
+        setPictureNote(onImageUpload ? null : { text: err.response?.data?.message || 'The picture was not added. Please try again.' });
+      }
+    };
+    const choose = () => {
       const input = document.createElement('input');
       input.setAttribute('type', 'file');
-      input.setAttribute('accept', 'image/*');
+      input.setAttribute('accept', PICTURES.join(','));
+      input.onchange = () => insert(Array.from(input.files || []));
       input.click();
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const url = await upload(file);
-          if (!url) return;
-          const editor = quillRef.current?.getEditor();
-          const range = editor?.getSelection(true);
-          editor?.insertEmbed(range?.index ?? 0, 'image', url, 'user');
-          editor?.setSelection((range?.index ?? 0) + 1);
-        } catch (err) {
-          console.error('Image upload failed', err); // eslint-disable-line no-console
-        }
-      };
     };
+    return { choose, insert };
   }, [onImageUpload]);
 
   const tableTool = (what) => {
@@ -134,8 +148,10 @@ const RichTextField = ({
     ...(tables && { table: true }),
     toolbar: {
       container: tables ? [...DEFAULT_TOOLBAR.slice(0, -1), ['table'], ...DEFAULT_TOOLBAR.slice(-1)] : DEFAULT_TOOLBAR,
-      handlers: { ...(imageHandler && { image: imageHandler }), ...(tables && { table: () => tableTool('insert') }) },
+      handlers: { image: pictures.choose, ...(tables && { table: () => tableTool('insert') }) },
     },
+    // Pasted and dropped pictures go the same way as chosen ones.
+    uploader: { mimetypes: PICTURES, handler: (range, files) => pictures.insert(files) },
     clipboard: {
       // Strip the "msoNormal" style garbage Word pastes bring in; keep
       // paragraph breaks and basic formatting. Prevents hundreds of KB
@@ -143,7 +159,7 @@ const RichTextField = ({
       matchVisual: false,
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [imageHandler, tables]);
+  }), [pictures, tables]);
 
   return (
     <Box
@@ -199,6 +215,11 @@ const RichTextField = ({
         placeholder={placeholder}
         readOnly={!!readOnly}
       />
+      {pictureNote && (
+        <Typography variant="caption" role="status" sx={{ display: 'block', mt: 0.5, color: pictureNote.busy ? 'text.secondary' : 'error.main' }}>
+          {pictureNote.busy ? 'Adding the picture…' : pictureNote.text}
+        </Typography>
+      )}
       {(error || helperText || maxChars != null) && (
         <Box sx={{ display: 'flex', alignItems: 'center', mt: 0.5 }}>
           {(error || helperText) && (

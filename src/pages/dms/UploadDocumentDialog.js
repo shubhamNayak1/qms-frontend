@@ -1,26 +1,23 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, TextField, MenuItem, Grid, Alert, Box, Typography,
-  CircularProgress, FormControlLabel, Switch, Chip, Autocomplete, Tab, Tabs,
+  CircularProgress, FormControlLabel, Switch, Autocomplete, Tab, Tabs,
 } from '@mui/material';
 import {
   CloudUpload as UploadIcon,
-  InsertDriveFile as FileIcon,
 } from '@mui/icons-material';
 import { getChangesApi, getNumbersApi, getTemplateFileApi, getTemplatesApi, saveDocumentDownload, uploadDocumentApi, uploadNewVersionApi, updateDocumentApi, getDmsPeopleApi, getWrittenApi, writeDocumentApi, writeNewVersionApi } from '../../api/dmsApi';
 import { blobErrorMessage } from '../../utils/helpers';
 import { listDepartmentsApi } from '../../api/orgApi';
 import PeoplePicker from './PeoplePicker';
+import FileDropZone, { fileProblem, isPdfFile } from './FileDropZone';
 import SectionsEditor, { fromSections, sectionsProblem, toSections } from './SectionsEditor';
 import PdfPreview from './PdfPreview';
 import { Segmented } from '../../components/ui';
 import { RISK_LEVELS, useDocTypes } from './docTypes';
 
 // ── Constants ──────────────────────────────────────────────────────────────
-/** File types DMS stores — same list as dms.upload.allowed-mime-types on the server. */
-const FILE_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg';
-
 export const ACCESS_LEVELS = [
   { value: 'PUBLIC',       label: 'Public — everyone with document access' },
   { value: 'RESTRICTED',   label: 'Restricted — only its department' },
@@ -45,52 +42,6 @@ const EMPTY_FORM = {
   publisher: '', edition: '', sourceLink: '', temporary: false, reservedNumber: '',
 };
 
-/** Same limit as the server (dms.upload.max-file-size-bytes). */
-const MAX_MB = 50;
-
-// ── File Drop Zone ─────────────────────────────────────────────────────────
-const FileDropZone = ({ file, onChange }) => {
-  const ref = useRef();
-  return (
-    <Box
-      sx={{
-        p: 2.5, border: '2px dashed', borderRadius: 2, textAlign: 'center',
-        cursor: 'pointer', transition: 'all 0.15s',
-        borderColor: file ? 'primary.main' : 'grey.300',
-        bgcolor:     file ? 'primary.50'   : 'grey.50',
-        '&:hover':   { borderColor: 'primary.main', bgcolor: 'primary.50' },
-      }}
-      onClick={() => ref.current?.click()}
-    >
-      {file ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-          <FileIcon color="primary" />
-          <Typography variant="body2" color="primary.main" fontWeight={600} noWrap sx={{ maxWidth: 300 }}>
-            {file.name}
-          </Typography>
-          <Chip
-            label={file.size < 1024 * 1024
-              ? `${(file.size / 1024).toFixed(0)} KB`
-              : `${(file.size / 1024 / 1024).toFixed(1)} MB`}
-            size="small"
-          />
-        </Box>
-      ) : (
-        <>
-          <UploadIcon sx={{ fontSize: 32, color: 'grey.400', mb: 0.5 }} />
-          <Typography variant="body2" color="text.secondary">
-            Click to select a file
-          </Typography>
-          <Typography variant="caption" color="text.disabled">
-            PDF, Word, Excel, PowerPoint, PNG or JPG, up to {MAX_MB} MB
-          </Typography>
-        </>
-      )}
-      <input ref={ref} type="file" accept={FILE_ACCEPT} hidden onChange={(e) => onChange(e.target.files[0])} />
-    </Box>
-  );
-};
-
 // ── Main Component ─────────────────────────────────────────────────────────
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
 // Optional details, saved as they are
@@ -104,6 +55,7 @@ const DATES = ['effectiveDate', 'reviewDate', 'expiryDate'];
 const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null, editing = null, request = null, write = false }) => {
   const [form,      setForm]      = useState(EMPTY_FORM);
   const [file,      setFile]      = useState(null);
+  const [pdf,       setPdf]       = useState(null);    // of a Word, Excel, … file
   const [uploading, setUploading] = useState(false);
   const [error,     setError]     = useState(null);
 
@@ -163,6 +115,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
   const needs = (key) => !!type?.requiredFields.includes(key) && !(key === 'reviewDate' && type.reviewMonths);
   const external = !!type?.external;
   const online = external && !file && !onPaper && !!form.sourceLink.trim();   // the link stands in for the file
+  const withPdf = !onPaper && !!file && !isPdfFile(file);
   const corrected = newVersionFor?.status === 'REJECTED';
 
   // Written documents go on with their text, new ones start with the headings of their type.
@@ -196,7 +149,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, source?.id]);
 
-  const reset = () => { setForm(EMPTY_FORM); setFile(null); setError(null); setOnPaper(false); setDuplicate(null); setMajor(false); setTouched(false); setPart('details'); setPreview(null); setWriting(false); };
+  const reset = () => { setForm(EMPTY_FORM); setFile(null); setPdf(null); setError(null); setOnPaper(false); setDuplicate(null); setMajor(false); setTouched(false); setPart('details'); setPreview(null); setWriting(false); };
   const finish = () => { reset(); onClose(); };
   const handleClose = () => { if (!uploading && (!writing || !touched || window.confirm('Close without saving what you wrote?'))) finish(); };
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value, ...(key === 'category' && { reservedNumber: '' }) }));
@@ -209,7 +162,8 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
     if (form.temporary && !form.expiryDate) { setError('A temporary instruction needs an expiry date.'); return; }
     if (onPaper && !writing && !form.paperLocation.trim()) { setError('Enter where the paper original is kept.'); return; }
     if (!form.title.trim())  { setPart('details'); setError('Document title is required.'); return; }
-    if (!onPaper && file && file.size > MAX_MB * 1024 * 1024) { setError(`This file is too large. Files can be up to ${MAX_MB} MB.`); return; }
+    const badFile = onPaper || writing ? null : fileProblem(file) || (withPdf ? fileProblem(pdf, true) : null);
+    if (badFile) { setError(badFile); return; }
     if (form.accessLevel === 'RESTRICTED' && !form.department.trim()) {
       setError('A restricted document needs a department: only that department can open it.'); return;
     }
@@ -263,6 +217,7 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
       }
       const fd = new FormData();
       if (!onPaper && file) fd.append('file', file);
+      if (withPdf && pdf) fd.append('pdf', pdf);
       fd.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
 
       if (isNewVersion) {
@@ -528,6 +483,14 @@ const UploadDocumentDialog = ({ open, onClose, onUploaded, newVersionFor = null,
               <TextField label="Where the paper original is kept" required fullWidth size="small" value={form.paperLocation}
                          onChange={set('paperLocation')} inputProps={{ maxLength: 300 }} placeholder="Archive room, shelf 4" />
             ) : !editing && <FileDropZone file={file} onChange={setFile} />}
+            {withPdf && (
+              <Box sx={{ mt: 2 }}>
+                <Typography variant="body2" sx={{ mb: 1 }}>
+                  <strong>PDF of this file.</strong> People read and get the PDF; {file.name} stays as its source file. You can also add the PDF later, before the review.
+                </Typography>
+                <FileDropZone pdfOnly file={pdf} onChange={setPdf} />
+              </Box>
+            )}
           </Grid>}
         </Grid>
       </DialogContent>

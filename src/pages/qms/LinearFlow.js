@@ -14,6 +14,7 @@ import { formatDate, formatDateTimeAmPm } from '../../utils/helpers';
 import QmsLineItemsSection from './QmsLineItemsSection';
 import { getWorkflowStages } from './qmsConstants';
 import RichTextField from '../../components/RichTextField';
+import SafeHtml from '../../components/SafeHtml';
 
 /**
  * LinearFlow — shared building blocks for the Round-4 linear-stage layout.
@@ -232,7 +233,7 @@ export const InitiatorSubmissionView = ({
           {record.description && (
             <Grid item xs={12}>
               <Typography variant="body2"><strong>Description:</strong></Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', pl: 1 }}>{record.description}</Typography>
+              <SafeHtml html={asHtml(record.description)} sx={{ pl: 1, typography: 'body2' }} />
             </Grid>
           )}
         </Grid>
