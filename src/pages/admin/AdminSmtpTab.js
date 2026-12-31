@@ -112,7 +112,7 @@ const AdminSmtpTab = () => {
     <Box sx={{ p: 2.5 }}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
         <EmailIcon color="action" />
-        <Typography variant="h6" fontWeight={700}>SMTP relay</Typography>
+        <Typography variant="h6" fontWeight={700}>Mail server</Typography>
         {row?.isActive ? <Chip size="small" color="success" label="Active" /> : <Chip size="small" label="Inactive" />}
         <Box sx={{ flexGrow: 1 }} />
         <Tooltip title="Reload"><IconButton onClick={load} disabled={loading}><RefreshIcon /></IconButton></Tooltip>
@@ -120,11 +120,10 @@ const AdminSmtpTab = () => {
 
       {!secretBoxAvailable && (
         <Alert severity="warning" icon={<LockIcon />} sx={{ mb: 2 }}>
-          <Typography variant="body2" fontWeight={600}>Secret key not configured</Typography>
+          <Typography variant="body2" fontWeight={600}>The password can’t be saved yet</Typography>
           <Typography variant="caption">
-            The server env var <code>QMS_SECRET_KEY</code> (base64, 32 bytes) is not set.
-            Non-password fields can still be saved, but attempting to save a password will
-            be refused by the backend.
+            This server has no key yet to store passwords safely. BaserasTech can set it up.
+            Everything else on this page can be saved.
           </Typography>
         </Alert>
       )}
@@ -157,8 +156,8 @@ const AdminSmtpTab = () => {
                 disabled={!secretBoxAvailable}
                 helperText={row?.hasPassword
                   ? 'Leave blank to keep the stored password; type a new value to replace it.'
-                  : (secretBoxAvailable ? 'Type a password to store it (AES-GCM encrypted at rest).'
-                                        : 'Password edits disabled — secret key missing.')} />
+                  : (secretBoxAvailable ? 'Stored encrypted.'
+                                        : 'Can’t be saved yet, see above.')} />
             </Stack>
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -175,16 +174,16 @@ const AdminSmtpTab = () => {
             <Stack direction="row" flexWrap="wrap" spacing={2}>
               <FormControlLabel control={<Switch checked={form.useAuth}
                 onChange={(_e, v) => setForm((f) => ({ ...f, useAuth: v }))} />}
-                label="Auth" />
+                label="Sign in to the mail server" />
               <FormControlLabel control={<Switch checked={form.useStarttls}
                 onChange={(_e, v) => setForm((f) => ({ ...f, useStarttls: v }))} />}
-                label="STARTTLS" />
+                label="Encrypt with STARTTLS" />
               <FormControlLabel control={<Switch checked={form.useSsl}
                 onChange={(_e, v) => setForm((f) => ({ ...f, useSsl: v }))} />}
-                label="SSL" />
+                label="Encrypt with SSL" />
               <FormControlLabel control={<Switch checked={form.isActive}
                 onChange={(_e, v) => setForm((f) => ({ ...f, isActive: v }))} />}
-                label="Active (ready for runtime)" />
+                label="In use" />
             </Stack>
 
             {row?.lastTestAt && (
@@ -226,7 +225,7 @@ const AdminSmtpTab = () => {
               placeholder="you@example.com" />
             <TextField label="Message (optional)" value={testMsg}
               onChange={(e) => setTestMsg(e.target.value)} fullWidth multiline minRows={3}
-              placeholder="Leave blank for a default connectivity-test body." />
+              placeholder="Leave blank for a standard test message." />
             {testResult && (
               <Alert severity={testResult.startsWith('OK') ? 'success' : 'error'}>
                 {testResult}

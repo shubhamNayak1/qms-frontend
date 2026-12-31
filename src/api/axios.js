@@ -1,6 +1,7 @@
 import axios from 'axios';
-import { getToken, removeToken, getUser } from '../utils/helpers';
-import { ROUTES } from '../utils/constants';
+import { getToken, getUser } from '../utils/helpers';
+import { forgetTypedText } from '../utils/typedForms';
+import { endSession } from './session';
 import { requestESignature } from '../components/ESignProvider';
 import {
   ESIGN_HEADER, needsSignature, describeChange, takeSignature, touchSignature, clearSignature,
@@ -84,10 +85,17 @@ const checkStillSignedIn = () => {
 apiClient.interceptors.response.use(
   (response) => {
     const sig = response.config?.headers?.[ESIGN_HEADER];
-    if (sig) touchSignature(sig);
+    if (sig) { touchSignature(sig); forgetTypedText(); }
     return response;
   },
   async (error) => {
+    // No answer at all: every screen shows the server's message, so give it one.
+    if (!error.response && error.config && !axios.isCancel(error)) {
+      error.response = { data: { message: error.code === 'ECONNABORTED'
+        ? 'The server took too long to answer. Reload the page to see whether it was done.'
+        : 'The server can’t be reached. Check your connection and try again.' } };
+      return Promise.reject(error);
+    }
     const status = error.response?.status;
     const cfg = error.config;
 
@@ -108,10 +116,9 @@ apiClient.interceptors.response.use(
     if (status === 401) {
       // A refused sign-in stays on the login page, which shows the reason.
       if (!/\/auth\/(login|captcha)/.test(url) && (!hasToken || url.includes('/auth/me'))) {
-        removeToken();
-        window.location.href = ROUTES.LOGIN;
+        endSession();
       }
-      else if (!url.includes('/auth/')) checkStillSignedIn();
+      else if (!url.includes('/auth/') || url.includes('/auth/e-sign')) checkStillSignedIn();
       // Otherwise: authenticated user hitting a locked endpoint → treat as 403, keep session
     }
     return Promise.reject(error);

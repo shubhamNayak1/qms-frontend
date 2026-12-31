@@ -56,6 +56,7 @@ import InvestigationSection from './InvestigationSection';
 import { getRecordChangeLogApi } from '../../api/auditApi';
 import { useAuth } from '../../store/AuthContext';
 import { formatDate, formatDateTime } from '../../utils/helpers';
+import { RootCauseNames } from './rootCauses';
 
 // ── API map per module ────────────────────────────────────────────────────────
 const MODULE_APIS = {
@@ -128,7 +129,7 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
           {/* Stage 15A (Batch-6) — multi-select codes from the 6M catalogue. */}
           {record.rootCauseCategoryCodes && (
             <Grid item xs={12}>
-              <Field label="Root-cause categories" value={record.rootCauseCategoryCodes} />
+              <Field label="Root-cause categories"><Typography variant="body2"><RootCauseNames codes={record.rootCauseCategoryCodes} /></Typography></Field>
             </Grid>
           )}
           <Grid item xs={12}><Field label="Corrective Action" value={record.correctiveAction} /></Grid>

@@ -185,7 +185,7 @@ const STAGE_DESCRIPTORS = {
   PENDING_ATTACHMENTS: {
     title: 'Department Attachments',
     actor: 'Action-Required Department HODs → Head of QA',
-    helper: 'Each department that flagged Action Required during Department-Wise Comments uploads a supporting document with a remark. Head QA approves each row. Once every row is APPROVED the record advances to Verification.',
+    helper: 'Each department that flagged Action Required during Department-Wise Comments uploads a supporting document with a remark. Head QA approves each row. Once every document is approved, the record can go on to closure.',
     fields: [],
     requiredFields: [],
     primary: 'approve',
@@ -1495,7 +1495,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           </Button>
         )}
 
-        {(live.edited ? live.allows('REJECTED') : status === 'PENDING_HOD') && live.canReject && (
+        {status !== 'DRAFT' && live.canReject && (
           <Tooltip title="Reject this record. The person who raised it can return it to draft, correct it and submit it again.">
             <span>
               <Button

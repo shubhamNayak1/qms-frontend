@@ -88,7 +88,7 @@ const CreateProgramDialog = ({ open, onClose, onCreated, program }) => {
             <F label="Program Code *" name="code" form={form} setForm={setForm} inputProps={{ style: { fontFamily: 'monospace' } }} />
           </Grid>
           <Grid item xs={12} sm={9}>
-            <F label="Title *" name="title" form={form} setForm={setForm} />
+            <F label="Title *" name="title" inputProps={{ maxLength: 255 }} form={form} setForm={setForm} />
           </Grid>
           <Grid item xs={12}>
             <F label="Description" name="description" form={form} setForm={setForm} multiline rows={2} />

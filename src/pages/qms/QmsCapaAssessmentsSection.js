@@ -13,6 +13,7 @@ import {
   getEcQuestionsApi, getEcAnswersApi, upsertEcAnswerApi,
 } from '../../api/qmsApi';
 import { formatDate, formatDateTime } from '../../utils/helpers';
+import { inWords } from '../../utils/helpers';
 
 /**
  * QmsCapaAssessmentsSection — post-closure CAPA effectiveness lifecycle.
@@ -246,7 +247,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                     · due {formatDate(r.dueDate)}
                   </Typography>}
                 </Typography>
-                <Chip size="small" label={r.status} color={statusColor(r.status)} />
+                <Chip size="small" label={inWords(r.status)} color={statusColor(r.status)} />
                 {r.completedByName && (
                   <Typography variant="caption" color="text.secondary">
                     by <strong>{r.completedByName}</strong>
@@ -294,7 +295,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
               )}
               {r.reviewComment && (
                 <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>
-                  <strong>QA Review ({r.reviewStatus}):</strong> {r.reviewComment}
+                  <strong>QA Review ({inWords(r.reviewStatus)}):</strong> {r.reviewComment}
                   {r.reviewedByName && (
                     <Typography component="span" variant="caption"
                                 color="text.secondary" sx={{ ml: 0.5 }}>

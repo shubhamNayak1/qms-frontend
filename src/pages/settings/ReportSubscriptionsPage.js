@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getHealthApi } from '../../api/healthApi';
 import { useSearchParams } from 'react-router-dom';
 import {
   Box, Paper, Stack, Typography, Button, Chip, IconButton, Tooltip,
@@ -68,6 +69,8 @@ const ReportSubscriptionsPage = () => {
   const [openRuns, setOpenRuns] = useState(null);
   const [runs, setRuns] = useState([]);
   const [runsBusy, setRunsBusy] = useState(false);
+  const [mail, setMail] = useState(null);   // whether this installation can send e-mail
+  useEffect(() => { getHealthApi().then((r) => setMail(!!r.data?.mail)).catch(() => {}); }, []);
 
   const [params] = useSearchParams();
   const highlightRunId = params.get('run');
@@ -193,9 +196,9 @@ const ReportSubscriptionsPage = () => {
       </Stack>
 
       <Alert severity="info" sx={{ mb: 2 }}>
-        The scheduler runs daily at 08:00 (Asia/Kolkata). Each successful
-        run emails you a link; the link opens this page with the matching
-        run already highlighted.
+        The reports are made every day at 08:00 and stay in this list.{' '}
+        {mail === false ? 'No mail server is set up on this installation, so you do not get an e-mail. Open this page to download them.'
+          : 'You get an e-mail with a link to each new report.'}
       </Alert>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

@@ -17,6 +17,7 @@ import {
   getExtensionHistoryApi,
 } from '../../api/qmsCommonApi';
 import { formatDate, formatDateTime } from '../../utils/helpers';
+import { inWords } from '../../utils/helpers';
 
 const REASON_CODES = [
   { code: 'REGULATORY',          label: 'Regulatory — authority response delayed' },
@@ -170,7 +171,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, par
                            : 'error.main',
           }}>
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-            <Chip size="small" label={status} color={STATUS_COLORS[status] || 'default'} />
+            <Chip size="small" label={inWords(status)} color={STATUS_COLORS[status] || 'default'} />
             <Typography variant="body2">
               New target date: <strong>{formatDate(data.extensionDate)}</strong>
               {data.previousTargetDate && (
@@ -314,7 +315,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, par
                       )}
                     </TableCell>
                     <TableCell>
-                      <Chip size="small" label={h.status} color={STATUS_COLORS[h.status] || 'default'} />
+                      <Chip size="small" label={inWords(h.status)} color={STATUS_COLORS[h.status] || 'default'} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -398,7 +399,7 @@ const TargetDateExtensionPanel = ({ commonSlug, recordId, currentTargetDate, par
                 <Chip size="small" label={parentRecord.recordNumber}
                       sx={{ fontFamily: 'monospace' }} />
                 {parentRecord.status && <Chip size="small" variant="outlined"
-                      label={parentRecord.status} />}
+                      label={inWords(parentRecord.status)} />}
                 {parentRecord.priority && <Chip size="small" variant="outlined"
                       label={parentRecord.priority} />}
               </Stack>

@@ -38,7 +38,7 @@ const Row = ({ icon, label, value, chip }) => (
 );
 
 const AdminVersionTab = () => {
-  const { appName, hasProduct } = useAuth();
+  const { appName, hasProduct, isSuperAdmin } = useAuth();
   const [backend, setBackend] = useState(null);
   const [error, setError]     = useState(null);
   const [loading, setLoading] = useState(false);
@@ -58,7 +58,7 @@ const AdminVersionTab = () => {
       const { data } = await getHealthApi();
       setBackend(data);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Unable to reach backend');
+      setError(err.response?.data?.message || err.message || 'The server can’t be reached.');
     } finally {
       setLoading(false);
     }
@@ -70,7 +70,7 @@ const AdminVersionTab = () => {
     <Box sx={{ p: 3 }}>
       <Typography variant="h6" fontWeight={600} sx={{ mb: 0.5 }}>About this install</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Build / deployment info. Share this with support when reporting an issue.
+        The products and version of this installation. Tell BaserasTech these numbers when you report a problem.
       </Typography>
 
       <Typography variant="overline" color="text.secondary">Products</Typography>
@@ -91,17 +91,17 @@ const AdminVersionTab = () => {
         Products are switched on by BaserasTech. The dashboard, reports, audit trail, notifications and administration are always included.
       </Typography>
 
-      <Typography variant="overline" color="text.secondary">Frontend</Typography>
+      <Typography variant="overline" color="text.secondary">Screens</Typography>
       <Grid container spacing={2} sx={{ mt: 0.5, mb: 3 }}>
-        <Row icon={<InfoIcon fontSize="small" />}    label="Application"  value={appName}  chip={mode === 'on-prem' ? 'On-prem' : 'Cloud test'} />
-        <Row icon={<CodeIcon fontSize="small" />}    label="UI version"   value={uiVersion} />
-        <Row icon={<CodeIcon fontSize="small" />}    label="UI commit"    value={uiCommit.slice(0, 12)} />
-        <Row icon={<InfoIcon fontSize="small" />}    label="UI built at"  value={uiBuilt} />
-        <Row icon={<CloudIcon fontSize="small" />}   label="API base"     value={apiBase} />
+        <Row icon={<InfoIcon fontSize="small" />}    label="Application"  value={appName}  chip={mode === 'on-prem' ? 'Own server' : 'Hosted'} />
+        <Row icon={<CodeIcon fontSize="small" />}    label="Version"   value={uiVersion} />
+        {isSuperAdmin && <Row icon={<CodeIcon fontSize="small" />} label="Commit" value={uiCommit.slice(0, 12)} />}
+        <Row icon={<InfoIcon fontSize="small" />}    label="Made on"  value={uiBuilt} />
+        {isSuperAdmin && <Row icon={<CloudIcon fontSize="small" />} label="Server address" value={apiBase} />}
       </Grid>
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant="overline" color="text.secondary">Backend</Typography>
+        <Typography variant="overline" color="text.secondary">Server</Typography>
         <Button size="small" onClick={fetchBackend} disabled={loading}>Refresh</Button>
       </Box>
 
@@ -109,13 +109,13 @@ const AdminVersionTab = () => {
 
       <Grid container spacing={2}>
         <Row icon={<CheckIcon fontSize="small" />}   label="Status"
-             value={backend?.status || (loading ? 'checking…' : 'unknown')}
+             value={backend?.status === 'UP' ? 'Running' : loading ? 'Checking…' : 'No answer'}
              chip={backend?.status === 'UP' ? 'Healthy' : null} />
-        <Row icon={<CodeIcon fontSize="small" />}    label="API version"  value={backend?.version} />
-        <Row icon={<CodeIcon fontSize="small" />}    label="API commit"   value={backend?.commit ? backend.commit.slice(0, 12) : null} />
-        <Row icon={<InfoIcon fontSize="small" />}    label="API built at" value={backend?.buildTime} />
-        <Row icon={<StorageIcon fontSize="small" />} label="Schema (Flyway)" value={backend?.schemaVersion} />
-        <Row icon={<StorageIcon fontSize="small" />} label="Database"     value={backend?.database} />
+        <Row icon={<CodeIcon fontSize="small" />}    label="Version"  value={backend?.version} />
+        {isSuperAdmin && <Row icon={<CodeIcon fontSize="small" />} label="Commit" value={backend?.commit ? backend.commit.slice(0, 12) : null} />}
+        <Row icon={<InfoIcon fontSize="small" />}    label="Made on" value={backend?.buildTime} />
+        <Row icon={<StorageIcon fontSize="small" />} label="Database version" value={backend?.schemaVersion} />
+        {isSuperAdmin && <Row icon={<StorageIcon fontSize="small" />} label="Database" value={backend?.database} />}
       </Grid>
     </Box>
   );

@@ -81,10 +81,10 @@ const ESignDialog = ({
       // qms_esignatures row) need both; the ones that don't just ignore it.
       await onSigned?.(password, comment.trim() || null);
     } catch (err) {
-      const msg = err?.response?.data?.message
-                 || err?.response?.data?.error
-                 || 'Incorrect password. Please try again.';
-      setError(msg);
+      const said = err?.response?.data?.message || err?.response?.data?.error;
+      setError(!err?.response?.status ? `${said || 'The server can’t be reached.'} Nothing was saved.`
+        : /JWT|Authentication required/i.test(said || '') ? 'Your session has ended. Sign in again. Nothing was saved.'
+        : said || 'The signature was not accepted. Please try again.');
     } finally {
       setBusy(false);
     }

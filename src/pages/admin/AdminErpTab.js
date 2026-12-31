@@ -142,16 +142,15 @@ const AdminErpTab = () => {
     <Box>
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="h6" fontWeight={700}>ERP Connectors</Typography>
-        <Chip label="SUPER_ADMIN" size="small" variant="outlined" color="primary" />
         <Box sx={{ flex: 1 }} />
         <Tooltip title="Refresh"><IconButton onClick={refresh}><RefreshIcon /></IconButton></Tooltip>
         <Button variant="contained" startIcon={<AddIcon />} onClick={openAdd}>Add connector</Button>
       </Stack>
 
       <Alert severity="info" sx={{ mb: 2 }}>
-        <strong>Credentials never land in this database.</strong> This table stores only a
-        <code> credentialRef </code>— the NAME of an environment variable. Set the actual secret
-        value in Render → Environment. Rotate it there; the connector row stays unchanged.
+        <strong>Passwords of the ERP system are not stored here.</strong> BaserasTech puts them on the
+        server under a name, and the connector only knows that name. To change a password, ask BaserasTech;
+        the connector stays as it is.
       </Alert>
 
       {error && <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>{error}</Alert>}
@@ -162,11 +161,11 @@ const AdminErpTab = () => {
             <TableRow>
               <TableCell>Code</TableCell>
               <TableCell>Kind</TableCell>
-              <TableCell>Base URL</TableCell>
-              <TableCell>Auth</TableCell>
-              <TableCell>Credential ref</TableCell>
+              <TableCell>Address</TableCell>
+              <TableCell>Sign-in</TableCell>
+              <TableCell>Name of the password</TableCell>
               <TableCell>Enabled</TableCell>
-              <TableCell>Last ping</TableCell>
+              <TableCell>Last test</TableCell>
               <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
@@ -194,8 +193,8 @@ const AdminErpTab = () => {
                 <TableCell>{r.credentialRef ? <code>{r.credentialRef}</code> : <em>—</em>}</TableCell>
                 <TableCell>
                   {r.enabled
-                    ? <Chip size="small" color="success" label="live" />
-                    : <Chip size="small" variant="outlined" label="disabled" />}
+                    ? <Chip size="small" color="success" label="On" />
+                    : <Chip size="small" variant="outlined" label="Off" />}
                 </TableCell>
                 <TableCell>
                   {r.lastPingAt
@@ -258,7 +257,7 @@ const AdminErpTab = () => {
                   value={dialog.code}
                   onChange={(e) => setDialog({ ...dialog, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })}
                   disabled={!!dialog.id}
-                  helperText={dialog.id ? 'Cannot be renamed' : 'UPPER_SNAKE — e.g. SAP_PROD'}
+                  helperText={dialog.id ? 'Cannot be renamed' : 'Capital letters and _, for example SAP_PROD'}
                 />
                 <TextField
                   select label="Kind" fullWidth required
@@ -274,26 +273,26 @@ const AdminErpTab = () => {
                 onChange={(e) => setDialog({ ...dialog, name: e.target.value })}
               />
               <TextField
-                label="Base URL" fullWidth required
+                label="Address of the server" fullWidth required
                 value={dialog.baseUrl}
                 onChange={(e) => setDialog({ ...dialog, baseUrl: e.target.value })}
                 placeholder="https://sap-prod.example.com"
-                helperText="Scheme + host only. Adapter appends the vendor-specific resource path."
+                helperText="Only the address of the server, without a path."
               />
               <Stack direction="row" spacing={2}>
                 <TextField
-                  select label="Auth method" fullWidth
+                  select label="Way to sign in" fullWidth
                   value={dialog.authMethod}
                   onChange={(e) => setDialog({ ...dialog, authMethod: e.target.value })}
                 >
                   {AUTHS.map((a) => <MenuItem key={a} value={a}>{a}</MenuItem>)}
                 </TextField>
                 <TextField
-                  label="Credential ref" fullWidth
+                  label="Name of the password" fullWidth
                   value={dialog.credentialRef || ''}
                   onChange={(e) => setDialog({ ...dialog, credentialRef: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })}
                   placeholder="SAP_PROD_TOKEN"
-                  helperText="NAME of the env var; set its value in Render."
+                  helperText="The name BaserasTech gave the password on the server."
                 />
               </Stack>
               <TextField
@@ -303,7 +302,7 @@ const AdminErpTab = () => {
                 placeholder="SAP client 100, Oracle schema, …"
               />
               <TextField
-                label="Options (JSON, optional)" fullWidth multiline minRows={2}
+                label="More settings (from BaserasTech, optional)" fullWidth multiline minRows={2}
                 value={dialog.optionsJson || ''}
                 onChange={(e) => setDialog({ ...dialog, optionsJson: e.target.value })}
                 placeholder='{"materialPath": "/api/custom/materials/{code}"}'

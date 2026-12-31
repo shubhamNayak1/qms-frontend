@@ -185,3 +185,9 @@ export const downloadFileName = (res) => {
   if (encoded) { try { return decodeURIComponent(encoded[1]); } catch { /* use the plain name */ } }
   return header.match(/filename="([^"]+)"/i)?.[1] || null;
 };
+
+/** A stored code in words: IN_PROGRESS → In progress. */
+export const inWords = (code) => {
+  const s = String(code || '').replace(/_/g, ' ').toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};

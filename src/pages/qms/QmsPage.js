@@ -18,7 +18,7 @@ import {
   MoreHoriz as MoreIcon,
   // Phase 4 Stage 9E — Bulk import.
   UploadFile as ImportIcon,
-  Download as TemplateIcon, FileDownloadOutlined as ExportIcon,
+  Download as TemplateIcon, FileDownloadOutlined as ExportIcon, LockOutlined as NoRightIcon,
 } from '@mui/icons-material';
 import { Menu, Dialog, DialogTitle, DialogContent, DialogActions, Alert } from '@mui/material';
 import { downloadBlob, exportQmsGridApi } from '../../api/qmsReportsApi';
@@ -294,7 +294,7 @@ const STATUS_FILTER_OPTS = [
 const QmsPage = () => {
   const location = useLocation();
   const navigate  = useNavigate();
-  const { user, isSuperAdmin, canQms, hasPermission } = useAuth();
+  const { user, isSuperAdmin, canQms, seesQms, hasPermission } = useAuth();
   // Super admin records aren't bound to a department, so they can always
   // Create; everyone else needs an assigned department before the Create
   // dialog will even accept a submit — show the button disabled with a
@@ -346,6 +346,7 @@ const QmsPage = () => {
   const [includeDisabled, setIncludeDisabled] = useState(false);
 
   const currentKey = TABS[tab].key;
+  const mayView = seesQms(PERMISSION_TYPES[currentKey]);
 
   const FETCH_APIS = {
     capa:           (p) => getCapasApi(p),
@@ -428,18 +429,19 @@ const QmsPage = () => {
   // Insight numbers + per-record meta — reloaded on tab change and after
   // every create / workflow action so the page never goes stale.
   const fetchInsights = useCallback(() => {
+    if (!mayView) return Promise.resolve(null);
     const rt = RECORD_TYPES[currentKey];
     getDashboardInsightsApi(rt).then((r) => setModInsights(r.data?.data || null)).catch(() => setModInsights(null));
     getDashboardInsightsApi().then((r) => setAllInsights(r.data?.data || null)).catch(() => {});
     return getQmsWorklistApi(rt).then((r) => { const w = r.data?.data || null; setWorklist(w); return w; })
       .catch(() => { setWorklist(null); return null; });
-  }, [currentKey]);
+  }, [currentKey, mayView]);
   useEffect(() => {
     setQueue(null);
     setModInsights(null);   // don't show the previous module's numbers under the new title
     setWorklist(null);
-    fetchInsights().then((w) => setQueue(w && w.myActionCount > 0 ? 'mine' : 'all'));
-  }, [fetchInsights]);
+    if (mayView) fetchInsights().then((w) => setQueue(w && w.myActionCount > 0 ? 'mine' : 'all'));
+  }, [fetchInsights, mayView]);
   const refreshAll = useCallback(() => { fetchInsights(); fetchCurrentTab(); }, [fetchInsights, fetchCurrentTab]);
 
   const openDetail = (id) => {
@@ -641,7 +643,7 @@ const QmsPage = () => {
       </Box>
 
       {/* Headline numbers for this module (placeholders until they arrive) */}
-      {(modInsights || queue == null) && (
+      {mayView && (modInsights || queue == null) && (
         <Box sx={{ mb: 2.5 }}>
           <KpiStrip
             loading={!modInsights} loadingCount={6}
@@ -675,8 +677,15 @@ const QmsPage = () => {
         </Alert>
       )}
 
+      {!mayView && (
+        <Card>
+          <EmptyState icon={<NoRightIcon />} title={`You can’t see ${modLabel} records`}
+                      text={`Your account does not have the permission to view them, so this page does not say how many there are. An admin can give it in Admin > Permissions.`} />
+        </Card>
+      )}
+
       {/* List card: queue switch + filters on top of the table */}
-      <Card sx={{ overflow: 'hidden' }}>
+      {mayView && <Card sx={{ overflow: 'hidden' }}>
         <Box sx={{ px: 2, pt: 2, pb: 1.5, display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center',
                    borderBottom: '1px solid', borderColor: UI.hairline }}>
           <Segmented
@@ -756,7 +765,7 @@ const QmsPage = () => {
             }
           />
         </Box>
-      </Card>
+      </Card>}
 
       {/* ── Record Detail Drawer ── */}
       <RecordDetailDrawer
