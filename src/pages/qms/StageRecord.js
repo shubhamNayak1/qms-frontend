@@ -5,6 +5,7 @@ import { formatDate, formatDateTimeAmPm, stripHtmlForRequired } from '../../util
 import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import { MODULE_META, STATUS_LABELS, getWorkflowStages } from './qmsConstants';
 import { StageSection } from './LinearFlow';
+import { ChangeDocument } from './DmsDocumentLink';
 import QmsLineItemsSection from './QmsLineItemsSection';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 
@@ -248,6 +249,7 @@ export const PastStage = ({ moduleKey, stage, record, currentUser }) => {
   return (
     <>
       <StageFields moduleKey={moduleKey} stageKey={stage.key} record={record} />
+      {stage.key === 'DRAFT' && moduleKey === 'changeControl' && <Box sx={{ mt: 1.2 }}><ChangeDocument record={record} /></Box>}
       {stage.key === 'DRAFT' && record.id && (
         <Box sx={{ mt: 1.5 }}>
           <QmsLineItemsSection commonSlug={slug} recordId={record.id} readOnly hideEmpty />

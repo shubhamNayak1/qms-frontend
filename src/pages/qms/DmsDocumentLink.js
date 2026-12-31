@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Chip, Tooltip } from '@mui/material';
+import { Chip, Tooltip, Typography } from '@mui/material';
 import { Download as DownloadIcon } from '@mui/icons-material';
 import { downloadDocumentApi, saveDocumentDownload } from '../../api/dmsApi';
 import { blobErrorMessage, downloadFileName } from '../../utils/helpers';
@@ -30,6 +30,18 @@ const DmsDocumentLink = ({ id, number, version, title }) => {
             color={error ? 'error' : 'primary'} icon={<DownloadIcon fontSize="small" />}
             label={error || `${number} v${version || '?'}`} />
     </Tooltip>
+  );
+};
+
+/** What was attached when a change control was raised. A document this person may not open shows without a link. */
+export const ChangeDocument = ({ record }) => {
+  const { initialAttachmentDmsId: id, initialAttachmentDmsNumber: number, initialAttachmentDmsVersion: version, initialAttachmentDmsTitle: title } = record;
+  if (!number) return null;
+  return (
+    <Typography variant="body2" component="div" sx={{ wordBreak: 'break-word' }}>
+      <strong>{version ? 'DMS Document' : 'Attachment'}:</strong>{' '}
+      {id ? <DmsDocumentLink id={id} number={number} version={version} title={title} /> : version && `${number} v${version}`} {title}
+    </Typography>
   );
 };
 
