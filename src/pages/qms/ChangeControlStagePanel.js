@@ -4,7 +4,8 @@ import {
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
 } from '@mui/material';
 import ESignDialog from '../../components/ESignDialog';
-import DmsDocumentLink from './DmsDocumentLink';
+import DmsDocumentLink, { ChangeDocument } from './DmsDocumentLink';
+import { DocumentPicker } from '../dms/ChangeViews';
 import {
   Save as SaveIcon, ArrowForward as ForwardIcon, Cancel as RejectIcon,
 } from '@mui/icons-material';
@@ -223,15 +224,6 @@ const FIELD_LABELS = {
   initialRiskAssessment: 'Initial Risk Assessment Narrative',
 };
 
-/** What the initiator attached when raising the change: a DMS document opens on click, anything else is shown as typed. */
-const InitialAttachment = ({ record }) => (record.initialAttachmentDmsId ? (
-  <>
-    <DmsDocumentLink id={record.initialAttachmentDmsId} number={record.initialAttachmentDmsNumber}
-                     version={record.initialAttachmentDmsVersion} title={record.initialAttachmentDmsTitle} />
-    {record.initialAttachmentDmsTitle && ` ${record.initialAttachmentDmsTitle}`}
-  </>
-) : (record.initialAttachmentDmsTitle || record.initialAttachmentDmsNumber));
-
 // ── Field renderer ─────────────────────────────────────────────────
 const FieldEditor = ({ name, form, setForm, xs = 12 }) => {
   const set = (val) => setForm((p) => ({ ...p, [name]: val }));
@@ -446,7 +438,16 @@ const FieldEditor = ({ name, form, setForm, xs = 12 }) => {
 // fields (Title, Product/Material Name + Code, Change Type, Reason
 // for Change) become editable TextFields bound to the panel form
 // state. Line items render via QmsLineItemsSection in edit mode.
+/** The DMS document as the picker holds it. */
+const documentOf = (record) => (record.initialAttachmentDmsVersion ? {
+  id: Number(record.initialAttachmentRef), docNumber: record.initialAttachmentDmsNumber, version: record.initialAttachmentDmsVersion,
+  title: record.initialAttachmentDmsTitle, mayOpen: !!record.initialAttachmentDmsId,
+} : null);
+// An older record can hold a file or a typed reference here instead; that stays as it is.
+const picksDocument = (record, hasProduct) => hasProduct('DMS') && (!record.initialAttachmentRef || !!documentOf(record));
+
 const DraftEditView = ({ record, form, setForm, fields }) => {
+  const { hasProduct } = useAuth();
   const dash = (v) => (v == null || v === '' ? '—' : v);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const isResend = (record?.resendCount ?? 0) > 0;
@@ -530,13 +531,20 @@ const DraftEditView = ({ record, form, setForm, fields }) => {
                          onChange={(v) => setForm((f) => ({ ...f, changeReason: v }))} />
         </Grid>
 
-        {record.initialAttachmentDmsNumber && (
-          <Grid item xs={12}>
-            <Typography variant="body2">
-              <strong>Initial Attachment:</strong> <InitialAttachment record={record} />
-            </Typography>
-          </Grid>
-        )}
+        {picksDocument(record, hasProduct) ? (
+          <>
+            <Grid item xs={12} sm={8}>
+              <DocumentPicker label="DMS Document (optional)" value={form.document ?? null}
+                              onChange={(d) => setForm((f) => ({ ...f, document: d }))} />
+            </Grid>
+            <Grid item xs={12} sm={4} sx={{ display: 'flex', alignItems: 'center' }}>
+              {form.document && (form.document.mayOpen === false
+                ? <Typography variant="body2">{form.document.docNumber} v{form.document.version}</Typography>
+                : <DmsDocumentLink id={form.document.id} number={form.document.docNumber}
+                                   version={form.document.version} title={form.document.title} />)}
+            </Grid>
+          </>
+        ) : <Grid item xs={12}><ChangeDocument record={record} /></Grid>}
       </Grid>
 
       {record?.id && (
@@ -625,6 +633,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       productMaterialCode:          record.productMaterialCode ?? '',
       changeType:                   record.changeType ?? '',
       changeReason:                 record.changeReason ?? '',
+      document:                     documentOf(record),
       initialAssessment:            record.initialAssessment ?? '',
       // Round-N (2026-07-04) tester CC-Point-2 · Issues 1 + 2.
       impactOnQualification:        !!record.impactOnQualification,
@@ -868,6 +877,9 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           productMaterialCode: form.productMaterialCode ?? '',
           changeType:          form.changeType ?? '',
           changeReason:        form.changeReason ?? '',
+          ...((form.document?.id ?? null) !== (documentOf(record)?.id ?? null) && {
+            initialAttachmentRef: form.document ? String(form.document.id) : '',
+          }),
         });
       }
 
