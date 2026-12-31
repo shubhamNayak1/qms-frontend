@@ -74,7 +74,7 @@ const ESignDialog = ({
       });
       // Token the change request carries (X-ESign-Token); see api/esignSession.
       const d = res?.data?.data;
-      setSignature(d?.signatureToken, d?.expiresInSeconds);
+      setSignature(d?.signatureToken, d?.expiresInSeconds, password);
       // success — hand the password + comment up to the caller.
       // Callers that pipe the signed workflow call into a single server-side
       // transition (which re-checks the password and writes the dedicated

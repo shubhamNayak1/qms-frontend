@@ -211,7 +211,7 @@ const TABS = [
   { key: 'policy', group: 'compliance', label: 'Policies', icon: <PolicyIcon />, perms: ['PASSWORD_POLICY_MANAGE','TCD_POLICY_MANAGE'], Component: AdminPolicyTab,
     description: 'Password and target-closure-date policies.', other: 'Password policy.' },
   { key: 'security', group: 'compliance', label: 'Security', icon: <SecurityIcon />, perms: ['ROLE_MANAGE'], Component: AdminSecuritySettingsTab,
-    description: 'CAPTCHA threshold, account lockout and password expiry.' },
+    description: 'CAPTCHA threshold and password expiry.' },
   // Retention + ALCOA+: SUPER_ADMIN or QA_MANAGER; DSAR: SUPER_ADMIN or DPO (server-side).
   { key: 'retention', product: 'QMS', group: 'compliance', label: 'Retention', icon: <RetentionIcon />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'], Component: AdminRetentionTab,
     description: 'How long each record type is kept, and legal holds.' },

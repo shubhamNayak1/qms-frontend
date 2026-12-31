@@ -62,6 +62,10 @@ export const CERT_STATUS_COLORS = { ACTIVE: 'success', EXPIRED: 'default', REVOK
 
 // ── Program Workflow Transitions ──────────────────────────────────────────────
 // action = URL segment for POST /programs/{id}/{action}
+// Content, exam and settings change only in a draft; a revision is reviewed again.
+const REVISE = { action: 'revise', label: 'Revise', color: 'default', requireReason: true };
+export const isEditable = (status) => ['DRAFT', 'REJECTED'].includes(status);
+
 export const PROGRAM_TRANSITIONS = {
   DRAFT:        [{ action: 'raise-review', label: 'Submit for Review',   color: 'primary' }],
   REJECTED:     [{ action: 'raise-review', label: 'Resubmit for Review', color: 'warning' }],
@@ -69,8 +73,8 @@ export const PROGRAM_TRANSITIONS = {
     { action: 'approve', label: 'Approve', color: 'success' },
     { action: 'reject',  label: 'Reject',  color: 'error',   requireReason: true },
   ],
-  APPROVED:  [{ action: 'plan',     label: 'Mark as Planned', color: 'primary',   note: 'Requires at least one session, except for self-study' }],
-  PLANNED:   [{ action: 'activate', label: 'Activate',        color: 'success' }],
-  ACTIVE:    [{ action: 'complete', label: 'Mark Completed',  color: 'secondary' }],
+  APPROVED:  [{ action: 'plan',     label: 'Mark as Planned', color: 'primary',   note: 'Requires at least one session, except for self-study' }, REVISE],
+  PLANNED:   [{ action: 'activate', label: 'Activate',        color: 'success' }, REVISE],
+  ACTIVE:    [{ action: 'complete', label: 'Mark Completed',  color: 'secondary' }, REVISE],
   COMPLETED: [{ action: 'archive',  label: 'Archive',         color: 'default'   }],
 };

@@ -10,24 +10,28 @@ import {
   Add as AddIcon, CheckCircle as CheckIcon, Cancel as CancelIcon,
   Article as DocIcon, VideoLibrary as VideoIcon, Link as LinkIcon,
   CalendarMonth as CalIcon, Badge as MandatoryIcon,
-  WarningAmber as RejectIcon,
+  WarningAmber as RejectIcon, Edit as EditIcon, HowToReg as AttendanceIcon,
 } from '@mui/icons-material';
 import { DocumentPicker } from '../dms/ChangeViews';
 import { addDocumentLinkApi, retrainOnNewVersionApi, getProgramByIdApi, getProgramSessionsApi, raiseReviewApi, approveProgramApi,
   rejectProgramApi, planProgramApi, activateProgramApi,
-  completeProgramApi, archiveProgramApi, cancelSessionApi, completeSessionApi } from '../../api/lmsApi';
+  completeProgramApi, archiveProgramApi, reviseProgramApi, cancelSessionApi, completeSessionApi } from '../../api/lmsApi';
 import { formatDate } from '../../utils/helpers';
 import {
   PROGRAM_STATUS_COLORS, PROGRAM_STATUS_LABELS,
   TRAINING_TYPE_COLORS, TRAINING_TYPE_LABELS,
-  TRAINING_SUBTYPE_LABELS, PROGRAM_TRANSITIONS,
+  TRAINING_SUBTYPE_LABELS, PROGRAM_TRANSITIONS, isEditable,
 } from './lmsConstants';
 import SessionDialog from './SessionDialog';
+import AttendanceDialog from './AttendanceDialog';
+import CreateProgramDialog from './CreateProgramDialog';
 import AddMaterial from './AddMaterial';
 import AssessmentSetupPanel from './AssessmentSetupPanel';
 import { useAuth } from '../../store/AuthContext';
 
 const CONTENT_ICONS = { DOCUMENT: <DocIcon fontSize="small" />, VIDEO: <VideoIcon fontSize="small" />, default: <LinkIcon fontSize="small" /> };
+
+const SESSION_LABELS = { SCHEDULED: 'Scheduled', IN_PROGRESS: 'Held', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
 
 const InfoRow = ({ label, value }) => value ? (
   <Box sx={{ display: 'flex', gap: 1, mb: 0.5 }}>
@@ -36,32 +40,34 @@ const InfoRow = ({ label, value }) => value ? (
   </Box>
 ) : null;
 
-// ── Reject Reason Dialog ──────────────────────────────────────────────────────
-const RejectDialog = ({ open, onClose, onConfirm }) => {
+// ── Reason dialog (reject, revise, cancel a session) ──────────────────────────
+const ReasonDialog = ({ ask, onClose }) => {
   const [reason, setReason] = useState('');
   const [busy,   setBusy]   = useState(false);
   const [err,    setErr]    = useState(null);
+  useEffect(() => { setReason(''); setErr(null); }, [ask]);
 
   const handleConfirm = async () => {
-    if (!reason.trim()) { setErr('Reason is required.'); return; }
+    if (!reason.trim()) { setErr('A reason is required.'); return; }
     setBusy(true); setErr(null);
-    try { await onConfirm(reason); onClose(); }
-    catch (e) { setErr(e.response?.data?.message || 'Failed.'); }
+    try { await ask.run(reason.trim()); onClose(); }
+    catch (e) { setErr(e.response?.data?.message || 'This was not saved.'); }
     finally { setBusy(false); }
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Rejection Reason</DialogTitle>
+    <Dialog open={!!ask} onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>{ask?.title}</DialogTitle>
       <DialogContent>
-        {err && <Alert severity="error" sx={{ mb: 1 }}>{err}</Alert>}
+        {ask?.text && <Typography variant="body2" color="text.secondary">{ask.text}</Typography>}
+        {err && <Alert severity="error" sx={{ my: 1 }}>{err}</Alert>}
         <TextField label="Reason *" multiline rows={3} fullWidth size="small" value={reason}
-          onChange={(e) => setReason(e.target.value)} sx={{ mt: 1 }} />
+          onChange={(e) => setReason(e.target.value)} sx={{ mt: 1.5 }} />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button variant="contained" color="error" onClick={handleConfirm} disabled={busy}>
-          {busy ? <CircularProgress size={16} /> : 'Reject'}
+        <Button onClick={onClose} disabled={busy}>Back</Button>
+        <Button variant="contained" color={ask?.color || 'primary'} onClick={handleConfirm} disabled={busy}>
+          {busy ? <CircularProgress size={16} /> : ask?.button}
         </Button>
       </DialogActions>
     </Dialog>
@@ -70,13 +76,15 @@ const RejectDialog = ({ open, onClose, onConfirm }) => {
 
 // ── Main Drawer ───────────────────────────────────────────────────────────────
 const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage }) => {
-  const { hasProduct } = useAuth();
+  const { hasProduct, hasRole, user } = useAuth();
   const [program,  setProgram]  = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loading,  setLoading]  = useState(false);
   const [error,    setError]    = useState(null);
   const [actBusy,  setActBusy]  = useState(null); // action key being processed
-  const [rejectOpen,  setRejectOpen]  = useState(false);
+  const [ask, setAsk] = useState(null);           // what needs a reason
+  const [editing, setEditing] = useState(false);
+  const [attendance, setAttendance] = useState(null);   // the session
   const [sessionDialogOpen, setSessionDialogOpen] = useState(false);
   const [editSession, setEditSession] = useState(null);
 
@@ -108,13 +116,12 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
     catch (err) { setError(err.response?.data?.message || 'This was not saved.'); return false; }
   };
 
-  const handleAction = async (action, extra) => {
+  const handleAction = async (action) => {
     setActBusy(action); setError(null);
     try {
       const apiMap = {
         'raise-review': () => raiseReviewApi(programId),
         'approve':       () => approveProgramApi(programId),
-        'reject':        () => rejectProgramApi(programId, extra),
         'plan':          () => planProgramApi(programId),
         'activate':      () => activateProgramApi(programId),
         'complete':      () => completeProgramApi(programId),
@@ -131,11 +138,27 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
   };
 
   const handleSessionAction = async (sessionId, actionFn) => {
+    setError(null);
     try { await actionFn(sessionId); await load(); }
-    catch { setError('Session action failed.'); }
+    catch (e) { setError(e.response?.data?.message || 'The session was not changed.'); }
   };
 
-  const transitions = program ? (PROGRAM_TRANSITIONS[program.status] || []) : [];
+  const withReason = (call) => async (reason) => { await call(reason); await load(); onUpdated?.(); };
+  const askFor = (action) => setAsk(action === 'revise' ? {
+    title: 'Revise this program', button: 'Revise',
+    text: 'It becomes a draft again. Nobody can start it or take its exam until it is reviewed and approved again.',
+    run: withReason((r) => reviseProgramApi(programId, r)),
+  } : {
+    title: 'Reject this program', button: 'Reject', color: 'error', run: withReason((r) => rejectProgramApi(programId, r)),
+  });
+
+  // Content, exam and settings change only in a draft.
+  const canEdit = canManage && isEditable(program?.status);
+  const canSchedule = canManage && ['APPROVED', 'PLANNED', 'ACTIVE'].includes(program?.status);
+  // A second person approves: Head QA or the site head, but never who wrote it or handed it in.
+  const approver = !!user?.qaHead || ['QA_HEAD', 'QA_MANAGER', 'SITE_HEAD'].some(hasRole);
+  const transitions = (PROGRAM_TRANSITIONS[program?.status] || [])
+    .filter((t) => (['approve', 'reject'].includes(t.action) ? approver && (t.action === 'reject' || !program.ownWork) : canManage));
   const compRate = program?.complianceRate != null ? `${program.complianceRate.toFixed(1)}%` : '—';
 
   return (
@@ -172,6 +195,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
               )}
             </Box>
             <Box sx={{ display: 'flex', gap: 0.5 }}>
+              {canEdit && <Button size="small" startIcon={<EditIcon />} onClick={() => setEditing(true)}>Edit</Button>}
               <Tooltip title="Refresh"><IconButton size="small" onClick={load} disabled={loading}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
               <Tooltip title="Close"><IconButton size="small" onClick={onClose}><CloseIcon fontSize="small" /></IconButton></Tooltip>
             </Box>
@@ -242,14 +266,14 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                 <Typography variant="subtitle2" fontWeight={700}>
                   Sessions <Chip label={sessions.length} size="small" sx={{ ml: 0.5 }} />
                 </Typography>
-                {canManage && (
+                {canSchedule && (
                   <Button size="small" startIcon={<AddIcon />} onClick={() => { setEditSession(null); setSessionDialogOpen(true); }}>
                     Add Session
                   </Button>
                 )}
               </Box>
               {sessions.length === 0 ? (
-                <Typography variant="caption" color="text.disabled">No sessions yet.</Typography>
+                <Typography variant="caption" color="text.disabled">{canManage && !canSchedule && isEditable(program.status) ? 'Sessions are added after the program is approved.' : 'No sessions yet.'}</Typography>
               ) : (
                 <List dense disablePadding>
                   {sessions.map((s) => (
@@ -264,21 +288,30 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                             {[s.startTime, s.endTime].filter(Boolean).join(' – ')}
                             {s.venue ? ` · ${s.venue}` : ''}
                             {s.trainerName ? ` · ${s.trainerName}` : ''}
+                            {s.presentCount ? ` · ${s.presentCount} present` : ''}
                           </Typography>
                         }
                       />
-                      <Chip label={s.status} size="small"
+                      <Chip label={SESSION_LABELS[s.status] || s.status} size="small"
                         color={s.status === 'COMPLETED' ? 'success' : s.status === 'CANCELLED' ? 'error' : 'default'}
                         sx={{ fontSize: 10, mr: 0.5 }} />
-                      {canManage && s.status === 'SCHEDULED' && (
+                      {canManage && s.status !== 'CANCELLED' && (
+                        <Tooltip title="Attendance">
+                          <IconButton size="small" color="primary" aria-label="Attendance" onClick={() => setAttendance(s)}><AttendanceIcon fontSize="small" /></IconButton>
+                        </Tooltip>
+                      )}
+                      {canManage && ['SCHEDULED', 'IN_PROGRESS'].includes(s.status) && (
                         <>
+                          <Tooltip title="Edit session">
+                            <IconButton size="small" aria-label="Edit session" onClick={() => { setEditSession(s); setSessionDialogOpen(true); }}><EditIcon fontSize="small" /></IconButton>
+                          </Tooltip>
                           <Tooltip title="Mark Complete">
                             <IconButton size="small" color="success" onClick={() => handleSessionAction(s.id, completeSessionApi)}>
                               <CheckIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="Cancel">
-                            <IconButton size="small" color="error" onClick={() => handleSessionAction(s.id, (id) => cancelSessionApi(id, 'Cancelled'))}>
+                            <IconButton size="small" color="error" onClick={() => setAsk({ title: 'Cancel this session', button: 'Cancel session', color: 'error', run: withReason((r) => cancelSessionApi(s.id, r)) })}>
                               <CancelIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
@@ -296,7 +329,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                   <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
                     Materials <Chip label={program.contents?.length || 0} size="small" sx={{ ml: 0.5 }} />
                   </Typography>
-                  {canManage && !['COMPLETED', 'ARCHIVED'].includes(program.status) && <AddMaterial key={program.id} programId={program.id} save={saveLink} />}
+                  {canEdit && <AddMaterial key={program.id} programId={program.id} save={saveLink} />}
                   <List dense disablePadding>
                     {(program.contents || []).map((c) => (
                       <ListItem key={c.id} disableGutters sx={{ mb: 0.25 }}>
@@ -321,7 +354,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                     <Typography variant="subtitle2" fontWeight={700}>
                       Linked Documents <Chip label={program.documentLinks?.length || 0} size="small" sx={{ ml: 0.5 }} />
                     </Typography>
-                    {canManage && !linking && <Button size="small" startIcon={<AddIcon />} onClick={() => setLinking(true)}>Link Document</Button>}
+                    {canEdit && !linking && <Button size="small" startIcon={<AddIcon />} onClick={() => setLinking(true)}>Link Document</Button>}
                   </Box>
                   {linking && (
                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
@@ -341,7 +374,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                         {d.dmsDocTitle && <Typography variant="caption" color="text.secondary">· {d.dmsDocTitle}</Typography>}
                         <Box sx={{ flex: 1 }} />
                         <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="caption">Train again</Typography>}
-                                          control={<Switch size="small" disabled={!canManage} checked={!!d.triggerReviewOnUpdate} onChange={(e) => { const on = e.target.checked; saveLink(() => retrainOnNewVersionApi(program.id, d.id, on)); }} />} />
+                                          control={<Switch size="small" disabled={!canEdit} checked={!!d.triggerReviewOnUpdate} onChange={(e) => { const on = e.target.checked; saveLink(() => retrainOnNewVersionApi(program.id, d.id, on)); }} />} />
                       </Box>
                     ))}
                   </Stack>
@@ -353,6 +386,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                 <AssessmentSetupPanel
                   programId={program.id}
                   programExamEnabled={program.examEnabled}
+                  readOnly={!canEdit}
                 />
               )}
 
@@ -380,7 +414,10 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
         </Box>
 
         {/* ── Workflow Actions Footer ── */}
-        {canManage && transitions.length > 0 && (
+        {approver && program?.status === 'UNDER_REVIEW' && program.ownWork && (
+          <Alert severity="info" sx={{ mx: 2.5, mb: 1 }}>You wrote or handed in this program, so somebody else must approve it.</Alert>
+        )}
+        {transitions.length > 0 && (
           <Box sx={{ px: 2.5, py: 2, borderTop: '1px solid', borderColor: 'divider' }}>
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>Actions</Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
@@ -391,7 +428,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                   variant={t.color === 'error' ? 'outlined' : 'contained'}
                   color={t.color === 'default' ? 'inherit' : t.color}
                   disabled={!!actBusy}
-                  onClick={() => t.requireReason ? setRejectOpen(true) : handleAction(t.action)}
+                  onClick={() => t.requireReason ? askFor(t.action) : handleAction(t.action)}
                   startIcon={actBusy === t.action ? <CircularProgress size={14} /> : null}
                 >
                   {t.label}
@@ -407,12 +444,11 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
         )}
       </Drawer>
 
-      {/* Reject reason dialog */}
-      <RejectDialog
-        open={rejectOpen}
-        onClose={() => setRejectOpen(false)}
-        onConfirm={(reason) => handleAction('reject', reason)}
-      />
+      <ReasonDialog ask={ask} onClose={() => setAsk(null)} />
+      <CreateProgramDialog open={editing} program={program} onClose={() => setEditing(false)}
+                           onCreated={() => { setEditing(false); load(); onUpdated?.(); }} />
+      <AttendanceDialog session={attendance} programId={programId} onClose={() => setAttendance(null)}
+                        onSaved={() => { load(); onUpdated?.(); }} />
 
       {/* Session dialog */}
       <SessionDialog

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Drawer, Box, Typography, IconButton, Tooltip, Divider,
   Chip, Stack, CircularProgress, Alert, List, ListItem,
-  ListItemText, Button,
+  ListItemText, Button, Tabs, Tab,
 } from '@mui/material';
 import {
   Close as CloseIcon,
@@ -15,6 +15,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { getNotificationsApi } from '../api/notificationApi';
+import MessageHistory from './MessageHistory';
 import { formatDate } from '../utils/helpers';
 import { ROUTES } from '../utils/constants';
 
@@ -129,6 +130,7 @@ const NotificationPanel = ({ open, onClose }) => {
 
   // Active filter: 'ALL' | 'CRITICAL' | 'WARNING' | 'INFO' | category key
   const [filter, setFilter] = useState('ALL');
+  const [tab, setTab] = useState(0);
 
   const fetchData = useCallback(() => {
     setLoading(true);
@@ -140,7 +142,7 @@ const NotificationPanel = ({ open, onClose }) => {
   }, []);
 
   useEffect(() => {
-    if (open) { fetchData(); setFilter('ALL'); }
+    if (open) { fetchData(); setFilter('ALL'); setTab(0); }
   }, [open, fetchData]);
 
   const handleNavigate = (link) => {
@@ -222,8 +224,13 @@ const NotificationPanel = ({ open, onClose }) => {
           </Box>
         </Box>
 
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ minHeight: 36, mb: tab === 0 ? 1.25 : -2, '& .MuiTab-root': { minHeight: 36, py: 0.5, textTransform: 'none' } }}>
+          <Tab label="To do" />
+          <Tab label="History" />
+        </Tabs>
+
         {/* Severity summary */}
-        {data && (
+        {tab === 0 && data && (
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             <Chip
               icon={<CriticalIcon />}
@@ -256,7 +263,7 @@ const NotificationPanel = ({ open, onClose }) => {
         )}
 
         {/* Category filter */}
-        {cats.length > 0 && (
+        {tab === 0 && cats.length > 0 && (
           <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
             {cats.map((cat) => (
               <Chip
@@ -273,8 +280,10 @@ const NotificationPanel = ({ open, onClose }) => {
         )}
       </Box>
 
+      {tab === 1 && <MessageHistory onOpen={(to) => { onClose(); setTimeout(() => navigate(to), 150); }} />}
+
       {/* ── Body ── */}
-      <Box sx={{ flex: 1, overflow: 'auto', px: 1.5, py: 1 }}>
+      <Box sx={{ display: tab === 0 ? 'block' : 'none', flex: 1, overflow: 'auto', px: 1.5, py: 1 }}>
         {loading && (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
             <CircularProgress size={28} />

@@ -119,11 +119,10 @@ const ResultPanel = ({ result, programTitle, onClose, onRetry, canRetry }) => {
       <Box sx={{ textAlign: 'center', py: 3 }}>
         <QuizIcon sx={{ fontSize: 56, color: 'warning.main', mb: 1 }} />
         <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
-          Submitted for Manual Review
+          Handed in
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Your answer contains SHORT_ANSWER questions that require manual grading by a manager.
-          You'll be notified once reviewed.
+          Your written answers are marked by a person. The result appears under My training afterwards.
         </Typography>
         <Button variant="outlined" onClick={onClose}>Close</Button>
       </Box>

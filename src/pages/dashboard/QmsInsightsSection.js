@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Grid, Card, Typography, Box, Button } from '@mui/material';
+import { Grid, Card, Typography, Box, Button, MenuItem, TextField } from '@mui/material';
 import {
   ErrorOutline as OverdueIcon, Schedule as SoonIcon, TaskAlt as ClosedIcon,
   Inventory2Outlined as OpenIcon, Speed as OnTimeIcon, Timelapse as CycleIcon,
@@ -8,7 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { statusText } from '../../components/StatusChip';
 import { ROUTES } from '../../utils/constants';
-import { TrendChart, BarList, ColumnChart, VIZ } from './charts';
+import { TrendChart, BarList, ColumnChart, SmallTrends, VIZ } from './charts';
 import PersonalCalendar from './PersonalCalendar';
 import { Panel, Kpi } from '../../components/ui';
 
@@ -91,7 +91,7 @@ export const DashboardHero = ({ name, roleLine, calendar, onPick }) => {
  * Dashboard overview: KPI strip, trend and "where work waits" on the left,
  * the personal schedule plus ageing / department load on the right.
  */
-const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) => {
+const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView, department, onDepartment }) => {
   const navigate = useNavigate();
   const [trendTable, setTrendTable] = useState(false);
   const k = data?.kpis || {};
@@ -107,6 +107,11 @@ const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) =>
     .map((m) => ({ label: MODULE_LABEL[m.module] || m.module, value: m.open, accent: m.overdue, accentLabel: 'overdue', module: m.module }));
   const depts = (data?.byDepartment || []).map((d) => ({ label: d.department, value: d.open, accent: d.overdue, accentLabel: 'overdue' }));
   const aging = (data?.aging || []).map((a) => ({ label: a.bucket, value: a.count }));
+
+  const byType = Object.keys(MODULE_LABEL).filter((m) => data?.raisedByModule?.[m])
+    .map((m) => ({ label: MODULE_LABEL[m], values: data.raisedByModule[m] }));
+  const causes = (data?.topCauses || []).map((c) => ({ label: c.label, value: c.count }));
+  const repeats = (data?.repeatProblems || []).map((c) => ({ label: c.label, value: c.count }));
 
   const kpis = data ? [
     { key: 'open', icon: <OpenIcon />, label: 'Open records', value: k.open ?? 0,
@@ -129,9 +134,17 @@ const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) =>
       <Grid item xs={12} lg={8} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, '& > *': { flexShrink: 0 }, '& > .MuiCard-root': { height: 'auto' } }}>
         {data && (
           <Card>
-            <Box sx={{ px: 2.5, pt: 2, display: 'flex', alignItems: 'baseline', gap: 1 }}>
+            <Box sx={{ px: 2.5, pt: 2, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <Typography variant="h6">Quality at a glance</Typography>
-              <Typography variant="caption" color="text.secondary">{data.scope}</Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{department || data.scope}</Typography>
+              {((data.departments || []).length > 1 || department) && (
+                <TextField select size="small" value={department} onChange={(e) => onDepartment(e.target.value)}
+                           SelectProps={{ displayEmpty: true }} sx={{ minWidth: 190, '& .MuiInputBase-input': { py: 0.6 } }}
+                           inputProps={{ 'aria-label': 'Department for the numbers and charts' }}>
+                  <MenuItem value="">All departments</MenuItem>
+                  {(data.departments || []).map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
+                </TextField>
+              )}
             </Box>
             <Box sx={{
               display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, p: 0.75,
@@ -166,6 +179,27 @@ const QmsInsightsSection = ({ data, calendar, scheduleView, onScheduleView }) =>
           >
             <TrendChart data={trend} showTable={trendTable} height={230} />
           </Panel>
+        )}
+
+        {data && (
+          <Panel title="Raised by type" subtitle="New records per week, last 12 weeks" sx={{ height: 'auto' }}>
+            <SmallTrends rows={byType} weeks={trend.map((w) => w.weekStart)} />
+          </Panel>
+        )}
+
+        {data && (
+          <Grid container spacing={2.5}>
+            <Grid item xs={12} md={6}>
+              <Panel title="Most frequent causes" subtitle="Root causes named in CAPAs, last 12 months">
+                <BarList rows={causes} emptyText="No root causes named yet." />
+              </Panel>
+            </Grid>
+            <Grid item xs={12} md={6}>
+              <Panel title="Repeat problems" subtitle="Repeated deviations, and complaints on the same product, last 12 months">
+                <BarList rows={repeats} emptyText="Nothing came back in the last 12 months." />
+              </Panel>
+            </Grid>
+          </Grid>
         )}
 
         {data && (

@@ -1,5 +1,6 @@
 import apiClient from './axios';
 import { requestESignature } from '../components/ESignProvider';
+import { takeSignedPassword } from './esignSession';
 
 // ── Workflow actions ──────────────────────────────────────────────────────
 // Every workflow action is e-signed (21 CFR Part 11) and carries its remark
@@ -12,6 +13,9 @@ const ACTION_MEANING = {
 };
 const ensureSignature = async (sig, meaning) => {
   if (sig?.signaturePassword) return sig.signaturePassword;
+  // Already signed for the save that belongs to this same click.
+  const signed = takeSignedPassword();
+  if (signed) return signed;
   return requestESignature({ meaning });
 };
 const workflowAction = (base, action) => async (id, comment, sig) => {
@@ -28,6 +32,17 @@ const workflowTransition = (base) => async (id, data = {}) => {
   return apiClient.post(`${base}/${id}/transition`, { ...data, signaturePassword });
 };
 
+
+// The printable record as a PDF file, the same for all five record types.
+const RECORD_PATHS = {
+  capa: 'capa', deviation: 'deviations', incident: 'incidents',
+  marketComplaint: 'complaints', changeControl: 'change-controls',
+};
+export const downloadRecordReportPdfApi = (moduleKey, id) =>
+  apiClient.get(`/api/v1/qms/${RECORD_PATHS[moduleKey]}/${id}/report.pdf`, {
+    responseType: 'blob',
+    headers: { Accept: 'application/pdf' },
+  });
 
 // ── CAPA ──────────────────────────────────────────────────────────────────
 // GET params: status, priority, assignedTo, department, source, search, page, size
@@ -257,15 +272,6 @@ export const getCcSubtypesApi = (qualitySystemCode) =>
 
 export const getChangeControlByIdApi = (id) =>
   apiClient.get(`/api/v1/qms/change-controls/${id}`);
-
-// Round-N (2026-07-04) tester CC-Point-2 · new "Report" ask.
-// Downloads the printable CC form as a PDF blob. Callers should
-// pipe the blob to a saveAs() so the browser triggers a download.
-export const downloadChangeControlReportPdfApi = (id) =>
-  apiClient.get(`/api/v1/qms/change-controls/${id}/report.pdf`, {
-    responseType: 'blob',
-    headers: { Accept: 'application/pdf' },
-  });
 
 // ChangeControlRequest: { title*, priority*, description, assignedToId, department, dueDate,
 //   changeType, changeReason, riskLevel, riskAssessment, implementationPlan,

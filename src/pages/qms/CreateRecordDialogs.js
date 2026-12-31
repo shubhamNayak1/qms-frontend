@@ -23,6 +23,7 @@ import ESignDialog from '../../components/ESignDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import RichTextField from '../../components/RichTextField';
 import { CAPA_SOURCES, ATTACHMENT_ACCEPT, attachmentProblem } from './qmsConstants';
+import { COMPLAINT_CATEGORIES, COMPLAINT_SOURCES, COMPLAINT_SUBJECTS } from './draftFields';
 import { getDocumentsApi } from '../../api/dmsApi';
 import { stripHtmlForRequired } from '../../utils/helpers';
 import { useAuth } from '../../store/AuthContext';
@@ -179,7 +180,18 @@ const SectionLabel = ({ children }) => (
   </Grid>
 );
 
-const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, skipESign = false }) => {
+/** "Fill in A, B." for the starred fields still empty, or null. */
+const notFilled = (form, fields) => {
+  const missing = fields.filter(([k]) => !String(form[k] ?? '').trim()).map(([, label]) => label);
+  return missing.length ? `Fill in ${missing.join(', ')}.` : null;
+};
+const inFuture = (day, label) => {
+  const now = new Date();
+  const today = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return day && day > today ? `${label} cannot be in the future.` : null;
+};
+
+const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, check, children, skipESign = false }) => {
   const dlg = useResponsiveDialog();
   const [form, setForm]     = useState(initialForm);
   const [saving, setSaving] = useState(false);
@@ -203,7 +215,10 @@ const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, ski
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stage 1: user clicked Create — open e-sign (or skip straight to persist).
+  // `check` names what is still missing, so nobody signs a form that cannot be saved.
   const handleSave = () => {
+    const problem = check?.(form);
+    if (problem) { setError(problem); return; }
     if (skipESign) { handlePersist(); return; }
     setError(null);
     setESignOpen(true);
@@ -244,7 +259,9 @@ const BaseDialog = ({ open, onClose, title, initialForm, onSubmit, children, ski
       maxWidth="md" fullWidth {...dlg}>
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
       <DialogContent sx={{ pt: 2 }}>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}>{error}</Alert>
+        )}
         <Grid container spacing={2}>
           {children({ form, setForm })}
         </Grid>
@@ -361,11 +378,10 @@ const CreateCapaDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Create CAPA"
       initialForm={initialForm}
+      check={(form) => notFilled(form, [['title', 'Title'], ['departmentId', 'Department']])
+        || (form.capaOrigin === 'EXISTING' && !form.parentRecordId
+          ? 'Pick a parent record (Incident / Deviation / CC / Market Complaint) for an Existing CAPA.' : null)}
       onSubmit={async (form, signaturePassword) => {
-        if (form.capaOrigin === 'EXISTING' && !form.parentRecordId) {
-          throw new FormValidationError(
-              'Pick a parent record (Incident / Deviation / CC / Market Complaint) for an Existing CAPA.');
-        }
         const { data } = await createCapaApi(form);
         const newId = (data?.data || data)?.id;
         // Round-L (2026-06-27): auto-submit straight to PENDING_REVIEW.
@@ -527,7 +543,7 @@ const ParentIncidentPicker = ({ form, setForm }) => {
         helperText={loading
           ? 'Loading eligible Incidents…'
           : list.length === 0
-            ? 'No Incidents are flagged as Deviation Required + at PENDING_QA_REVIEW. Ask the Incident QA Reviewer to confirm one first.'
+            ? 'No incident is waiting at QA evaluation with "Deviation Required" set to Yes. The department head sets this on the incident first.'
             : 'Pick the Incident this Deviation is being raised against.'}
       >
         {loading && <MenuItem value=""><em>Loading…</em></MenuItem>}
@@ -592,34 +608,25 @@ const CreateDeviationDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Report Deviation"
       initialForm={initialForm}
-      onSubmit={async (form, signaturePassword) => {
-        if (!form.parentIncidentId) {
-          throw new FormValidationError(
-              'Parent Incident is required — every Deviation must descend from an Incident.');
+      check={(form) => {
+        if (!form.parentIncidentId) return 'Parent Incident is required: every Deviation comes from an Incident.';
+        const missing = notFilled(form, [['title', 'Title'], ['departmentId', 'Department']]);
+        if (missing) return missing;
+        if (form.isRepeat && !form.repeatOfDeviationId) return 'Repetitive is on: pick the earlier Deviation this one recurs from.';
+        if (form.observationDate) {
+          const age = Date.now() - new Date(form.observationDate).getTime();
+          if (age < 0) return 'Observation date cannot be in the future.';
+          if (age > 24 * 60 * 60 * 1000) {
+            return 'Observation date is more than 24 hours old. Deviations older than 24 hours '
+              + 'must be filed as a separate root-cause investigation, not back-dated.';
+          }
         }
-        // Stage 15A (Batch-3) — when the Initiator flags a Critical
-        // Deviation, require a QRM reference (or acknowledge it is
-        // pending) so closure isn't the first time the gate is noticed.
+        return null;
+      }}
+      onSubmit={async (form, signaturePassword) => {
+        // A Critical deviation is flagged for a risk assessment from the start.
         if (form.category === 'Critical') {
           form.qrmRequired = true;
-        }
-        if (form.isRepeat && !form.repeatOfDeviationId) {
-          throw new FormValidationError(
-              'Repetitive is on — pick the earlier Deviation this one recurs from.');
-        }
-        // Mirror the backend 24h-past rule so the user gets instant feedback
-        // instead of waiting for the server to reject the submit.
-        if (form.observationDate) {
-          const obs = new Date(form.observationDate);
-          const now = new Date();
-          if (obs > now) {
-            throw new FormValidationError('Observation date cannot be in the future.');
-          }
-          if (now - obs > 24 * 60 * 60 * 1000) {
-            throw new FormValidationError(
-                'Observation date is more than 24 hours old. Deviations older than 24 hours '
-              + 'must be filed as a separate root-cause investigation, not back-dated.');
-          }
         }
         const { data } = await createDeviationApi(form);
         const newId = (data?.data || data)?.id;
@@ -849,6 +856,8 @@ const CreateIncidentDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Report Incident"
       initialForm={initialForm}
+      check={(form) => notFilled(form, [['title', 'Title'], ['departmentId', 'Department'], ['location', 'Location']])
+        || inFuture(form.occurrenceDate, 'Occurrence Date')}
       onSubmit={async (form, signaturePassword) => {
         const { data } = await createIncidentApi(form);
         const newId = (data?.data || data)?.id;
@@ -1552,14 +1561,6 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
 //  PENDING_HEAD_QA + CLOSED
 //    • Head QA verifies + closes. Close is gated by the 45-day SLA on the
 //      backend; an approved target-date extension is required to close late.
-const COMPLAINT_SUBJECTS = [
-  'Product', 'Packing', 'Transportation', 'Labels',
-  'Drum', 'Shipper', 'Carton', 'Bag',
-];
-const COMPLAINT_SOURCES = [
-  'Customer', 'Vendor', 'Client', 'Retailer', 'Distributor',
-  'Email', 'Phone', 'Portal', 'Field Visit', 'Letter',
-];
 
 const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
   const { user } = useAuth();
@@ -1587,6 +1588,8 @@ const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
     <BaseDialog
       open={open} onClose={onClose} title="Log Market Complaint"
       initialForm={initialForm}
+      check={(form) => notFilled(form, [['title', 'Complaint Title'], ['departmentId', 'Department'],
+        ['customerName', 'Customer / Vendor / Client Name']]) || inFuture(form.receivedDate, 'Received Date')}
       onSubmit={async (form, signaturePassword) => {
         const { data } = await createComplaintApi(form);
         const newId = (data?.data || data)?.id;
@@ -1616,7 +1619,7 @@ const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
           <F {...p} label="Subject" name="complaintSubject" options={COMPLAINT_SUBJECTS} />
           <F {...p} label="Source" name="complaintSource" options={COMPLAINT_SOURCES} />
           <F {...p} label="Category" name="complaintCategory"
-             options={['Quality', 'Safety', 'Packaging', 'Labeling', 'Delivery', 'Service']} />
+             options={COMPLAINT_CATEGORIES} />
           <DeptField form={form} setForm={setForm} required locked />
           <F {...p} label="Received Date" name="receivedDate" type="date" />
 

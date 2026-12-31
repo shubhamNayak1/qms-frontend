@@ -23,8 +23,8 @@ export const exportQmsSummaryReportApi = (recordType, { format = 'pdf' } = {}) =
 
 // Grid dump — Stage 6E endpoint, kept here so the Reports menu
 // can offer all three in one place.
-export const exportQmsGridApi = (recordType, { format = 'xlsx', scope = 'mine' } = {}) =>
-  blobGet(`/api/v1/qms/${recordType}/export`, { format, scope });
+export const exportQmsGridApi = (recordType, { format = 'xlsx', scope = 'mine', status, search } = {}) =>
+  blobGet(`/api/v1/qms/${recordType}/export`, { format, scope, status: status || undefined, search: search || undefined });
 
 // Small browser-side helper: turn an axios blob response into a
 // client-side download, pulling the filename from Content-Disposition

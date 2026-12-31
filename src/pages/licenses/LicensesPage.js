@@ -18,6 +18,7 @@ import { getUsersApi } from '../../api/userApi';
 import { ROUTES, LICENSE_STATUS } from '../../utils/constants';
 import { formatDateTime } from '../../utils/helpers';
 import useESignGuard from '../../hooks/useESignGuard';
+import { useAuth } from '../../store/AuthContext';
 
 const STATUS_COLOR = {
   AVAILABLE: 'info',
@@ -39,6 +40,8 @@ const StatTile = ({ label, value, color = 'primary' }) => (
 
 const LicensesPage = () => {
   const esign = useESignGuard();
+  const { hasRole } = useAuth();
+  const isVendor = hasRole('SUPER_ADMIN');   // only Baseras makes licences
   const [rows, setRows]       = useState([]);
   const [users, setUsers]     = useState([]);
   const [stats, setStats]     = useState(null);
@@ -210,12 +213,18 @@ const LicensesPage = () => {
         action={
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Tooltip title="Refresh"><IconButton onClick={fetchData}><RefreshIcon /></IconButton></Tooltip>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setGenOpen(true)}>
+            {isVendor && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setGenOpen(true)}>
               Generate Licenses
-            </Button>
+            </Button>}
           </Box>
         }
       />
+
+      {!isVendor && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          You can assign and revoke licences here. To get more licences, contact BaserasTech support.
+        </Alert>
+      )}
 
       {/* Stats (placeholder tiles until they load) */}
       {!stats && loading && (

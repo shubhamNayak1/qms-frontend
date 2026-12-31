@@ -26,6 +26,7 @@ import {
   CheckCircle    as CompleteIcon,
   Cancel         as CancelIcon,
   Warning        as OverdueIcon,
+  FactCheckOutlined as FindingsIcon,
 } from '@mui/icons-material';
 import PageHeader  from '../../components/PageHeader';
 import ErrorAlert  from '../../components/ErrorAlert';
@@ -38,6 +39,7 @@ import { Segmented, UI } from '../../components/ui';
 import {
   AuditProgramme, TrailSummary, TypeChip, AuditStatusChip, AUDIT_TYPE_META,
 } from './AuditViews';
+import FindingsDialog from './FindingsDialog';
 import TrailReviews, { SignReviewDialog } from './TrailReviews';
 import {
   searchAuditLogsApi, exportAuditCsvApi,
@@ -419,7 +421,7 @@ const CompleteDialog = ({ open, onClose, onConfirm, audit, busy }) => {
       <DialogTitle sx={{ fontWeight: 700 }}>Complete Audit</DialogTitle>
       <DialogContent dividers>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Record the number of findings and observations before closing this audit.
+          Findings recorded one by one are counted for you. Enter the number of observations before closing this audit.
         </Typography>
         <Grid container spacing={2}>
           <Grid item xs={6}>
@@ -478,6 +480,7 @@ const AuditPage = () => {
   const [editAudit,      setEditAudit]      = useState(null);
   const [completeOpen,   setCompleteOpen]   = useState(false);
   const [completeTarget, setCompleteTarget] = useState(null);
+  const [findingsOf, setFindingsOf] = useState(null);   // the audit whose findings are open
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
   const [includeDisabled, setIncludeDisabled] = useState(false);
 
@@ -865,7 +868,7 @@ const AuditPage = () => {
                                 : <Typography variant="body2" color="text.disabled">—</Typography>}
                             </TableCell>
                             <TableCell align="center">
-                              {row.status === 'COMPLETED'
+                              {row.status === 'COMPLETED' || Number(row.findings) > 0
                                 ? <Typography variant="body2" fontWeight={700} sx={{ color: Number(row.findings) > 0 ? UI.warning : 'text.secondary' }}>{row.findings ?? 0}</Typography>
                                 : <Typography variant="body2" color="text.disabled">—</Typography>}
                             </TableCell>
@@ -884,6 +887,13 @@ const AuditPage = () => {
                                   <Tooltip title="Edit">
                                     <IconButton size="small" disabled={busy} onClick={() => openEdit(row)}>
                                       <EditIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                                {row.status !== 'CANCELLED' && !row.disabled && (
+                                  <Tooltip title="Findings">
+                                    <IconButton size="small" color="primary" aria-label={`Findings of ${row.title}`} onClick={() => setFindingsOf(row)}>
+                                      <FindingsIcon fontSize="small" />
                                     </IconButton>
                                   </Tooltip>
                                 )}
@@ -1207,6 +1217,9 @@ const AuditPage = () => {
         audit={completeTarget}
         busy={completeTarget ? !!actionBusy[completeTarget.id] : false}
       />
+
+      <FindingsDialog audit={findingsOf} canRecord={canRun} onClose={() => setFindingsOf(null)}
+                      onChanged={() => { fetchAudits(auditPage, auditRpp); fetchAllAudits(); }} />
 
       {/* ── Toast ── */}
       <Snackbar

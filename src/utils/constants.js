@@ -26,6 +26,7 @@ export const ROUTES = {
   LMS_PROGRAMS:     '/lms/programs',
   LMS_ENROLLMENTS:  '/lms/enrollments',
   LMS_COMPLIANCE:   '/lms/compliance',
+  LMS_MARKING: '/lms/marking',
   LMS_CERTIFICATES: '/lms/certificates',
   REPORTS: '/reports',
   AUDIT: '/audit',
@@ -34,6 +35,8 @@ export const ROUTES = {
   ADMIN: '/admin',
   // Phase 4 Stage 8K — self-service notification preferences page.
   SETTINGS_NOTIFICATIONS: '/settings/notifications',
+  SETTINGS_DELEGATIONS: '/settings/delegations',
+  HELP: '/help',
   SETTINGS_REPORT_SUBSCRIPTIONS: '/settings/report-subscriptions',
   // Phase 4 Stage 11 — Custom report builder.
   REPORTS_CUSTOM: '/reports/custom',

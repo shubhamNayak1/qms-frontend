@@ -16,7 +16,7 @@ import { ROUTES } from '../../utils/constants';
 import PasswordPolicyChecklist from '../../components/PasswordPolicyChecklist';
 
 const ChangePasswordPage = () => {
-  const { user, clearMustChangePassword, logout } = useAuth();
+  const { user, mustChangePassword, clearMustChangePassword, logout } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -36,7 +36,8 @@ const ChangePasswordPage = () => {
 
   const [allChecksPassed, setAllChecksPassed] = useState(false);
   const passwordsMatch = form.newPassword === form.confirmPassword && form.confirmPassword.length > 0;
-  const canSubmit = form.currentPassword.length > 0 && form.newPassword.length > 0 && passwordsMatch && allChecksPassed;
+  const sameAsNow = form.newPassword.length > 0 && form.newPassword === form.currentPassword;
+  const canSubmit = !sameAsNow && form.currentPassword.length > 0 && form.newPassword.length > 0 && passwordsMatch && allChecksPassed;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -85,7 +86,9 @@ const ChangePasswordPage = () => {
             <Box>
               <Typography variant="h6" fontWeight={700}>Change Your Password</Typography>
               <Typography variant="body2" color="text.secondary">
-                Your account requires a password change before continuing.
+                {mustChangePassword
+                  ? 'Your account requires a password change before continuing.'
+                  : 'This password also signs your electronic signatures.'}
               </Typography>
             </Box>
           </Box>
@@ -122,6 +125,8 @@ const ChangePasswordPage = () => {
 
               <TextField
                 label="New Password"
+                error={sameAsNow}
+                helperText={sameAsNow ? 'Choose a password different from your current one.' : undefined}
                 type={showNew ? 'text' : 'password'}
                 fullWidth
                 required
@@ -196,10 +201,10 @@ const ChangePasswordPage = () => {
                 variant="text"
                 color="inherit"
                 size="small"
-                onClick={handleLogout}
+                onClick={mustChangePassword ? handleLogout : () => navigate(-1)}
                 sx={{ mt: 1, color: 'text.secondary' }}
               >
-                Sign out instead
+                {mustChangePassword ? 'Sign out instead' : 'Cancel'}
               </Button>
             </Box>
           )}

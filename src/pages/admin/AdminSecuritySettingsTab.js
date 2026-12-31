@@ -15,8 +15,7 @@ import { RowsSkeleton } from '../../components/ui';
  * AdminSecuritySettingsTab — Phase 4 Stage 8J.
  *
  * Exposes the Stage 3D admin-tunable security settings: CAPTCHA
- * threshold (captcha_after_failed_attempts), lockout threshold +
- * window, password expiry + warn, min username length, idle timeout.
+ * threshold (captcha_after_failed_attempts), password expiry + warn, min username length, idle timeout.
  *
  * The backend returns rows that exist in the DB; keys not yet in the
  * DB fall back to class-constant defaults on the server. To let the
@@ -27,8 +26,6 @@ import { RowsSkeleton } from '../../components/ui';
 
 const KNOWN_KEYS = [
   { key: 'captcha_after_failed_attempts',    label: 'CAPTCHA threshold',          unit: 'failed attempts', range: '1..100',   help: 'Show CAPTCHA after N consecutive failed logins.' },
-  { key: 'failed_login_lockout_threshold',   label: 'Lockout threshold',          unit: 'failed attempts', range: '2..100',   help: 'Lock the account after N consecutive failed logins.' },
-  { key: 'failed_login_lockout_minutes',     label: 'Lockout window',             unit: 'minutes',         range: '1..1440',  help: 'Minutes to keep a locked account locked.' },
   { key: 'password_expiry_days',             label: 'Password expiry',            unit: 'days',            range: '7..3650',  help: 'Days before a password must be changed.' },
   { key: 'password_expiry_warn_days',        label: 'Expiry warning window',      unit: 'days',            range: '0..365',   help: 'Days of warning before a password expires.' },
   { key: 'min_username_length',              label: 'Minimum username length',    unit: 'characters',      range: '3..50',    help: 'Rejects shorter usernames at create / rename time.' },
@@ -106,6 +103,10 @@ const AdminSecuritySettingsTab = () => {
       </Stack>
 
       {err ? <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert> : null}
+
+      <Alert severity="info" sx={{ mb: 2 }}>
+        How many failed sign-ins lock an account, and for how long, is set with the password policy: Admin, Policies.
+      </Alert>
 
       <Paper variant="outlined">
         {loading ? (

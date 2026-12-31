@@ -27,6 +27,8 @@ const ReportsPage = lazy(() => import('../pages/reports/ReportsPage'));
 const AuditPage = lazy(() => import('../pages/audit/AuditPage'));
 // Phase 4 Stage 8K — user-facing notification preferences.
 const NotificationPreferencesPage = lazy(() => import('../pages/settings/NotificationPreferencesPage'));
+const DelegationsPage             = lazy(() => import('../pages/admin/AdminDelegationsTab'));
+const HelpPage                    = lazy(() => import('../pages/help/HelpPage'));
 // Phase 4 Stage 10D — user-facing report subscriptions.
 const ReportSubscriptionsPage     = lazy(() => import('../pages/settings/ReportSubscriptionsPage'));
 // Phase 4 Stage 11 — custom report builder.
@@ -82,6 +84,8 @@ const AppRoutes = () => (
         <Route path={ROUTES.AUDIT}  element={<ModuleRoute moduleKey="AUDIT"> <AuditPage />   </ModuleRoute>} />
         {/* Phase 4 Stage 8K — per-user notification preferences. */}
         <Route path={ROUTES.SETTINGS_NOTIFICATIONS} element={<NotificationPreferencesPage />} />
+        <Route path={ROUTES.SETTINGS_DELEGATIONS} element={<DelegationsPage />} />
+        <Route path={ROUTES.HELP} element={<HelpPage />} />
         {/* Phase 4 Stage 10D — per-user scheduled report subscriptions. */}
         <Route path={ROUTES.SETTINGS_REPORT_SUBSCRIPTIONS} element={<ModuleRoute moduleKey="QMS" product><ReportSubscriptionsPage /></ModuleRoute>} />
         {/* Legacy /audit-trail bookmarks redirect to the canonical /audit route. */}

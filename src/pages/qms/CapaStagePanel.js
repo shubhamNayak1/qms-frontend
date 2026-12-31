@@ -19,10 +19,12 @@ import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { PastStage, leftStage } from './StageRecord';
+import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
-import { CAPA_SOURCES, EXTENSION_APPROVERS_NOTE } from './qmsConstants';
+import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
  * CapaStagePanel — stage-aware editable form for CAPA.
@@ -45,9 +47,6 @@ import { CAPA_SOURCES, EXTENSION_APPROVERS_NOTE } from './qmsConstants';
  *   CLOSED → EFFECTIVENESS_PENDING ↔ EFFECTIVENESS_REVIEW → EFFECTIVENESS_VERIFIED
  */
 
-// PENDING_QA_REVIEW → Pending qa review; HIGH → High.
-const humanize = (v) => String(v || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
-
 const STAGE_DESCRIPTORS = {
   // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: DRAFT gains a
   // descriptor so the panel renders when the record is bounced back to
@@ -57,7 +56,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Initiation',
     actor: 'Initiator',
     helper: 'Review what you captured below. When ready, click Submit for Review to forward the record to a peer reviewer in your department.',
-    fields: ['title','priority','capaType','source','description'],
+    fields: [],   // the create form's fields, see draftFields.js
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -339,15 +338,6 @@ const FieldEditor = ({ name, form, setForm }) => {
   }
 };
 
-/** The server asks for a written reason when the target date is over 30 days away. */
-const isLongTargetDate = (date) => {
-  if (!date) return false;
-  const limit = new Date();
-  limit.setHours(0, 0, 0, 0);
-  limit.setDate(limit.getDate() + 30);
-  return new Date(`${String(date).slice(0, 10)}T00:00:00`) > limit;
-};
-
 const CapaStagePanel = ({ record, onUpdated }) => {
   const { user: currentUser } = useAuth();
   const status = record?.status;
@@ -367,6 +357,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   const [count, setCount]     = useState(4);
 
   const [deptComments, setDeptComments] = useState([]);
+  const draftFields = useDraftFields('capa', record, status === 'DRAFT');
 
   useEffect(() => {
     if (!record || !desc) { setForm({}); setComment(''); return; }
@@ -375,7 +366,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     desc.fields.forEach((f) => {
       fresh[f] = record[f] ?? (BOOL_FIELDS.has(f) ? false : '');
     });
-    setForm(fresh);
+    setForm(status === 'DRAFT' ? draftForm(draftFields, record) : fresh);
     setComment('');
     setError(null);
   }, [record?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -481,7 +472,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   // Stages whose actions save the form; the others only move the record.
   const savesForm = status === 'DRAFT' || desc.fields.length > 0
                  || isClosingMoment || status === 'PENDING_HEAD_QA';
-  const needsTcdReason = savesForm && isLongTargetDate(record?.targetCompletionDate);
+  const needsTcdReason = savesForm && !!record?.tcdReasonNeeded;
   const tcdReason = form.tcdJustification ?? record?.tcdJustification ?? '';
 
   const detour = requiredOptionalNext(record, form);
@@ -489,6 +480,10 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
+    if (status === 'DRAFT' && action === 'submit') {
+      const problem = draftProblem(draftFields, form);
+      if (problem) { setError(problem); return; }
+    }
     if (needsTcdReason && !stripHtmlForRequired(tcdReason)) {
       setError(`Fill in TCD Justification: the target date (${formatDate(record.targetCompletionDate)}) is more than 30 days away.`);
       return;
@@ -521,11 +516,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       // are never silently forwarded un-saved.
       if (status === 'DRAFT' && (action === 'submit' || action === 'saveDraft')) {
         await updateCapaApi(record.id, {
-          title:       form.title       ?? record.title,
-          priority:    form.priority    ?? record.priority,
-          capaType:    form.capaType    ?? '',
-          source:      form.source      ?? '',
-          description: form.description ?? '',
+          ...draftPayload(draftFields, form, record),
           ...(needsTcdReason && { tcdJustification: tcdReason }),
         });
       }
@@ -621,7 +612,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   ], record);
   const capaCurrentIdx = CAPA_STAGES.findIndex((s) => s.key === status);
   const capaStageState = (stage, idx) => {
-    if (stage.optional && stage.skipReason && idx < capaCurrentIdx) return 'skipped';
+    if (stage.optional && stage.skipReason && idx < capaCurrentIdx && !leftStage(record, stage.key)) return 'skipped';
     if (idx === capaCurrentIdx) return stage.key === 'CLOSED' ? 'terminal' : 'current';
     return idx < capaCurrentIdx ? 'past' : 'future';
   };
@@ -633,76 +624,6 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   // Read-only body for a completed stage: the fields that stage captured.
   // The signed Remark / Justification for the stage is rendered separately
   // below each card, so a stage without its own fields shows only that.
-  const roField = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
-    <Box key={label} sx={{ mb: 1 }}>
-      <Typography variant="caption" fontWeight={700} color="text.secondary"
-                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
-      <SafeHtml html={String(html)} />
-    </Box>
-  ) : null;
-  const roLine = (label, value) => (value != null && value !== '') ? (
-    <Grid item xs={12} sm={6} key={label}>
-      <Typography variant="body2"><strong>{label}:</strong> {value}</Typography>
-    </Grid>
-  ) : null;
-  const yesNo = (v) => (v === true ? 'Yes' : v === false ? 'No' : null);
-
-  const capaRoBody = (key) => {
-    switch (key) {
-      case 'DRAFT': return (
-        <>
-          <Grid container spacing={1} sx={{ mb: 1 }}>
-            {roLine('Priority', record.priority ? humanize(record.priority) : null)}
-            {roLine('Department', record.department)}
-            {roLine('CAPA Type', record.capaType ? humanize(record.capaType) : null)}
-            {roLine('Source', record.source ? humanize(record.source) : null)}
-            {roLine('Product', record.productName || record.product)}
-            {roLine('Batch', record.batchNumber)}
-            {record.parentRecordNumber && roLine('Parent', `${humanize(record.parentRecordType || '')} ${record.parentRecordNumber}`)}
-          </Grid>
-          {roField('Description', record.description)}
-        </>
-      );
-      case 'PENDING_HOD': return (
-        <>
-          {roField('Initial Remedial Action', record.correctiveAction)}
-          {roField('Preventive Action', record.preventiveAction)}
-          {roField('Root Cause Analysis', record.rootCause)}
-          {record.rootCauseCategoryCodes && (
-            <Typography variant="body2"><strong>Root cause categories:</strong> {record.rootCauseCategoryCodes}</Typography>
-          )}
-        </>
-      );
-      case 'PENDING_QA_REVIEW': return yesNo(record.siteHeadRequired)
-        ? <Typography variant="body2"><strong>Site Head required:</strong> {yesNo(record.siteHeadRequired)}</Typography>
-        : null;
-      case 'PENDING_SITE_HEAD': return roField('Site Head comment', record.comments);
-      case 'PENDING_VERIFICATION': return (
-        <>
-          {roField('Action Taken', record.verificationActionTaken)}
-          {record.verificationEffectiveOn && (
-            <Typography variant="body2" sx={{ mb: 1 }}><strong>Effective / implemented on:</strong> {formatDate(record.verificationEffectiveOn)}</Typography>
-          )}
-          {roField('Other comments', record.verificationOtherComments)}
-        </>
-      );
-      case 'PENDING_VERIFICATION_REVIEW': return (
-        <>
-          {roField('QA review of verification', record.verificationReviewComment)}
-          {yesNo(record.qrmRequired) && (
-            <Typography variant="body2"><strong>QRM required:</strong> {yesNo(record.qrmRequired)}{record.qrmReference ? ` · ${record.qrmReference}` : ''}</Typography>
-          )}
-        </>
-      );
-      case 'CLOSED': return (
-        <Typography variant="body2" color="success.main">
-          Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
-        </Typography>
-      );
-      default: return null;
-    }
-  };
-
   return (
     <Box sx={{ mb: 2 }}>
       <Stack direction="row" alignItems="baseline" spacing={1} flexWrap="wrap" sx={{ mb: 1.5 }}>
@@ -726,20 +647,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             {state === 'current' ? (
               <Typography variant="body2" color="text.secondary">{desc.helper}</Typography>
             ) : state === 'skipped' ? null : (
-              <>
-                {capaRoBody(stage.key)}
-                {/* Round-L (2026-06-27): surface the transition Remark /
-                    Justification captured when this past stage was
-                    completed. Mirrors CC's H5 pattern. */}
-                {stamp.comment && (
-                  <Box sx={{ mt: 1.2, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4, color: 'text.secondary' }}>
-                      REMARK / JUSTIFICATION
-                    </Typography>
-                    <SafeHtml html={stamp.comment} />
-                  </Box>
-                )}
-              </>
+              <PastStage moduleKey="capa" stage={stage} record={record} currentUser={currentUser} />
             )}
           </StageSection>
         );
@@ -817,18 +725,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
-            editableFields={[
-              { key: 'title',       label: 'Title',       type: 'text',     xs: 12, required: true },
-              { key: 'priority',    label: 'Priority',    type: 'select',   xs: 6,
-                options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
-              { key: 'capaType',    label: 'CAPA Type',   type: 'select',   xs: 6,
-                options: ['Corrective','Preventive','Both'] },
-              /* An older source that is no longer offered still shows on its record. */
-              { key: 'source',      label: 'Source',      type: 'select',   xs: 12,
-                options: !record.source || CAPA_SOURCES.includes(record.source)
-                  ? CAPA_SOURCES : [...CAPA_SOURCES, record.source] },
-              { key: 'description', label: 'Description', type: 'richtext', xs: 12 },
-            ]}
+            editableFields={draftFields}
           />
         </Box>
       )}
@@ -852,7 +749,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             onChange={(val) => setForm((p) => ({ ...p, tcdJustification: val }))}
             placeholder={`Why the target completion date (${formatDate(record.targetCompletionDate)}) is more than 30 days away.`} />
         </Box>
-      ) : roField('TCD Justification', record.tcdJustification)}
+      ) : null}
 
       {/* Closure moment — Head QA picks the effectiveness assessment schedule. */}
       {isClosingMoment && (

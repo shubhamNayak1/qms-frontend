@@ -16,8 +16,8 @@ export const setDashboardTileHiddenApi = (roleName, hidden) =>
 
 // Dashboard insights (trends, ageing, on-time closure) and the personal /
 // team calendar of open deadlines.
-export const getDashboardInsightsApi = (module) =>
-  apiClient.get('/api/v1/dashboard/insights', { params: module ? { module } : {} });
+export const getDashboardInsightsApi = (module, department) =>
+  apiClient.get('/api/v1/dashboard/insights', { params: { module: module || undefined, department: department || undefined } });
 // Per-record deadline / age / next actor for one QMS module's list.
 export const getQmsWorklistApi = (module) => apiClient.get('/api/v1/dashboard/worklist', { params: { module } });
 export const getMyCalendarApi = () => apiClient.get('/api/v1/dashboard/calendar');

@@ -24,7 +24,7 @@ import SafeHtml from '../../components/SafeHtml';
  *   recordId   : numeric record id
  *   readOnly   : if true, hides Add/Edit/Delete (e.g. for terminal records)
  */
-const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
+const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false, hideEmpty = false }) => {
   const [rows, setRows]         = useState([]);
   const [askReason, reasonDialog] = useVoidReason();
   const [loading, setLoading]   = useState(false);
@@ -105,6 +105,8 @@ const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
       setError(err.response?.data?.message || 'Failed to void the line item.');
     }
   };
+
+  if (hideEmpty && rows.length === 0 && !error) return null;
 
   return (
     <Box>

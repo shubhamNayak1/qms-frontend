@@ -16,11 +16,12 @@ import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { useAuth } from '../../store/AuthContext';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
-import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
+import { stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { PastStage, leftStage } from './StageRecord';
+import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
-import SafeHtml from '../../components/SafeHtml';
 import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
@@ -51,7 +52,7 @@ const STAGE_DESCRIPTORS = {
         productBatch. Lets the Initiator cite batch / AR / equipment / doc
         in dedicated slots (TRackQS convention) instead of lumping them
         into the Description. */
-    fields: ['title','priority','deviationType','productBatch','batchNumber','arNumber','equipmentNo','documentNo','processArea','description'],
+    fields: [],   // the create form's fields, see draftFields.js
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -155,7 +156,8 @@ const STAGE_DESCRIPTORS = {
     /* P1 · Batch-11 — investigation phase marker (I/II/III) at the
         Investigation Summary stage so the investigator declares which
         phase the narrative is at. */
-    fields: ['investigationPhase', 'investigationTechniqueCode', 'impactedBatches', 'investigationSummary'],
+    fields: ['investigationPhase', 'investigationTechniqueCode', 'impactedBatches', 'investigationSummary',
+      'verificationActionTaken', 'verificationEffectiveOn', 'verificationOtherComments', 'qrmReference', 'qrmOutcome'],
     primary: 'close',
     primaryLabel: 'Close Deviation',
     secondary: { kind: 'transition', target: 'PENDING_ATTACHMENTS', label: 'Send back to Attachments' },
@@ -181,7 +183,7 @@ const useInvestigationTechniques = () => {
 };
 
 // ── Field renderer ─────────────────────────────────────────────────
-const FieldEditor = ({ name, form, setForm }) => {
+const FieldEditor = ({ name, form, setForm, isCritical }) => {
   const set = (val) => setForm((p) => ({ ...p, [name]: val }));
   const v = form[name] ?? '';
   const techniques = useInvestigationTechniques();
@@ -354,6 +356,40 @@ const FieldEditor = ({ name, form, setForm }) => {
                          placeholder="Closure cover-sheet narrative — root cause, actions taken, evidence references." />
         </Grid>
       );
+    case 'verificationActionTaken':
+      return (
+        <Grid item xs={12}>
+          <RichTextField label="Action Taken / Documents Closed" required value={v} onChange={set} />
+        </Grid>
+      );
+    case 'verificationEffectiveOn':
+      return (
+        <Grid item xs={6}>
+          <TextField label="Effective / Implemented On" type="date" required fullWidth value={v}
+                     onChange={(e) => set(e.target.value)} InputLabelProps={{ shrink: true }}
+                     helperText="DD/MM/YYYY · today or later" />
+        </Grid>
+      );
+    case 'verificationOtherComments':
+      return (
+        <Grid item xs={12}>
+          <RichTextField label="Other Comments" value={v} onChange={set} />
+        </Grid>
+      );
+    case 'qrmReference':
+      return (
+        <Grid item xs={6}>
+          <TextField label="QRM Reference" required={isCritical} fullWidth value={v}
+                     onChange={(e) => set(e.target.value)} inputProps={{ autoComplete: 'off' }}
+                     helperText={isCritical ? 'Needed to close a critical deviation.' : 'If a risk assessment was made.'} />
+        </Grid>
+      );
+    case 'qrmOutcome':
+      return (
+        <Grid item xs={12}>
+          <RichTextField label="QRM Outcome" required={isCritical} value={v} onChange={set} />
+        </Grid>
+      );
     default:
       return null;
   }
@@ -375,6 +411,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   const [error, setError]     = useState(null);
 
   const [deptComments, setDeptComments] = useState([]);
+  const draftFields = useDraftFields('deviation', record, status === 'DRAFT');
 
   useEffect(() => {
     if (!record || !desc) { setForm({}); setComment(''); return; }
@@ -386,7 +423,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     desc.fields.forEach((f) => {
       fresh[f] = record[f] ?? (BOOL_FIELDS.has(f) ? false : '');
     });
-    setForm(fresh);
+    setForm(status === 'DRAFT' ? draftForm(draftFields, record) : fresh);
     setComment('');
     setError(null);
   }, [record?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -422,9 +459,12 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
 
   // Fields this stage must fill before it can forward (mirrors the
   // backend StageRequiredFields check).
+  const isCritical = (record?.category || '').toUpperCase() === 'CRITICAL';
   const FORWARD_REQUIRED = {
     PENDING_HOD: [['riskAssessment', 'Risk Assessment'], ['impactAssessment', 'Impact Assessment']],
-    PENDING_VERIFICATION: [['investigationSummary', 'Investigation Summary']],
+    PENDING_VERIFICATION: [['investigationSummary', 'Investigation Summary'], ['verificationActionTaken', 'Action Taken / Documents Closed'], ['verificationEffectiveOn', 'Effective / Implemented On'],
+      // A critical deviation needs its risk assessment on record before it can close.
+      ...(isCritical ? [['qrmReference', 'QRM Reference'], ['qrmOutcome', 'QRM Outcome']] : [])],
   };
   const missingRequired = (FORWARD_REQUIRED[status] || [])
     .filter(([k]) => {
@@ -439,8 +479,12 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
-    if (action === 'approve' && missingRequired.length > 0) {
-      setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
+    if (status === 'DRAFT' && action === 'submit') {
+      const problem = draftProblem(draftFields, form);
+      if (problem) { setError(problem); return; }
+    }
+    if (['approve', 'close'].includes(action) && missingRequired.length > 0) {
+      setError(`Fill in ${missingRequired.join(', ')} before ${action === 'close' ? 'closing' : 'forwarding'}.`);
       return;
     }
 
@@ -458,16 +502,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     try {
       if (status === 'DRAFT' && (action === 'submit' || action === 'saveDraft')) {
         await updateDeviationApi(record.id, {
-          title:         form.title         ?? record.title,
-          priority:      form.priority      ?? record.priority,
-          deviationType: form.deviationType ?? '',
-          productBatch:  form.productBatch  ?? '',
-          batchNumber:   form.batchNumber   ?? '',
-          arNumber:      form.arNumber      ?? '',
-          equipmentNo:   form.equipmentNo   ?? '',
-          documentNo:    form.documentNo    ?? '',
-          processArea:   form.processArea   ?? '',
-          description:   form.description   ?? '',
+          ...draftPayload(draftFields, form, record),
         });
       }
 
@@ -537,7 +572,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       optional: true, skipReason: deptComments.length === 0 ? 'No departments invited' : null },
     { key: 'PENDING_RA_REVIEW',      title: 'RA Evaluation' },
     { key: 'PENDING_CUSTOMER_COMMENT', title: 'Customer Comment',
-      optional: true, skipReason: record?.customerCommunicationRequired === false ? 'Customer Comm. = No' : null },
+      optional: true, skipReason: record?.customerCommentRequired === false ? 'Customer Comm. = No' : null },
     { key: 'PENDING_SITE_HEAD',      title: 'Site Head',
       optional: true, skipReason: record?.siteHeadRequired === false ? 'Site Head Req. = No' : null },
     { key: 'PENDING_HEAD_QA',        title: 'Approval by Head QA' },
@@ -548,7 +583,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   ], record);
   const devCurrentIdx = DEV_STAGES.findIndex((s) => s.key === status);
   const devStageState = (stage, idx) => {
-    if (stage.optional && stage.skipReason && idx < devCurrentIdx) return 'skipped';
+    if (stage.optional && stage.skipReason && idx < devCurrentIdx && !leftStage(record, stage.key)) return 'skipped';
     if (idx === devCurrentIdx) return stage.key === 'CLOSED' ? 'terminal' : 'current';
     return idx < devCurrentIdx ? 'past' : 'future';
   };
@@ -557,55 +592,6 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     if (stage.key === 'CLOSED') return { actor: record?.approvedByName, when: record?.closedDate || record?.approvedAt };
     return flowFindStageActor(record?.statusHistory, [stage.key]);
   };
-  const roHtml = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
-    <Box key={label} sx={{ mb: 1 }}>
-      <Typography variant="caption" fontWeight={700} color="text.secondary"
-                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
-      <SafeHtml html={String(html)} />
-    </Box>
-  ) : null;
-
-  const devRoBody = (key) => {
-    switch (key) {
-      case 'DRAFT': return (
-        <Grid container spacing={1}>
-          {record.deviationType && <Grid item xs={6}><Typography variant="body2"><strong>Type:</strong> {record.deviationType}</Typography></Grid>}
-          {record.productBatch && <Grid item xs={6}><Typography variant="body2"><strong>Product / Batch:</strong> {record.productBatch}</Typography></Grid>}
-          {record.processArea && <Grid item xs={6}><Typography variant="body2"><strong>Process Area:</strong> {record.processArea}</Typography></Grid>}
-          {record.batchNumber && <Grid item xs={6}><Typography variant="body2"><strong>Batch No.:</strong> {record.batchNumber}</Typography></Grid>}
-          {record.arNumber && <Grid item xs={6}><Typography variant="body2"><strong>AR No.:</strong> {record.arNumber}</Typography></Grid>}
-          {record.equipmentNo && <Grid item xs={6}><Typography variant="body2"><strong>Equipment No.:</strong> {record.equipmentNo}</Typography></Grid>}
-          {record.documentNo && <Grid item xs={6}><Typography variant="body2"><strong>Document / SOP No.:</strong> {record.documentNo}</Typography></Grid>}
-          <Grid item xs={12}>{roHtml('Description', record.description)}</Grid>
-          {record.impactAssessment && <Grid item xs={12}><Typography variant="body2"><strong>Impact:</strong> {record.impactAssessment}</Typography></Grid>}
-        </Grid>
-      );
-      case 'PENDING_HOD': return <>{roHtml('Risk Assessment', record.riskAssessment)}{roHtml('Impact Assessment', record.impactAssessment)}</>;
-      case 'PENDING_QA_REVIEW': return null;
-      case 'PENDING_RA_REVIEW': return (
-        <Typography variant="body2">
-          Regulatory Submission Required: <strong>{record.regulatorySubmissionRequired == null ? 'Not recorded'
-            : record.regulatorySubmissionRequired ? 'Yes' : 'No'}</strong>
-          {record.regulatorySubmissionRequired && record.regulatorySubmissionReference && ` · ${record.regulatorySubmissionReference}`}
-        </Typography>
-      );
-      case 'PENDING_CUSTOMER_COMMENT': return (
-        <>
-          {record.customerRepresentative && <Typography variant="body2"><strong>Customer Representative:</strong> {record.customerRepresentative}</Typography>}
-          {roHtml('Customer Response', record.customerComment)}
-        </>
-      );
-      case 'PENDING_HEAD_QA': return null;
-      case 'PENDING_VERIFICATION': return roHtml('Investigation Summary', record.investigationSummary);
-      case 'CLOSED': return (
-        <Typography variant="body2" color="success.main">
-          Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
-        </Typography>
-      );
-      default: return null;
-    }
-  };
-
   return (
     <Box sx={{ mb: 2 }}>
       <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>Workflow Progress</Typography>
@@ -623,20 +609,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             {state === 'current' ? (
               <Typography variant="body2" color="text.secondary">{desc.helper}</Typography>
             ) : state === 'skipped' ? null : (
-              <>
-                {devRoBody(stage.key)}
-                {/* Round-L (2026-06-27): surface the transition Remark /
-                    Justification captured when this past stage was
-                    completed. Mirrors CC's H5 pattern. */}
-                {stamp.comment && (
-                  <Box sx={{ mt: 1.2, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4, color: 'text.secondary' }}>
-                      REMARK / JUSTIFICATION
-                    </Typography>
-                    <SafeHtml html={stamp.comment} />
-                  </Box>
-                )}
-              </>
+              <PastStage moduleKey="deviation" stage={stage} record={record} currentUser={currentUser} />
             )}
           </StageSection>
         );
@@ -709,20 +682,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
-            editableFields={[
-              { key: 'title',         label: 'Title',           type: 'text',     xs: 12, required: true },
-              { key: 'priority',      label: 'Priority',        type: 'select',   xs: 6,
-                options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
-              { key: 'deviationType', label: 'Deviation Type',  type: 'text',     xs: 6 },
-              { key: 'productBatch',  label: 'Product / Batch', type: 'text',     xs: 6 },
-              /* P1 · Batch-7 — explicit refs. */
-              { key: 'batchNumber',   label: 'Batch No.',       type: 'text',     xs: 6 },
-              { key: 'arNumber',      label: 'AR No.',          type: 'text',     xs: 6 },
-              { key: 'equipmentNo',   label: 'Equipment No.',   type: 'text',     xs: 6 },
-              { key: 'documentNo',    label: 'Document / SOP No.', type: 'text',  xs: 6 },
-              { key: 'processArea',   label: 'Process Area',    type: 'text',     xs: 6 },
-              { key: 'description',   label: 'Description',     type: 'richtext', xs: 12 },
-            ]}
+            editableFields={draftFields}
           />
         </Box>
       )}
@@ -733,7 +693,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
-            <FieldEditor key={f} name={f} form={form} setForm={setForm} />
+            <FieldEditor key={f} name={f} form={form} setForm={setForm} isCritical={isCritical} />
           ))}
         </Grid>
       )}

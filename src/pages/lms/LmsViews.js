@@ -122,7 +122,7 @@ const Section = ({ title, tone, count, children }) => (
 
 /* ── My training ─────────────────────────────────────────────────────── */
 
-export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam, onOpenMaterials }) => {
+export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam, onOpenMaterials, onDownloadCertificate }) => {
   const [show, setShow] = useState('todo');
   const today = todayIso();
   const list = (enrollments || []).filter((e) => e.status !== 'CANCELLED');
@@ -215,6 +215,7 @@ export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, on
                     <Typography variant="caption" component="div" sx={{ mt: 0.5, color: warn ? UI.warning : 'text.secondary', fontWeight: warn ? 700 : 400 }}>
                       Issued {fmt(c.issuedDate)} · {c.expiryDate ? (left < 0 ? `Expired ${fmt(c.expiryDate)}` : `Valid until ${fmt(c.expiryDate)}`) : 'No expiry'}
                     </Typography>
+                    <Button size="small" sx={{ mt: 0.5, ml: -0.5 }} onClick={() => onDownloadCertificate(c)}>Download PDF</Button>
                   </Box>
                 </Box>
               );

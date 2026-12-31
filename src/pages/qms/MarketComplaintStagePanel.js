@@ -16,11 +16,13 @@ import {
   StageSection, StickyActionBar, findStageActor as flowFindStageActor,
   InitiatorSubmissionView, SendBackButton,
 } from './LinearFlow';
-import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
+import { stripHtmlForRequired } from '../../utils/helpers';
+import { useAuth } from '../../store/AuthContext';
 import RichTextField from '../../components/RichTextField';
+import { PastStage, leftStage } from './StageRecord';
+import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
-import SafeHtml from '../../components/SafeHtml';
 import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
@@ -49,7 +51,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Initiation',
     actor: 'Initiator',
     helper: 'Review what you captured below. When ready, click Submit for Review to forward the complaint to a peer reviewer.',
-    fields: ['title','priority','customerName','productName','batchNumber','description'],
+    fields: [],   // the create form's fields, see draftFields.js
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -181,6 +183,7 @@ const FieldEditor = ({ name, form, setForm }) => {
 
 // ──────────────────────────────────────────────────────────────────
 const MarketComplaintStagePanel = ({ record, onUpdated }) => {
+  const { user: currentUser } = useAuth();
   const status = record?.status;
   const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
   const desc   = live.desc;
@@ -196,6 +199,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   // Department-comment progress — pulled while at PENDING_DEPT_COMMENT so we
   // can block "Back to QA Investigation" until every requested dept has filled.
   const [deptComments, setDeptComments] = useState([]);
+  const draftFields = useDraftFields('marketComplaint', record, status === 'DRAFT');
 
   useEffect(() => {
     if (!record || !desc) { setForm({}); setComment(''); return; }
@@ -204,7 +208,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
     desc.fields.forEach((f) => {
       fresh[f] = record[f] ?? (BOOL_FIELDS.has(f) ? false : '');
     });
-    setForm(fresh);
+    setForm(status === 'DRAFT' ? draftForm(draftFields, record) : fresh);
     setComment('');
     setError(null);
   }, [record?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -256,6 +260,10 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
+    if (status === 'DRAFT' && action === 'submit') {
+      const problem = draftProblem(draftFields, form);
+      if (problem) { setError(problem); return; }
+    }
     if (action === 'approve' && missingRequired.length > 0) {
       setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
       return;
@@ -274,12 +282,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
     try {
       if (status === 'DRAFT' && (action === 'submit' || action === 'saveDraft')) {
         await updateComplaintApi(record.id, {
-          title:                form.title                ?? record.title,
-          priority:             form.priority             ?? record.priority,
-          customerName:         form.customerName         ?? '',
-          productName:          form.productName          ?? '',
-          batchNumber:          form.batchNumber          ?? '',
-          description:          form.description          ?? '',
+          ...draftPayload(draftFields, form, record),
         });
       }
       // Step 1 — persist field updates if any (non-DRAFT stages only).
@@ -357,7 +360,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   ], record);
   const mcCurrentIdx = MC_STAGES.findIndex((s) => s.key === status);
   const stageState = (stage, idx) => {
-    if (stage.optional && stage.skipReason && idx < mcCurrentIdx) return 'skipped';
+    if (stage.optional && stage.skipReason && idx < mcCurrentIdx && !leftStage(record, stage.key)) return 'skipped';
     if (idx === mcCurrentIdx) return stage.key === 'CLOSED' ? 'terminal' : 'current';
     return idx < mcCurrentIdx ? 'past' : 'future';
   };
@@ -366,49 +369,6 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
     if (stage.key === 'CLOSED') return { actor: record?.approvedByName, when: record?.closedDate || record?.approvedAt };
     return flowFindStageActor(record?.statusHistory, [stage.key]);
   };
-  const roHtml = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
-    <Box key={label} sx={{ mb: 1 }}>
-      <Typography variant="caption" fontWeight={700} color="text.secondary"
-                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
-      <SafeHtml html={String(html)} />
-    </Box>
-  ) : null;
-
-  const renderRoBody = (key) => {
-    switch (key) {
-      case 'DRAFT': return (
-        <Grid container spacing={1}>
-          {record.customerName && <Grid item xs={6}><Typography variant="body2"><strong>Customer:</strong> {record.customerName}</Typography></Grid>}
-          {record.productName && <Grid item xs={6}><Typography variant="body2"><strong>Product:</strong> {record.productName}</Typography></Grid>}
-          {record.batchNumber && <Grid item xs={6}><Typography variant="body2"><strong>Batch:</strong> {record.batchNumber}</Typography></Grid>}
-          {record.complaintCategory && <Grid item xs={6}><Typography variant="body2"><strong>Category:</strong> {record.complaintCategory}</Typography></Grid>}
-          {record.receivedDate && <Grid item xs={6}><Typography variant="body2"><strong>Received:</strong> {formatDate(record.receivedDate)}</Typography></Grid>}
-          <Grid item xs={12}>{roHtml('Complaint Description', record.description)}</Grid>
-        </Grid>
-      );
-      case 'PENDING_HOD': return null;
-      case 'PENDING_INVESTIGATION': return <>{roHtml('Impact Assessment', record.impactAssessment)}{roHtml('Investigation Findings', record.investigationFindings)}</>;
-      case 'PENDING_DEPT_COMMENT': return (
-        <Stack spacing={0.5}>
-          {deptComments.map((c) => (
-            <Box key={c.id} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography variant="body2" fontWeight={600}>{c.departmentName}:</Typography>
-              <Typography variant="body2">{c.comment || <em>(pending)</em>}</Typography>
-              <Chip size="small" label={c.status} color={c.status === 'COMPLETED' ? 'success' : 'warning'} />
-            </Box>
-          ))}
-        </Stack>
-      );
-      case 'PENDING_HEAD_QA': return <>{roHtml('Customer Response', record.customerResponse)}{roHtml('Resolution Details', record.resolutionDetails)}</>;
-      case 'CLOSED': return (
-        <Typography variant="body2" color="success.main">
-          Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
-        </Typography>
-      );
-      default: return null;
-    }
-  };
-
   return (
     <Box sx={{ mb: 2 }}>
       <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
@@ -433,20 +393,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
                 {/* editable form body — inlined below in original layout */}
               </>
             ) : state === 'skipped' ? null : (
-              <>
-                {renderRoBody(stage.key)}
-                {/* Round-L (2026-06-27): surface the transition Remark /
-                    Justification captured when this past stage was
-                    completed. Mirrors CC's H5 pattern. */}
-                {stamp.comment && (
-                  <Box sx={{ mt: 1.2, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4, color: 'text.secondary' }}>
-                      REMARK / JUSTIFICATION
-                    </Typography>
-                    <SafeHtml html={stamp.comment} />
-                  </Box>
-                )}
-              </>
+              <PastStage moduleKey="marketComplaint" stage={stage} record={record} currentUser={currentUser} />
             )}
           </StageSection>
         );
@@ -506,15 +453,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
-            editableFields={[
-              { key: 'title',                label: 'Title',              type: 'text',     xs: 12, required: true },
-              { key: 'priority',             label: 'Priority',           type: 'select',   xs: 6,
-                options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
-              { key: 'customerName',         label: 'Customer Name',      type: 'text',     xs: 6 },
-              { key: 'productName',          label: 'Product / Material', type: 'text',     xs: 6 },
-              { key: 'batchNumber',          label: 'Batch No.',          type: 'text',     xs: 6 },
-              { key: 'description',          label: 'Complaint Description', type: 'richtext', xs: 12 },
-            ]}
+            editableFields={draftFields}
           />
         </Box>
       )}

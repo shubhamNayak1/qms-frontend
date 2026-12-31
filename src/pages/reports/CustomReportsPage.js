@@ -147,7 +147,7 @@ const SOURCE_UI = {
       { key: 'docs-external', title: 'External documents', text: 'Standards, guidelines and manuals made by others, with edition and next check.',
         quick: { status: ['EFFECTIVE'] }, extra: [{ field: 'origin', op: 'EQ', value: 'External' }], addColumns: ['publisher', 'edition', 'source_link'] },
       { key: 'docs-emergency', title: 'Emergency releases', text: 'Documents that were effective before they were approved.',
-        extra: [{ field: 'emergency_release', op: 'CONTAINS', value: 'Yes' }], addColumns: ['emergency_release', 'emergency_reason', 'emergency_check_by'] },
+        extra: [{ field: 'emergency_release', op: 'LIKE', value: 'Yes' }], addColumns: ['emergency_release', 'emergency_reason', 'emergency_check_by'] },
     ],
   },
   DOCUMENT_READINGS: {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Typography, Grid, TextField, MenuItem, Stack, Button,
-  Alert, FormControlLabel, Switch, Tooltip, Chip, Box, Divider,
+  Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
 } from '@mui/material';
 import ESignDialog from '../../components/ESignDialog';
 import DmsDocumentLink from './DmsDocumentLink';
@@ -19,12 +19,13 @@ import QmsLineItemsSection from './QmsLineItemsSection';
 import { useAuth } from '../../store/AuthContext';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import {
-  StageSection, StickyActionBar, findStageActor as flowFindStageActor, SendBackButton,
+  DraftFields, StageSection, StickyActionBar, findStageActor as flowFindStageActor, SendBackButton,
 } from './LinearFlow';
 import RichTextField from '../../components/RichTextField';
+import { PastStage, leftStage } from './StageRecord';
+import { draftForm, draftPayload, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
-import SafeHtml from '../../components/SafeHtml';
 // formatDateTime previously used by Activity History (removed in Round-3 R18).
 
 /**
@@ -230,139 +231,6 @@ const InitialAttachment = ({ record }) => (record.initialAttachmentDmsId ? (
     {record.initialAttachmentDmsTitle && ` ${record.initialAttachmentDmsTitle}`}
   </>
 ) : (record.initialAttachmentDmsTitle || record.initialAttachmentDmsNumber));
-
-// Round-4 L2: InitiatorContext (the Alert-style "captured by initiator"
-// block) retired — replaced by the linear flow's StageSection at key=DRAFT
-// which renders RoDraftView. The component below is kept commented out as
-// reference for the canonical Initiator-captured field list.
-// eslint-disable-next-line no-unused-vars
-const _InitiatorContext_legacy = ({ record, lineItems }) => (
-  <Alert severity="info" icon={false} sx={{ mb: 2 }}>
-    <Stack direction="row" alignItems="baseline" spacing={1} flexWrap="wrap">
-      <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4 }}>
-        CAPTURED BY INITIATOR
-      </Typography>
-      <SectionStamp actor={record?.raisedByName || record?.createdBy}
-                    when={record?.createdAt} />
-    </Stack>
-    <Grid container spacing={1} sx={{ mt: 0.5 }}>
-      {record.recordNumber && (
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Change Control Number:</strong> {record.recordNumber}</Typography>
-        </Grid>
-      )}
-      {record.createdAt && (
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Date:</strong> {String(record.createdAt).slice(0, 10)}</Typography>
-        </Grid>
-      )}
-      {record.department && (
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Department:</strong> {record.department}</Typography>
-        </Grid>
-      )}
-      {record.productMaterial && (
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Product / Material Name:</strong> {record.productMaterial}</Typography>
-        </Grid>
-      )}
-      {record.productMaterialCode && (
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Product / Material Code:</strong> {record.productMaterialCode}</Typography>
-        </Grid>
-      )}
-      {record.changeType && (
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Change Type:</strong> {record.changeType}</Typography>
-        </Grid>
-      )}
-      {record.initialAttachmentDmsNumber && (
-        <Grid item xs={12}>
-          <Typography variant="body2">
-            <strong>Attachment:</strong> <InitialAttachment record={record} />
-          </Typography>
-        </Grid>
-      )}
-      {!record.initialAttachmentDmsNumber && record.initialAttachmentRef && (
-        <Grid item xs={12}>
-          <Typography variant="body2"><strong>Attachment:</strong> {record.initialAttachmentRef}</Typography>
-        </Grid>
-      )}
-    </Grid>
-
-    {Array.isArray(lineItems) && lineItems.length > 0 && (
-      <>
-        <Divider sx={{ my: 1 }} />
-        <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, mb: 0.5 }}>
-          LINE ITEMS ({lineItems.length})
-        </Typography>
-        <Stack spacing={1}>
-          {lineItems.map((li, idx) => (
-            <Box key={li.id || idx} sx={{
-                border: '1px solid', borderColor: 'divider', borderRadius: 1,
-                p: 1, bgcolor: 'background.paper',
-              }}>
-              <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                #{idx + 1} {li.proposedDate && `· proposed ${li.proposedDate}`}
-              </Typography>
-              {li.existingSystem && (
-                <Typography variant="body2" sx={{ mt: 0.3, whiteSpace: 'pre-wrap' }}>
-                  <strong>Existing:</strong> {li.existingSystem}
-                </Typography>
-              )}
-              {li.proposedSystem && (
-                <Typography variant="body2" sx={{ mt: 0.2, whiteSpace: 'pre-wrap' }}>
-                  <strong>Proposed:</strong> {li.proposedSystem}
-                </Typography>
-              )}
-              {li.justification && (
-                <Typography variant="body2" sx={{ mt: 0.2, whiteSpace: 'pre-wrap' }}>
-                  <strong>Remark / Justification:</strong> {li.justification}
-                </Typography>
-              )}
-            </Box>
-          ))}
-        </Stack>
-      </>
-    )}
-  </Alert>
-);
-
-// Round-3 R18: ActivityHistory removed — it duplicated the drawer-level
-// Status History block. Status History now carries the fromStatus → toStatus
-// pair with actor + timestamp, which covers every use case Activity History
-// did. The Resend-count chip is surfaced in the drawer header.
-
-// Round-3 R16 / R19: small helper that finds the StatusHistory entry that
-// terminated a given stage. Round-4 L2: replaced by flowFindStageActor from
-// LinearFlow; the legacy version is kept (but unused) until the migration
-// of the other 4 module panels stabilises.
-// eslint-disable-next-line no-unused-vars
-const findStageActor = (history, terminalTransitions) => {
-  if (!Array.isArray(history) || history.length === 0) return null;
-  // walk most-recent → first, return the first match. Using fromStatus as
-  // the discriminator catches the actual stage that produced the data
-  // (e.g. PENDING_HOD → anywhere = HOD's signoff).
-  for (const h of [...history].reverse()) {
-    if (terminalTransitions.includes(h.fromStatus)) {
-      return { actor: h.changedByUsername || h.actor, when: h.changedAt || h.timestamp };
-    }
-  }
-  return null;
-};
-
-const SectionStamp = ({ actor, when }) => {
-  if (!actor && !when) return null;
-  const d = when ? new Date(when) : null;
-  const formatted = d && !isNaN(d.getTime())
-    ? `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`
-    : null;
-  return (
-    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.3 }}>
-      by <strong>{actor || '—'}</strong>{formatted ? ` · on ${formatted}` : ''}
-    </Typography>
-  );
-};
 
 // ── Field renderer ─────────────────────────────────────────────────
 const FieldEditor = ({ name, form, setForm, xs = 12 }) => {
@@ -570,100 +438,15 @@ const FieldEditor = ({ name, form, setForm, xs = 12 }) => {
   }
 };
 
-// ── Linear-flow read-only views ──────────────────────────────────
-// Each function renders a compact summary of the data captured during
-// that stage. Used when the stage is in the past (or terminal).
-
-// Round-4 F1: line items now render via the shared QmsLineItemsSection
-// in readOnly mode so the styling matches the disabled Line Items block
-// the user sees in the drawer's accordion below.
-// Round-5 H6 + K2: render every Initiator-captured field unconditionally
-// with "—" placeholders for missing values so the HOD never sees a blank
-// Draft section. K2 added an explicit info banner at the top so reviewers
-// know this block is the Initiator's submission (vs the editable HOD form
-// below).
-const RoDraftView = ({ record }) => {
-  const dash = (v) => (v == null || v === '' ? '—' : v);
-  // Round-L (2026-06-27): the helper banner only makes sense while the
-  // record is at Initiation or Peer Review. Once it advances to HOD
-  // Assessment (or beyond) the instruction "write your Initial
-  // Assessment in the form lower down" is stale, so hide the banner.
-  const showHelperBanner = record?.status === 'DRAFT' || record?.status === 'PENDING_REVIEW';
-  return (
-    <>
-      {showHelperBanner && (
-        <Alert severity="info" icon={false} sx={{ mb: 1.5, py: 0.6 }}>
-          <Typography variant="caption" sx={{ display: 'block' }}>
-            <strong>The fields below were captured by the Initiator on the Create dialog.</strong>
-            {' '}Review them, then write your <em>Initial Assessment</em> and
-            <em> Remark / Justification</em> in the form lower down before forwarding to QA.
-          </Typography>
-        </Alert>
-      )}
-      <Grid container spacing={1.2}>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Change Control Title:</strong> {dash(record.title)}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Change Control No.:</strong> {dash(record.recordNumber)}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Raised By:</strong> {dash(record.raisedByName || record.createdBy)}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Raised On:</strong> {record.createdAt ? formatDate(record.createdAt) : '—'}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Department:</strong> {dash(record.department)}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Change Type:</strong> {dash(record.changeType)}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Product / Material Name:</strong> {dash(record.productMaterial)}</Typography>
-        </Grid>
-        <Grid item xs={6}>
-          <Typography variant="body2"><strong>Product / Material Code:</strong> {dash(record.productMaterialCode)}</Typography>
-        </Grid>
-        {record.changeReason && (
-          <Grid item xs={12}>
-            <Typography variant="body2"><strong>Reason for Change:</strong></Typography>
-            <SafeHtml html={record.changeReason} />
-          </Grid>
-        )}
-        {record.initialAttachmentDmsNumber && (
-          <Grid item xs={12}>
-            <Typography variant="body2">
-              <strong>Initial Attachment:</strong> <InitialAttachment record={record} />
-            </Typography>
-          </Grid>
-        )}
-      </Grid>
-      {record?.id && (
-        <Box sx={{ mt: 1.8 }}>
-          <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, letterSpacing: 0.4, mb: 0.5, color: 'text.secondary' }}>
-            LINE ITEMS
-          </Typography>
-          <QmsLineItemsSection
-            commonSlug="change-control"
-            recordId={record.id}
-            readOnly
-          />
-        </Box>
-      )}
-    </>
-  );
-};
-
 // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: editable
-// version of RoDraftView rendered when the record is at DRAFT and
+// view rendered when the record is at DRAFT and
 // the Initiator (or a Resend recipient) needs to update the fields
 // they originally captured. Read-only metadata (Record No., Raised
 // By, Raised On, Department) stay static; the five Initiator-owned
 // fields (Title, Product/Material Name + Code, Change Type, Reason
 // for Change) become editable TextFields bound to the panel form
 // state. Line items render via QmsLineItemsSection in edit mode.
-const DraftEditView = ({ record, form, setForm }) => {
+const DraftEditView = ({ record, form, setForm, fields }) => {
   const dash = (v) => (v == null || v === '' ? '—' : v);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const isResend = (record?.resendCount ?? 0) > 0;
@@ -739,6 +522,8 @@ const DraftEditView = ({ record, form, setForm }) => {
             inputProps={{ autoComplete: 'off' }} />
         </Grid>
 
+        <DraftFields fields={fields} form={form} setForm={setForm} />
+
         <Grid item xs={12}>
           <RichTextField label="Reason for Change"
                          value={form.changeReason ?? ''}
@@ -775,208 +560,6 @@ const DraftEditView = ({ record, form, setForm }) => {
   );
 };
 
-// Round-L: peer-review gate has no dedicated record field — the
-// reviewer's remark is captured as the workflow transition comment
-// (rendered via stamp.comment as REMARK / JUSTIFICATION below the
-// StageSection body) and the reviewer's name + timestamp surfaces
-// via the SectionStamp header. So the body of this past-state block
-// is intentionally empty — there's nothing else to show.
-// eslint-disable-next-line no-unused-vars
-const RoReviewView = ({ record }) => null;
-
-// Round-N (2026-07-04) tester CC-Point-2 · Issues 1 + 2: past-state
-// HOD view now surfaces the ticked Impact areas, the Any-Other
-// comment, the Initial Risk Assessment toggle, and the narrative
-// alongside the original Initial Assessment.
-const RoHodView = ({ record }) => {
-  const impactChips = [
-    ['impactOnQualification',   'Qualification'],
-    ['impactOnDocumentation',   'Documentation'],
-    ['impactOnValidation',      'Validation'],
-    ['impactOnMaterialSource',  'Material Source'],
-    ['impactRegulatoryAspects', 'Regulatory'],
-    ['impactOnArtworkPack',     'Artwork / Pack'],
-    ['impactOther',             'Any Other'],
-  ].filter(([k]) => !!record[k]);
-  return (
-    <>
-      {impactChips.length > 0 && (
-        <Box sx={{ mb: 1 }}>
-          <Typography variant="caption" sx={{
-              display: 'block', fontWeight: 700, letterSpacing: 0.4,
-              color: 'text.secondary', mb: 0.5,
-            }}>
-            IMPACT ASSESSMENT
-          </Typography>
-          <Stack direction="row" spacing={0.6} flexWrap="wrap" useFlexGap>
-            {impactChips.map(([k, label]) =>
-              <Chip key={k} size="small" color="warning" variant="outlined" label={label} />)}
-          </Stack>
-          {record.impactOther && record.impactOtherComment && (
-            <Typography variant="body2" sx={{ mt: 0.6, whiteSpace: 'pre-wrap' }}>
-              <strong>Any Other:</strong> {record.impactOtherComment}
-            </Typography>
-          )}
-        </Box>
-      )}
-      {record.initialRiskAssessmentRequired && record.initialRiskAssessment && (
-        <Box sx={{ mb: 1 }}>
-          <Typography variant="caption" sx={{
-              display: 'block', fontWeight: 700, letterSpacing: 0.4,
-              color: 'text.secondary', mb: 0.3,
-            }}>
-            INITIAL RISK ASSESSMENT
-          </Typography>
-          <SafeHtml html={record.initialRiskAssessment} />
-        </Box>
-      )}
-      {record.initialAssessment
-        ? (
-          <Box>
-            <Typography variant="caption" sx={{
-                display: 'block', fontWeight: 700, letterSpacing: 0.4,
-                color: 'text.secondary', mb: 0.3,
-              }}>
-              INITIAL ASSESSMENT
-            </Typography>
-            <SafeHtml html={record.initialAssessment} />
-          </Box>
-        )
-        : <Typography variant="caption" color="text.secondary">No initial assessment narrative.</Typography>}
-    </>
-  );
-};
-
-const RoQaPhase1View = ({ record }) => (
-  <Grid container spacing={1}>
-    {record.category && (
-      <Grid item xs={6}>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Typography variant="body2"><strong>Risk Level:</strong></Typography>
-          <Chip size="small" label={record.category}
-                color={record.category === 'Critical' ? 'error'
-                     : record.category === 'Major'    ? 'warning' : 'info'} />
-        </Stack>
-      </Grid>
-    )}
-    {record.preRemark && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Pre-Remark:</strong></Typography>
-        <SafeHtml html={record.preRemark} />
-      </Grid>
-    )}
-  </Grid>
-);
-
-const RoDeptCommentsView = ({ deptComments }) => (
-  deptComments?.length > 0
-    ? (
-      <Stack spacing={1}>
-        {deptComments.map((c) => (
-          <Box key={c.id} sx={{ p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-              <Typography variant="body2" fontWeight={600}>{c.departmentName}</Typography>
-              <Chip size="small" label={c.status}
-                    color={c.status === 'COMPLETED' ? 'success' : 'warning'} />
-              {c.actionRequired && <Chip size="small" color="warning" label="Action Required" />}
-              {c.targetDate && <Chip size="small" variant="outlined" label={`Target ${formatDate(c.targetDate)}`} />}
-              {c.doneByName && (
-                <Typography variant="caption" color="text.secondary">
-                  by {c.doneByName}{c.doneAt ? ` · ${formatDate(c.doneAt)}` : ''}
-                </Typography>
-              )}
-            </Stack>
-            {c.comment && (
-              <SafeHtml html={c.comment} />
-            )}
-          </Box>
-        ))}
-      </Stack>
-    )
-    : <Typography variant="caption" color="text.secondary">No department comments recorded.</Typography>
-);
-
-const RoQaPhase2View = ({ record }) => (
-  <Grid container spacing={1}>
-    {record.comments && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Post Remark:</strong></Typography>
-        <SafeHtml html={record.comments} />
-      </Grid>
-    )}
-    {record.siteHeadRequired != null && (
-      <Grid item xs={6}><Typography variant="body2"><strong>Site Head Required:</strong> {record.siteHeadRequired ? 'Yes' : 'No'}</Typography></Grid>
-    )}
-    {record.customerCommunicationRequired != null && (
-      <Grid item xs={6}><Typography variant="body2"><strong>Customer Comm. Required:</strong> {record.customerCommunicationRequired ? 'Yes' : 'No'}</Typography></Grid>
-    )}
-    {record.customerCommunicationRequired && record.customerRepresentative && (
-      <Grid item xs={6}><Typography variant="body2"><strong>Customer Rep:</strong> {record.customerRepresentative}</Typography></Grid>
-    )}
-    {record.riskAssessment && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Risk Assessment:</strong></Typography>
-        <SafeHtml html={record.riskAssessment} />
-      </Grid>
-    )}
-  </Grid>
-);
-
-const RoRaView = ({ record }) => (
-  <Grid container spacing={1}>
-    <Grid item xs={6}><Typography variant="body2"><strong>Regulatory Submission Required:</strong> {record.regulatorySubmissionRequired ? 'Yes' : 'No'}</Typography></Grid>
-    {record.regulatorySubmissionReference && (
-      <Grid item xs={6}><Typography variant="body2"><strong>Submission Reference:</strong> {record.regulatorySubmissionReference}</Typography></Grid>
-    )}
-  </Grid>
-);
-
-const RoCustomerView = ({ record }) => (
-  <Grid container spacing={1}>
-    {record.customerRepresentative && (
-      <Grid item xs={6}><Typography variant="body2"><strong>Customer Representative:</strong> {record.customerRepresentative}</Typography></Grid>
-    )}
-    {record.customerComment && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Customer Comment:</strong></Typography>
-        <SafeHtml html={record.customerComment} />
-      </Grid>
-    )}
-  </Grid>
-);
-
-const RoHeadQaView = ({ record }) => (
-  record.approvalComments
-    ? <Box><Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase" letterSpacing={0.4}>Approval Comment</Typography><SafeHtml html={record.approvalComments} /></Box>
-    : null   // the signed Head QA remark is shown under the stage card
-);
-
-const RoVerificationView = ({ record }) => (
-  <Grid container spacing={1}>
-    {record.verificationActionTaken && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Action Taken:</strong></Typography>
-        <SafeHtml html={record.verificationActionTaken} />
-      </Grid>
-    )}
-    {record.verificationEffectiveOn && (
-      <Grid item xs={6}><Typography variant="body2"><strong>Effective / Implemented On:</strong> {formatDate(record.verificationEffectiveOn)}</Typography></Grid>
-    )}
-    {record.verificationRegCommunication && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Reg. Communication:</strong></Typography>
-        <SafeHtml html={record.verificationRegCommunication} />
-      </Grid>
-    )}
-    {record.verificationOtherComments && (
-      <Grid item xs={12}>
-        <Typography variant="body2"><strong>Other Comments:</strong></Typography>
-        <SafeHtml html={record.verificationOtherComments} />
-      </Grid>
-    )}
-  </Grid>
-);
-
 // ── Main panel ─────────────────────────────────────────────────────
 const ChangeControlStagePanel = ({ record, onUpdated }) => {
   const status = record?.status;
@@ -996,6 +579,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
   const [eSignOpen, setESignOpen] = useState(false);
 
   const [deptComments, setDeptComments] = useState([]);
+  const draftFields = useDraftFields('changeControl', record, status === 'DRAFT');
   // Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: separate
   // in-flight flag for the "Save Draft" action at the Initiation
   // stage so it can spin independently of Submit-for-Review.
@@ -1081,7 +665,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       verificationOtherComments:    record.verificationOtherComments ?? '',
       verificationRegCommunication: record.verificationRegCommunication ?? '',
     };
-    setForm(fresh);
+    setForm(status === 'DRAFT' ? { ...fresh, ...draftForm(draftFields, record) } : fresh);
     setComment('');
     setError(null);
   }, [record?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1279,8 +863,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       if (status === 'DRAFT'
           && (action === 'submit' || action === 'saveDraft')) {
         await updateChangeControlApi(record.id, {
-          title:               form.title ?? record.title,
-          priority:            record.priority,
+          ...draftPayload(draftFields, form, record),
           productMaterial:     form.productMaterial ?? '',
           productMaterialCode: form.productMaterialCode ?? '',
           changeType:          form.changeType ?? '',
@@ -1328,6 +911,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           // RA Evaluation with everything in place.
           if (qaSkipDepts) {
             payload.comments                     = form.qaEvalRemark;
+            payload.qaEvaluationRemark           = form.qaEvaluationRemark || null;
             payload.riskAssessment               = form.riskAssessmentRequired ? form.riskAssessment : null;
             payload.siteHeadRequired             = !!form.siteHeadRequired;
             payload.customerCommunicationRequired= !!form.customerCommunicationRequired;
@@ -1510,7 +1094,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     // Optional stages with a skip reason are "skipped" iff we've moved past
     // their position in the canonical order. If we're at-or-before, treat
     // them like any other (past/current/future).
-    if (stage.optional && stage.skipReason && idx < currentIdx) return 'skipped';
+    if (stage.optional && stage.skipReason && idx < currentIdx && !leftStage(record, stage.key)) return 'skipped';
     if (idx === currentIdx) {
       return stage.key === 'CLOSED' ? 'terminal' : 'current';
     }
@@ -1594,7 +1178,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
             re-render them here. */}
         {status === 'DRAFT' && (
           <Box sx={{ mb: 2 }}>
-            <DraftEditView record={record} form={form} setForm={setForm} />
+            <DraftEditView record={record} form={form} setForm={setForm} fields={draftFields} />
           </Box>
         )}
 
@@ -1763,37 +1347,6 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     );
   };
 
-  // ── Read-only body for past stages ───────────────────────────
-  const renderReadOnlyBody = (stageKey) => {
-    switch (stageKey) {
-      case 'DRAFT':                    return <RoDraftView record={record} />;
-      case 'PENDING_REVIEW':           return <RoReviewView record={record} />;
-      case 'PENDING_HOD':              return <RoHodView record={record} />;
-      case 'QA_PHASE_1':               return <RoQaPhase1View record={record} />;
-      case 'PENDING_DEPT_COMMENT':     return <RoDeptCommentsView deptComments={deptComments} />;
-      case 'QA_PHASE_2':               return <RoQaPhase2View record={record} />;
-      case 'PENDING_RA_REVIEW':        return <RoRaView record={record} />;
-      case 'PENDING_SITE_HEAD':        return null;   // the signed remark is shown under the stage card
-      case 'PENDING_CUSTOMER_COMMENT': return <RoCustomerView record={record} />;
-      case 'PENDING_HEAD_QA':          return <RoHeadQaView record={record} />;
-      case 'PENDING_ATTACHMENTS':      return (
-        <QmsDepartmentAttachmentsSection
-          commonSlug="change-control"
-          rights={record.workflow}
-          recordId={record.id}
-          currentUser={currentUser}
-        />
-      );
-      case 'PENDING_VERIFICATION':     return <RoVerificationView record={record} />;
-      case 'CLOSED':                   return (
-        <Typography variant="body2" color="success.main">
-          Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
-        </Typography>
-      );
-      default: return null;
-    }
-  };
-
   return (
     <Box sx={{ mb: 2 }}>
       {/* Round-4 linear-flow — walk every CC stage in canonical order.
@@ -1830,23 +1383,7 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
           >
             {state === 'current' ? renderEditableBody()
               : state === 'skipped' ? null
-              : (
-                <>
-                  {renderReadOnlyBody(stage.key)}
-                  {/* Round-5 H5 — surface the transition remark captured
-                      when this stage was completed. Mirrors what the user
-                      typed in Remark / Justification (or Post Remark /
-                      Approval Comment depending on stage). */}
-                  {stamp.comment && (
-                    <Box sx={{ mt: 1.2, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-                      <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4, color: 'text.secondary' }}>
-                        REMARK / JUSTIFICATION
-                      </Typography>
-                      <SafeHtml html={stamp.comment} />
-                    </Box>
-                  )}
-                </>
-              )}
+              : <PastStage moduleKey="changeControl" stage={stage} record={record} currentUser={currentUser} />}
           </StageSection>
         );
       })}

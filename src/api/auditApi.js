@@ -18,6 +18,13 @@ export const cancelQmsAuditApi   = (id)       => apiClient.patch(`/api/v1/qms-au
 // DELETE /{id}     Soft delete
 // Audits are never deleted: they are disabled and can be enabled again.
 export const disableQmsAuditApi = (id) => apiClient.patch(`/api/v1/qms-audits/${id}/disable`);
+// Findings of one audit; each has an owner and a due date.
+export const getAuditFindingsApi  = (auditId)       => apiClient.get(`/api/v1/qms-audits/${auditId}/findings`);
+export const addAuditFindingApi   = (auditId, data) => apiClient.post(`/api/v1/qms-audits/${auditId}/findings`, data);
+export const changeAuditFindingApi = (id, data)     => apiClient.put(`/api/v1/qms-audits/findings/${id}`, data);
+export const closeAuditFindingApi = (id, text)      => apiClient.post(`/api/v1/qms-audits/findings/${id}/close`, { text });
+export const voidAuditFindingApi  = (id, text)      => apiClient.post(`/api/v1/qms-audits/findings/${id}/void`, { text });
+export const raiseCapaForFindingApi = (id)          => apiClient.post(`/api/v1/qms-audits/findings/${id}/capa`);
 export const enableQmsAuditApi  = (id) => apiClient.patch(`/api/v1/qms-audits/${id}/enable`);
 
 // ── Audit Trail  /api/v1/audit/logs ───────────────────────────────────────
