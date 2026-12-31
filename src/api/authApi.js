@@ -2,7 +2,11 @@ import apiClient from './axios';
 
 export const loginApi = (credentials) =>
   apiClient.post('/api/v1/auth/login', credentials);
-// LoginRequest: { usernameOrEmail, password }
+// LoginRequest: { usernameOrEmail, password, captchaId, captchaAnswer }
+
+// After several wrong sign-ins a picture must be solved: { required, id, image }
+export const captchaApi = (usernameOrEmail) =>
+  apiClient.post('/api/v1/auth/captcha', { usernameOrEmail });
 
 // The token is passed along: the page forgets it right after this call starts.
 export const logoutApi = (token) =>

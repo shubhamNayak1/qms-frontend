@@ -25,11 +25,11 @@ import { RowsSkeleton } from '../../components/ui';
  */
 
 const KNOWN_KEYS = [
-  { key: 'captcha_after_failed_attempts',    label: 'CAPTCHA threshold',          unit: 'failed attempts', range: '1..100',   help: 'Show CAPTCHA after N consecutive failed logins.' },
+  { key: 'captcha_after_failed_attempts',    label: 'CAPTCHA threshold',          unit: 'failed attempts', range: '1..100',   help: 'After this many wrong sign-ins in a row, the sign-in page also asks to type the characters in a picture. Keep it below the number that locks the account.' },
   { key: 'password_expiry_days',             label: 'Password expiry',            unit: 'days',            range: '7..3650',  help: 'Days before a password must be changed.' },
   { key: 'password_expiry_warn_days',        label: 'Expiry warning window',      unit: 'days',            range: '0..365',   help: 'Days of warning before a password expires.' },
   { key: 'min_username_length',              label: 'Minimum username length',    unit: 'characters',      range: '3..50',    help: 'Rejects shorter usernames at create / rename time.' },
-  { key: 'session_idle_minutes',             label: 'Session idle timeout',       unit: 'minutes',         range: '1..1440',  help: 'Signs the user out after this many idle minutes.' },
+  { key: 'session_idle_minutes',             label: 'Session idle timeout',       unit: 'minutes',         range: '1..1440',  help: 'Signs a person out after this many minutes without any activity. A change applies to each person from their next sign-in or page reload.' },
 ];
 
 const AdminSecuritySettingsTab = () => {
@@ -51,7 +51,7 @@ const AdminSecuritySettingsTab = () => {
         settingKey:   meta.key,
         settingValue: byKey.get(meta.key)?.settingValue ?? '—',
         updatedAt:    byKey.get(meta.key)?.updatedAt    ?? null,
-        isDbRow:      byKey.has(meta.key),
+        isDbRow:      byKey.get(meta.key)?.id != null,
       }));
       setRows(unioned);
     } catch (e) {
@@ -135,7 +135,7 @@ const AdminSecuritySettingsTab = () => {
                     </Typography>
                     {!r.isDbRow && (
                       <Typography variant="caption" color="text.secondary">
-                        (default — not yet saved)
+                        (default)
                       </Typography>
                     )}
                   </TableCell>

@@ -129,25 +129,14 @@ export const getIncidentsApi = (params) =>
 export const spawnDeviationFromIncidentApi = (id, comment) =>
   apiClient.post(`/api/v1/qms/incidents/${id}/spawn-deviation`, null, { params: { comment } });
 
-// ── Cross-module CAPA spawn — one endpoint per parent module ─────────────
-// Each returns the new CapaResponse (or the parent's response in the CC case)
-// and stamps the CAPA's record number on the parent's linked_capa_number /
-// capa_reference field. Idempotent — repeated calls return the existing link.
-export const spawnCapaFromIncidentApi = (id, preliminaryInvestigation) =>
-  apiClient.post(`/api/v1/qms/incidents/${id}/spawn-capa`, null,
-                 { params: { preliminaryInvestigation } });
-
-export const spawnCapaFromDeviationApi = (id, preliminaryInvestigation) =>
-  apiClient.post(`/api/v1/qms/deviations/${id}/spawn-capa`, null,
-                 { params: { preliminaryInvestigation } });
-
-export const spawnCapaFromChangeControlApi = (id, preliminaryInvestigation) =>
-  apiClient.post(`/api/v1/qms/change-controls/${id}/spawn-capa`, null,
-                 { params: { preliminaryInvestigation } });
-
-export const spawnCapaFromComplaintApi = (id, preliminaryInvestigation) =>
-  apiClient.post(`/api/v1/qms/complaints/${id}/spawn-capa`, null,
-                 { params: { preliminaryInvestigation } });
+// ── Raise a CAPA from another record ─────────────────────────────────────
+// Makes a draft CAPA, linked both ways, handed to the raiser of the record.
+const CAPA_SOURCES = {
+  incident: 'incidents', deviation: 'deviations', changeControl: 'change-controls', marketComplaint: 'complaints',
+};
+export const canRaiseCapaFrom = (moduleKey) => moduleKey in CAPA_SOURCES;
+export const raiseCapaFromApi = (moduleKey, id, reason) =>
+  apiClient.post(`/api/v1/qms/${CAPA_SOURCES[moduleKey]}/${id}/spawn-capa`, { reason });
 
 // ── CAPA effectiveness-assessment endpoints (post-closure) ───────────────
 export const listCapaAssessmentsApi = (capaId) =>

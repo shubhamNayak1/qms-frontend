@@ -65,7 +65,7 @@ export const TOPICS = [
         'A target date more than the allowed number of days away needs a justification.',
         'After closing, the planned effectiveness checks are recorded one by one on the record.',
       ] },
-      { title: 'Deviation', steps: [path('deviation'), 'QA decides if a CAPA is needed. It is linked to the deviation.'] },
+      { title: 'Deviation', steps: [path('deviation'), 'If a CAPA is needed, press Raise CAPA at the top of the record. It is linked to the deviation and handed to the person who raised it. Incidents, complaints and change controls have the same button.'] },
       { title: 'Incident', steps: [path('incident'), 'If QA finds that the incident is a deviation, a deviation is raised from it and the two are linked.'] },
       { title: 'Change control', steps: [
         path('changeControl'),
@@ -175,7 +175,7 @@ export const TOPICS = [
       { title: 'Roles and permissions', steps: [
         'Permissions are given to roles under Admin, People & access, Permissions.',
         'A single person can get an extra permission, or lose one, on their own user page.',
-        'Check regularly under Access review who may do what.',
+        'Check regularly under Access review who may do what. Revoke takes the role away at once.',
       ] },
       { title: 'Security and policies', steps: [
         'Password rules and the lock after wrong attempts are under Security & compliance, Policies.',

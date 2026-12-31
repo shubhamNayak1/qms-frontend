@@ -14,6 +14,7 @@ import {
   listCyclesApi, myPendingLinesApi, openCycleApi,
 } from '../../api/accessReviewApi';
 import { getAllUsersApi } from '../../api/userApi';
+import { useAuth } from '../../store/AuthContext';
 import { RowsSkeleton } from '../../components/ui';
 
 /**
@@ -46,6 +47,11 @@ const useUserMap = () => {
       .catch(() => {});
   }, []);
   return map;
+};
+
+const personOf = (line, userMap) => {
+  const u = userMap[line.userId];
+  return line.userName || u?.fullName || u?.username || `user#${line.userId}`;
 };
 
 // ── Cycle create dialog ──────────────────────────────────────────────
@@ -259,7 +265,7 @@ const AttestDialog = ({ open, line, userMap, onClose, onDone }) => {
   };
 
   if (!line) return null;
-  const user = userMap[line.userId];
+  const name = personOf(line, userMap);
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>
@@ -271,8 +277,8 @@ const AttestDialog = ({ open, line, userMap, onClose, onDone }) => {
       <DialogContent dividers>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="info">
-            User: <strong>{user ? (user.fullName || user.username) : `user#${line.userId}`}</strong>
-            {' · Role id: '}<strong>{line.roleId}</strong>
+            User: <strong>{name}</strong>
+            {' · Role: '}<strong>{line.roleName || line.roleId}</strong>
           </Alert>
           <TextField select label="Verdict" value={verdict}
                      onChange={(e) => setVerdict(e.target.value)} fullWidth>
@@ -284,6 +290,14 @@ const AttestDialog = ({ open, line, userMap, onClose, onDone }) => {
               </MenuItem>
             ))}
           </TextField>
+          {verdict === 'REVOKE' && (
+            <Alert severity="warning">
+              {name} loses this role as soon as you submit. Other roles stay, and so does everything already signed.
+            </Alert>
+          )}
+          {verdict === 'MODIFY' && (
+            <Alert severity="info">Nothing changes by itself. An administrator makes the change under Users.</Alert>
+          )}
           <TextField label="Comment (required)" value={comment}
                      onChange={(e) => setComment(e.target.value)}
                      fullWidth multiline minRows={3} required />
@@ -302,6 +316,7 @@ const AttestDialog = ({ open, line, userMap, onClose, onDone }) => {
 
 // ── Cycle detail dialog ──────────────────────────────────────────────
 const CycleDetailDialog = ({ cycle, open, onClose, userMap }) => {
+  const { user: me } = useAuth();   // somebody else reviews your own access
   const [lines, setLines]   = useState([]);
   const [summary, setSummary] = useState({});
   const [loading, setLoad]  = useState(false);
@@ -356,7 +371,7 @@ const CycleDetailDialog = ({ cycle, open, onClose, userMap }) => {
                 <TableHead>
                   <TableRow>
                     <TableCell>User</TableCell>
-                    <TableCell>Role id</TableCell>
+                    <TableCell>Role</TableCell>
                     <TableCell>Verdict</TableCell>
                     <TableCell>Reviewer</TableCell>
                     <TableCell>Reviewed at</TableCell>
@@ -365,22 +380,26 @@ const CycleDetailDialog = ({ cycle, open, onClose, userMap }) => {
                 </TableHead>
                 <TableBody>
                   {lines.map((l) => {
-                    const user = userMap[l.userId];
                     const reviewer = userMap[l.reviewerId];
                     return (
                       <TableRow key={l.id} hover>
-                        <TableCell>{user ? (user.fullName || user.username) : `user#${l.userId}`}</TableCell>
-                        <TableCell>{l.roleId}</TableCell>
+                        <TableCell>{personOf(l, userMap)}</TableCell>
+                        <TableCell>{l.roleName || l.roleId}</TableCell>
                         <TableCell>
                           <Chip size="small" label={l.verdict}
                                 color={l.verdict === 'APPROVED' ? 'success'
                                      : l.verdict === 'REVOKE'   ? 'error'
                                      : l.verdict === 'MODIFY'   ? 'warning' : 'default'} />
+                          {l.verdict === 'REVOKE' && l.roleHeld != null && (
+                            <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                              {l.roleHeld ? 'has the role today' : 'role removed'}
+                            </Typography>
+                          )}
                         </TableCell>
                         <TableCell>{reviewer ? (reviewer.fullName || reviewer.username) : (l.reviewerId ? `user#${l.reviewerId}` : '—')}</TableCell>
                         <TableCell>{l.reviewedAt?.replace('T',' ').slice(0,19) || '—'}</TableCell>
                         <TableCell align="right">
-                          {cycle.status === 'OPEN' && l.verdict === 'PENDING' && (
+                          {cycle.status === 'OPEN' && l.verdict === 'PENDING' && l.userId !== me?.id && (
                             <Button size="small" variant="outlined"
                                     onClick={() => setAttestLine(l)}>
                               Attest
@@ -438,28 +457,25 @@ const MyQueuePanel = ({ userMap }) => {
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell>Cycle id</TableCell>
+              <TableCell>Cycle</TableCell>
               <TableCell>User</TableCell>
-              <TableCell>Role id</TableCell>
+              <TableCell>Role</TableCell>
               <TableCell align="right">Action</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {rows.map((l) => {
-              const user = userMap[l.userId];
-              return (
-                <TableRow key={l.id} hover>
-                  <TableCell>#{l.cycleId}</TableCell>
-                  <TableCell>{user ? (user.fullName || user.username) : `user#${l.userId}`}</TableCell>
-                  <TableCell>{l.roleId}</TableCell>
-                  <TableCell align="right">
-                    <Button size="small" variant="outlined" onClick={() => setAttest(l)}>
-                      Attest
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+            {rows.map((l) => (
+              <TableRow key={l.id} hover>
+                <TableCell>{l.cycleCode || `#${l.cycleId}`}</TableCell>
+                <TableCell>{personOf(l, userMap)}</TableCell>
+                <TableCell>{l.roleName || l.roleId}</TableCell>
+                <TableCell align="right">
+                  <Button size="small" variant="outlined" onClick={() => setAttest(l)}>
+                    Attest
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       )}
