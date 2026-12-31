@@ -275,7 +275,7 @@ const SOURCE_UI = {
       { key: 'audit-week', title: 'Everything in the last 7 days', text: 'The full trail for the past week.',
         quick: { event_timestamp: [daysAgo(7), todayIso()] } },
       { key: 'audit-failed-login', title: 'Failed sign-ins', text: 'Sign-in attempts that did not succeed.',
-        quick: { action: ['LOGIN_FAILED'] }, addColumns: ['ip_address'] },
+        quick: { action: ['LOGIN'], outcome: ['FAILURE'] }, addColumns: ['ip_address'] },
       { key: 'audit-changes', title: 'Changes and deletions', text: 'Records created, changed or deleted.',
         quick: { action: ['CREATE', 'UPDATE', 'DELETE'] } },
       { key: 'audit-approvals', title: 'Approvals and rejections', text: 'Every decision taken in a workflow.',
