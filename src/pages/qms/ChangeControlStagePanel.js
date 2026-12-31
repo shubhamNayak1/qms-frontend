@@ -26,6 +26,7 @@ import RichTextField from '../../components/RichTextField';
 import { PastStage, leftStage } from './StageRecord';
 import { draftForm, draftPayload, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
+import { CLOSURE_START, finalClosure, CLOSURE_HOD } from './closingStages';
 import ExtraRequiredNote from './ExtraRequiredNote';
 // formatDateTime previously used by Activity History (removed in Round-3 R18).
 
@@ -188,22 +189,25 @@ const STAGE_DESCRIPTORS = {
     fields: [],
     requiredFields: [],
     primary: 'approve',
-    primaryLabel: 'Advance to Verification',
+    primaryLabel: 'Forward to closure',
   },
+  PENDING_CLOSURE: CLOSURE_START,
+  PENDING_CLOSURE_HOD: CLOSURE_HOD,
   PENDING_VERIFICATION: {
     title: 'Verification of Change Implementation',
-    actor: 'Initiator → Manager QA → Head QA',
+    actor: 'QA Reviewer',
     // Round-3 R29: Documents Reissue toggle removed (it confused testers
     // and the implementation team can already capture it in the narrative).
-    helper: 'Initiator fills Action Taken / Effective On. Manager QA reviews — Head QA closes the record.',
+    helper: 'Verify the change: fill Action Taken and Effective On, then forward the record to Head QA for final closure.',
     fields: [
       'verificationActionTaken', 'verificationEffectiveOn',
       'verificationOtherComments', 'verificationRegCommunication',
     ],
     requiredFields: ['verificationActionTaken', 'verificationEffectiveOn'],
-    primary: 'close',
-    primaryLabel: 'Close Change Control',
+    primary: 'approve',
+    primaryLabel: 'Forward to final closure',
   },
+  PENDING_FINAL_CLOSURE: finalClosure('Close Change Control', 'PENDING_VERIFICATION'),
 };
 
 // Friendly labels for the required-field error message
@@ -1089,7 +1093,10 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
       optional: true,
       skipReason: !hasActionRequiredDept
                   ? 'No department flagged Action Required' : null },
+    { key: 'PENDING_CLOSURE', title: CLOSURE_START.title },
+    { key: 'PENDING_CLOSURE_HOD', title: CLOSURE_HOD.title },
     { key: 'PENDING_VERIFICATION',    title: 'Verification of Implementation' },
+    { key: 'PENDING_FINAL_CLOSURE', title: 'Final Closure' },
     { key: 'CLOSED',                  title: 'Closed' },
   ], record);
 
@@ -1144,6 +1151,10 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         return flowFindStageActor(record?.statusHistory, ['PENDING_HEAD_QA']);
       case 'PENDING_ATTACHMENTS':
         return flowFindStageActor(record?.statusHistory, ['PENDING_ATTACHMENTS']);
+      case 'PENDING_CLOSURE':
+      case 'PENDING_CLOSURE_HOD':
+      case 'PENDING_FINAL_CLOSURE':
+        return flowFindStageActor(record?.statusHistory, [stage.key]);
       case 'PENDING_VERIFICATION':
         return flowFindStageActor(record?.statusHistory, ['PENDING_VERIFICATION']);
       case 'CLOSED':

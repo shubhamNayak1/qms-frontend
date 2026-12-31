@@ -9,7 +9,8 @@ import {
   Add as AddIcon, Search as SearchIcon, Refresh as RefreshIcon,
   OpenInNew as OpenIcon, PersonAdd as EnrollIcon,
   Assignment as ComplianceIcon, Quiz as QuizIcon,
-  Download as DownloadIcon,
+  Download as DownloadIcon, EventBusy as CancelIcon, HowToReg as WaiveIcon, Block as RevokeIcon,
+  RecordVoiceOver as CoachIcon, PictureAsPdf as PdfIcon,
 } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
@@ -20,6 +21,7 @@ import { ROUTES } from '../../utils/constants';
 import {
   getProgramsApi, getEnrollmentsApi, getLmsComplianceDashboardApi,
   getCertificatesApi, exportLmsComplianceCsvApi,
+  getPlanRightsApi, downloadTrainingRecordApi,
   getMyEnrollmentsApi, getCertificatesByUserApi, getExamsToMarkApi, downloadCertificateApi,
 } from '../../api/lmsApi';
 import { getTeamTrainingApi } from '../../api/dashboardTileApi';
@@ -37,7 +39,11 @@ import EnrollDialog        from './EnrollDialog';
 import ComplianceDialog    from './ComplianceDialog';
 import ExamDialog          from './ExamDialog';
 import StudyDialog         from './StudyDialog';
+import TrainingDecisionDialog from './TrainingDecisionDialog';
 import ExamMarking         from './ExamMarking';
+import CalendarView        from './CalendarView';
+import PlanningView        from './PlanningView';
+import CoachingDialog      from './CoachingDialog';
 import { downloadBlob } from '../../api/qmsReportsApi';
 
 // ── Tab routing ───────────────────────────────────────────────────────────────
@@ -52,6 +58,8 @@ const VIEWS = [
   { key: 'enrollments',  label: 'Assignments',  path: ROUTES.LMS_ENROLLMENTS,  need: 'manager', table: 1 },
   { key: 'marking',      label: 'Exams to mark', path: ROUTES.LMS_MARKING,     need: 'manager' },
   { key: 'certificates', label: 'Certificates', path: ROUTES.LMS_CERTIFICATES, need: 'manager', table: 3 },
+  { key: 'calendar',     label: 'Calendar',     path: ROUTES.LMS_CALENDAR,     need: 'all' },
+  { key: 'planning',     label: 'Planning',     path: ROUTES.LMS_PLANNING,     need: 'planner' },
 ];
 const pathToView = (pathname) =>
   VIEWS.find((v) => pathname === v.path || pathname.startsWith(v.path + '/')) || VIEWS[0];
@@ -104,7 +112,11 @@ const normEnrollment = (e) => ({
   lastScore:        e.lastScore,
   maxAttempts:      e.maxAttempts,
   attemptsUsed:     e.attemptsUsed,
+  coachingOpen:     e.coachingOpen,
   examEnabled:      e.examEnabled || e.programExamEnabled || false,
+  note:             e.status === 'CANCELLED' ? [e.cancelReason, e.cancelledByName].filter(Boolean).join(' · ')
+                  : e.status === 'WAIVED' ? [e.waiverReason, e.waivedByName].filter(Boolean).join(' · ')
+                  : e.assignmentReason,
 });
 
 const normCert = (c) => ({
@@ -149,6 +161,8 @@ const LmsPage = () => {
   const [myCerts, setMyCerts] = useState([]);
   const [pendingCount, setPendingCount] = useState(null);
   const [toMark, setToMark] = useState(null);
+  const [canPlan, setCanPlan] = useState(null);
+  const [coaching, setCoaching] = useState(null);   // the assignment
 
   const [includeDisabled, setIncludeDisabled] = useState(false);
   const [createOpen, setCreateOpen]  = useState(false);
@@ -159,6 +173,7 @@ const LmsPage = () => {
 
   const [complianceOpen,       setComplianceOpen]       = useState(false);
   const [complianceEnrollId,   setComplianceEnrollId]   = useState(null);
+  const [decision,             setDecision]             = useState({});     // { kind, row }
   const [studying,             setStudying]             = useState(null);   // enrollment id
   const [examOpen,             setExamOpen]             = useState(false);
   const [examEnrollment,       setExamEnrollment]       = useState(null);
@@ -233,6 +248,7 @@ const LmsPage = () => {
     getMyEnrollmentsApi().then(({ data }) => { const d = data?.data; setMine(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMine([]));
     if (user?.id) getCertificatesByUserApi(user.id).then(({ data }) => { const d = data?.data; setMyCerts(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMyCerts([]));
     getTeamTrainingApi().then(({ data }) => setTeam(data?.data || { isHod: false })).catch(() => setTeam({ isHod: false }));
+    getPlanRightsApi().then(({ data }) => setCanPlan(!!data?.data?.plan)).catch(() => setCanPlan(false));
     if (!isOversight) { setDash(null); setCanManage(false); return; }
     getLmsComplianceDashboardApi()
       .then(({ data }) => {
@@ -248,12 +264,13 @@ const LmsPage = () => {
 
   const visibleViews = VIEWS.filter((v) => v.need === 'all'
     || (v.need === 'hod' && team?.isHod)
+    || (v.need === 'planner' && (canPlan || team?.isHod))
     || (v.need === 'manager' && canManage));
   // A view the user can't use (e.g. an old bookmark) falls back to My training.
   useEffect(() => {
-    if (canManage === null || team === null) return;
+    if (canManage === null || team === null || canPlan === null) return;
     if (!visibleViews.some((v) => v.key === view.key)) navigate(ROUTES.LMS_MY, { replace: true });
-  }, [canManage, team, view.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canManage, canPlan, team, view.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setError(null); }, [view.key]);
 
@@ -268,6 +285,9 @@ const LmsPage = () => {
   const downloadCertificate = (c) => downloadCertificateApi(c.id)
     .then((res) => downloadBlob(res, `${c.certificateNumber}.pdf`))
     .catch(() => setError('The certificate could not be downloaded.'));
+  const trainingRecord = (id, name) => downloadTrainingRecordApi(id)
+    .then((res) => downloadBlob(res, `Training record ${name}.pdf`))
+    .catch(() => setError('The training record could not be made.'));
   const openExam = (row) => { setExamEnrollment(row); setExamOpen(true); };
 
   // ── Program columns ──────────────────────────────────────────────────────────
@@ -337,7 +357,9 @@ const LmsPage = () => {
             color={r.progress === 100 ? 'success' : r.progress > 0 ? 'info' : 'inherit'} />
         </Box>
       )},
-    { field: 'status', headerName: 'Status', minWidth: 160, renderCell: (r) => <EnrollmentStatusChip status={r.status} /> },
+    { field: 'status', headerName: 'Status', minWidth: 160, renderCell: (r) => (
+      <Tooltip title={r.note || ''}><span><EnrollmentStatusChip status={r.status} /></span></Tooltip>
+    ) },
     { field: 'dueDate', headerName: 'Due', minWidth: 110,
       renderCell: (r) => <DueCell meta={dueMeta(r.dueDate, r.status)} /> },
     { field: 'lastScore', headerName: 'Score', minWidth: 80, align: 'center',
@@ -346,7 +368,7 @@ const LmsPage = () => {
     {
       field: 'actions', headerName: '', minWidth: 100, align: 'right',
       renderCell: (r) => {
-        const examReady = r.userId === user?.id && r.examEnabled && r.status === 'IN_PROGRESS';   // an exam is taken by the trainee alone
+        const examReady = r.userId === user?.id && r.examEnabled && r.status === 'IN_PROGRESS' && !r.coachingOpen;   // an exam is taken by the trainee alone
         const complianceActive = ['IN_PROGRESS','PENDING_REVIEW','PENDING_HR_REVIEW','PENDING_QA_APPROVAL'].includes(r.status);
         return (
           <Box sx={{ display: 'flex', gap: 0.25 }}>
@@ -357,6 +379,16 @@ const LmsPage = () => {
                 </IconButton>
               </Tooltip>
             )}
+            {r.coachingOpen && r.userId !== user?.id && (
+              <Tooltip title="Write down the one-to-one session">
+                <IconButton size="small" color="warning" aria-label="Write down the one-to-one session" onClick={(e) => { e.stopPropagation(); setCoaching(r); }}>
+                  <CoachIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip title="Training record (PDF)">
+              <IconButton size="small" aria-label="Training record" onClick={(e) => { e.stopPropagation(); trainingRecord(r.userId, r.userName); }}><PdfIcon fontSize="small" /></IconButton>
+            </Tooltip>
             {examReady && (
               <Tooltip title="Take Online Exam">
                 <IconButton size="small" color="secondary" onClick={(e) => { e.stopPropagation(); openExam(r); }}>
@@ -364,6 +396,18 @@ const LmsPage = () => {
                 </IconButton>
               </Tooltip>
             )}
+            {r.userId !== user?.id && !['COMPLETED', 'RETRAINING', 'EXPIRED', 'WAIVED', 'CANCELLED'].includes(r.status) && (<>
+              <Tooltip title="Excuse from training">
+                <IconButton size="small" aria-label="Excuse from training" onClick={(e) => { e.stopPropagation(); setDecision({ kind: 'waive', row: r }); }}>
+                  <WaiveIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="Cancel training">
+                <IconButton size="small" aria-label="Cancel training" onClick={(e) => { e.stopPropagation(); setDecision({ kind: 'cancel', row: r }); }}>
+                  <CancelIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </>)}
           </Box>
         );
       },
@@ -388,12 +432,17 @@ const LmsPage = () => {
       renderCell: (r) => r.scoreAchieved != null ? `${r.scoreAchieved.toFixed(0)}%` : '—' },
     { field: 'status', headerName: 'Status', minWidth: 100,
       renderCell: (r) => <Chip label={r.status} size="small" color={CERT_STATUS_COLORS[r.status] || 'default'} /> },
-    { field: 'actions', headerName: '', minWidth: 60, align: 'right',
-      renderCell: (r) => (
+    { field: 'actions', headerName: '', minWidth: 90, align: 'right',
+      renderCell: (r) => (<>
         <Tooltip title="Download certificate">
           <IconButton size="small" aria-label="Download certificate" onClick={() => downloadCertificate(r)}><DownloadIcon fontSize="small" /></IconButton>
         </Tooltip>
-      )},
+        {r.status === 'ACTIVE' && (
+          <Tooltip title="Take certificate back">
+            <IconButton size="small" aria-label="Take certificate back" onClick={() => setDecision({ kind: 'revoke', row: r })}><RevokeIcon fontSize="small" /></IconButton>
+          </Tooltip>
+        )}
+      </>)},
   ];
 
   const PROGRAM_STATUS_FILTER_OPTS    = ['', 'DRAFT','UNDER_REVIEW','APPROVED','PLANNED','ACTIVE','COMPLETED','REJECTED','ARCHIVED'];
@@ -412,7 +461,7 @@ const LmsPage = () => {
 
   // Which views this person gets depends on three calls (manager?, HOD
   // team, own training); show the page's shape until all have answered.
-  if (canManage === null || team === null || mine === null) {
+  if (canManage === null || canPlan === null || team === null || mine === null) {
     return (
       <Box>
         <PageHeader title="Training" breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Training' }]} />
@@ -428,6 +477,8 @@ const LmsPage = () => {
         subtitle={view.key === 'team' ? 'How your department is keeping up with its training.'
           : view.key === 'compliance' ? 'Site-wide training compliance and where the gaps are.'
           : view.key === 'my' ? 'Training assigned to you, what is due next, and your certificates.'
+          : view.key === 'calendar' ? 'Training sessions day by day.'
+          : view.key === 'planning' ? 'Who needs which training, who may give it and where.'
           : 'Training programs, assignments and certificates.'}
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Training' }]}
         action={
@@ -443,6 +494,7 @@ const LmsPage = () => {
                 } catch { setError('Export failed.'); }
               }}>Export CSV</Button>
             )}
+            {view.key === 'my' && <Button variant="outlined" startIcon={<PdfIcon />} onClick={() => trainingRecord(user.id, user.username)}>My training record</Button>}
             {view.key === 'programs' && canManage && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New program</Button>
             )}
@@ -454,7 +506,7 @@ const LmsPage = () => {
         <Segmented ariaLabel="Training view" value={view.key} onChange={handleViewChange}
                    options={visibleViews.map((v) => ({
                      value: v.key, label: v.label,
-                     count: v.key === 'my' && mine ? mine.filter((e) => !['COMPLETED', 'WAIVED', 'CANCELLED'].includes(e.status)).length
+                     count: v.key === 'my' && mine ? mine.filter((e) => !['COMPLETED', 'WAIVED', 'CANCELLED', 'EXPIRED', 'RETRAINING'].includes(e.status)).length
                           : v.key === 'compliance' && pendingCount != null ? pendingCount
                           : v.key === 'marking' && toMark ? toMark : undefined,
                      tone: v.key === 'my' && mine?.some((e) => dueMeta(e.dueDate, e.status)?.overdue) ? 'alert' : undefined,
@@ -469,7 +521,9 @@ const LmsPage = () => {
                         onOpenCompliance={openCompliance} onOpenExam={openExam} onOpenMaterials={setStudying} />
       )}
       {view.key === 'marking' && canManage && <ExamMarking onMarked={refreshAll} />}
-      {view.key === 'team' && <TeamTrainingView data={team} />}
+      {view.key === 'team' && <TeamTrainingView data={team} onCoach={setCoaching} onRecord={(m) => trainingRecord(m.id, m.name)} />}
+      {view.key === 'calendar' && <CalendarView onOpenProgram={openDetail} />}
+      {view.key === 'planning' && (canPlan || team?.isHod) && <PlanningView canPlan={canPlan} />}
       {view.key === 'compliance' && (
         <Box sx={{ mb: 2.5 }}>
           <ComplianceOverview dash={dash} pendingCount={pendingCount}
@@ -573,6 +627,10 @@ const LmsPage = () => {
         enrollmentId={complianceEnrollId}
         onUpdated={refreshAll}
       />
+
+      <TrainingDecisionDialog kind={decision.kind} row={decision.row} onClose={() => setDecision({})} onDone={refreshAll} />
+
+      <CoachingDialog row={coaching} onClose={() => setCoaching(null)} onDone={refreshAll} />
 
       <StudyDialog enrollmentId={studying} onClose={() => setStudying(null)} onUpdated={refreshAll} />
 

@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import {
   askForCopyApi, closeCopyApi, getCopyHistoryApi, getCopyReceiptApi, getDmsPeopleApi, issueCopyApi, openCopyApi, receiveCopyApi,
-  recallCopyApi, replaceCopyApi, saveDocumentDownload, transferCopyApi,
+  recallCopyApi, replaceCopyApi, reprintCopyApi, saveDocumentDownload, transferCopyApi,
 } from '../../api/dmsApi';
 import { listDepartmentsApi } from '../../api/orgApi';
 import { blobErrorMessage, formatDate } from '../../utils/helpers';
@@ -193,6 +193,8 @@ const ACTIONS = {
   close:    { button: 'Returned, destroyed…', title: 'What happened to the copy?', ok: 'Save', outcome: true, note: 'Remark' },
   replace:  { button: 'Replace', title: 'Replace copy', ok: 'Replace', outcome: true, outcomeLabel: 'What happened to the old copy?', note: 'Reason',
               text: 'The old copy is closed. The new one gets its own number and is linked to it.' },
+  reprint:  { button: 'Print again', title: 'Print the same copy again', ok: 'Print again', note: 'Reason',
+              text: 'For a spoiled or incomplete print. The copy keeps its number, and every page says which reprint it is. Destroy the bad pages. For a lost copy use Replace.' },
   transfer: { button: 'Hand over', title: 'Hand over copy', ok: 'Hand over', keeper: true, note: 'Reason' },
   recall:   { button: 'Recall', title: 'Recall copy', ok: 'Recall', date: true, note: 'Reason', text: 'The keeper is told to return or destroy the copy.' },
 };
@@ -218,7 +220,8 @@ const CopyActionDialog = ({ action, copy, onClose, onDone }) => {
       const res = await replaceCopyApi(copy, { outcome, reason: text });
       if (copy.medium === 'PRINTED') saveDocumentDownload(res, `${copy.docNumber}_copy.pdf`);
     }
-    onDone(action === 'replace' ? 'Copy replaced.' : 'Saved.');
+    if (action === 'reprint') saveDocumentDownload(await reprintCopyApi(copy, { reason: text }), `${copy.docNumber}_copy.pdf`);
+    onDone(action === 'replace' ? 'Copy replaced.' : action === 'reprint' ? 'The copy was printed again.' : 'Saved.');
     onClose();
   });
   return (
@@ -240,7 +243,7 @@ const CopyActionDialog = ({ action, copy, onClose, onDone }) => {
   );
 };
 
-const STEPS = { ISSUED: 'Issued', OPENED: 'Opened', RECEIVED: 'Received', TRANSFERRED: 'Handed over', RECALLED: 'Recalled', REPLACED: 'Replaced',
+const STEPS = { ISSUED: 'Issued', OPENED: 'Opened', RECEIVED: 'Received', TRANSFERRED: 'Handed over', RECALLED: 'Recalled', REPLACED: 'Replaced', REPRINTED: 'Printed again',
   RETURNED: 'Returned', DESTROYED: 'Destroyed', LOST: 'Lost', VOID: 'Void' };
 
 const RECEIPTS = ['ISSUED', 'TRANSFERRED', 'RETURNED', 'DESTROYED', 'LOST', 'VOID'];   // steps with a paper to sign
@@ -268,7 +271,7 @@ export const CopyDialog = ({ copy, onClose, onChanged, onOpenDoc }) => {
     ['Type', `${copyTypeLabel(copy.type)}, ${copy.medium === 'PRINTED' ? 'printed' : 'electronic'}`],
     ['Keeper and place', placeOf(copy)],
     ['Received', copy.receivedAt && formatDate(copy.receivedAt)],
-    ['Reason', copy.reason], ['Certified', copy.statement],
+    ['Reason', copy.reason], ['Certified', copy.statement], ['Reprints', copy.printCount > 1 && copy.printCount - 1],
     ['Valid until', copy.expiresOn && fmtDocDate(copy.expiresOn)],
     ['Return by', copy.status === 'RECALLED' && fmtDocDate(copy.returnBy)],
     ['Replaces', copy.replaces], ['Replaced by', copy.replacedBy],
@@ -301,7 +304,7 @@ export const CopyDialog = ({ copy, onClose, onChanged, onOpenDoc }) => {
           {onOpenDoc && <Button onClick={() => { onClose(); onOpenDoc(copy.documentId); }}>Open document</Button>}
           <Box sx={{ flex: 1 }} />
           {copy.actions.includes('open') && <Button variant="contained" onClick={openFile}>Open copy</Button>}
-          {['receive', 'transfer', 'replace', 'recall', 'close'].filter((k) => copy.actions.includes(k)).map((k) => (
+          {['receive', 'transfer', 'reprint', 'replace', 'recall', 'close'].filter((k) => copy.actions.includes(k)).map((k) => (
             <Button key={k} variant={k === 'receive' ? 'contained' : 'outlined'} onClick={() => setAction(k)}>{ACTIONS[k].button}</Button>
           ))}
           <Button onClick={onClose}>Close</Button>

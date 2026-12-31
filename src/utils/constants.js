@@ -19,6 +19,7 @@ export const ROUTES = {
   QMS_INCIDENT:         '/qms/incident',
   QMS_MARKET_COMPLAINT: '/qms/market-complaint',
   QMS_CHANGE_CONTROL:   '/qms/change-control',
+  QMS_REGISTERS:        '/qms/registers',
   DMS: '/dms',
   LMS: '/lms',
   LMS_MY:           '/lms/my',
@@ -28,6 +29,8 @@ export const ROUTES = {
   LMS_COMPLIANCE:   '/lms/compliance',
   LMS_MARKING: '/lms/marking',
   LMS_CERTIFICATES: '/lms/certificates',
+  LMS_CALENDAR:     '/lms/calendar',
+  LMS_PLANNING:     '/lms/planning',
   REPORTS: '/reports',
   AUDIT: '/audit',
   // 2026-10-09 — Admin module (Phase 1). Replaces the three ex-top-level

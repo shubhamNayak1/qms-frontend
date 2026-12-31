@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import useClosingDays from './useClosingDays';
 import {
   Typography, Grid, TextField, MenuItem, Stack, Button,
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
@@ -34,7 +35,7 @@ import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
  *     → PENDING_INVESTIGATION (QA Reviewer's hub)
  *         ↔ PENDING_DEPT_COMMENT (QA invites depts; loops back when complete)
  *     → PENDING_HEAD_QA       (Head QA verifies)
- *     → CLOSED                (Head QA closes; gated by 45-day SLA on backend)
+ *     → CLOSED                (Head QA closes; late closing needs an approved extension)
  *
  * The PENDING_INVESTIGATION step has TWO primary actions:
  *   • "Invite Departments" → PENDING_DEPT_COMMENT (use the dept-comments
@@ -183,6 +184,7 @@ const FieldEditor = ({ name, form, setForm }) => {
 
 // ──────────────────────────────────────────────────────────────────
 const MarketComplaintStagePanel = ({ record, onUpdated }) => {
+  const closingDays = useClosingDays('MARKET_COMPLAINT');
   const { user: currentUser } = useAuth();
   const status = record?.status;
   const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
@@ -235,11 +237,10 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
   const isDeptCommentStage = status === 'PENDING_DEPT_COMMENT';
   const blockForward       = isDeptCommentStage && deptPending > 0;
 
-  // 45-day SLA banner — purely informational. Backend enforces close.
   const ageDays = record?.createdAt
     ? Math.floor((Date.now() - new Date(record.createdAt).getTime()) / (24 * 3600 * 1000))
     : null;
-  const isLate = ageDays != null && ageDays > 45;
+  const isLate = ageDays != null && closingDays != null && ageDays > closingDays;
   const extApproved = (record?.targetDateExtensionStatus || '').toUpperCase() === 'APPROVED';
   const showSlaWarning = isLate && status !== 'CLOSED' && status !== 'CANCELLED' && !extApproved;
 
@@ -403,7 +404,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
 
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          This complaint is <strong>{ageDays} days old</strong> — past the 45-day SLA.
+          This complaint is <strong>{ageDays} days old</strong>; the limit is {closingDays} days.
           Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}{' '}
           Use the <em>Target Date Extension</em> panel below.
         </Alert>

@@ -52,6 +52,7 @@ import RecordDocuments from './RecordDocuments';
 import SafeHtml from '../../components/SafeHtml';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import TargetDateExtensionPanel from './TargetDateExtensionPanel';
+import InvestigationSection from './InvestigationSection';
 import { getRecordChangeLogApi } from '../../api/auditApi';
 import { useAuth } from '../../store/AuthContext';
 import { formatDate, formatDateTime } from '../../utils/helpers';
@@ -1213,6 +1214,10 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                     </Accordion>
                   )}
 
+                  {moduleKey !== 'changeControl' && !['DRAFT', 'PENDING_REVIEW'].includes(record.status) && (
+                    <InvestigationSection slug={commonSlug} recordId={recordId} status={record.status} problem={record.title} />
+                  )}
+
                   {/* Target date extension — only meaningful once the target
                       completion date exists (set by QA). Hidden until then. */}
                   {!isPreQA(record.status) && record.targetCompletionDate && (
@@ -1280,6 +1285,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             'PENDING_RA_REVIEW','PENDING_SITE_HEAD','PENDING_CUSTOMER_COMMENT',
             'PENDING_HEAD_QA','PENDING_INVESTIGATION','PENDING_ATTACHMENTS',
             'PENDING_VERIFICATION','PENDING_VERIFICATION_REVIEW',
+            'PENDING_CLOSURE','PENDING_CLOSURE_HOD','PENDING_FINAL_CLOSURE',
           ];
           const panelOwnsButtons = (['changeControl','capa','deviation',
                                      'incident','marketComplaint'].includes(moduleKey)

@@ -19,7 +19,7 @@ import { ENROLLMENT_STATUS_LABELS, TRAINING_TYPE_LABELS } from './lmsConstants';
  */
 
 const DONE = new Set(['COMPLETED', 'WAIVED']);
-const CLOSED = new Set(['COMPLETED', 'WAIVED', 'CANCELLED']);
+const CLOSED = new Set(['COMPLETED', 'WAIVED', 'CANCELLED', 'EXPIRED', 'RETRAINING']);   // expired, retraining: replaced by a new one
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 864e5);
 const fmt = (v) => (v ? new Date(String(v).length <= 10 ? `${v}T00:00:00` : v)
@@ -52,13 +52,13 @@ const StatusText = ({ status }) => {
 };
 
 /** One training assignment as a row: what, status, progress, due, next step. */
-const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, showPerson }) => {
+const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, onCoach, showPerson }) => {
   const meta = dueMeta(e.dueDate, e.status);
   const progress = e.progress ?? e.progressPercent ?? 0;
   const waiting = ['ALLOCATED', 'ENROLLED'].includes(e.status);
   const toStudy = (waiting && (e.selfPaced || e.materials > 0)) || (e.status === 'IN_PROGRESS' && e.materials > 0 && progress < 100);
   // After a failed exam there may be attempts left; the exam window says so.
-  const examReady = e.examEnabled && !toStudy && (e.status === 'IN_PROGRESS' || (e.status === 'FAILED' && e.lastScore != null));
+  const examReady = e.examEnabled && !toStudy && !e.coachingOpen && (e.status === 'IN_PROGRESS' || (e.status === 'FAILED' && e.lastScore != null));
   const complianceActive = ['IN_PROGRESS', 'PENDING_REVIEW', 'PENDING_HR_REVIEW', 'PENDING_QA_APPROVAL'].includes(e.status);
   const hasActions = !!(onOpenCompliance || onOpenExam);
   const cols = (showPerson ? 'minmax(150px, 1fr) minmax(0, 1.8fr) 140px 140px 120px' : 'minmax(0, 2fr) 150px 150px 120px')
@@ -84,6 +84,12 @@ const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, showPer
           {e.trainingType && ` · ${TRAINING_TYPE_LABELS[e.trainingType] || e.trainingType}`}
           {e.mandatory && ' · Mandatory'}
         </Typography>
+        {e.coachingOpen && (
+          <Typography variant="caption" component="div" sx={{ color: UI.warning, fontWeight: 700 }}>
+            One-to-one session needed before the exam
+            {onCoach && <Button size="small" sx={{ ml: 1, py: 0 }} onClick={() => onCoach(e)}>Write it down</Button>}
+          </Typography>
+        )}
       </Box>
       <Box sx={{ display: { xs: 'none', md: 'block' } }}><StatusText status={e.status} /></Box>
       <Box sx={{ display: { xs: 'none', md: 'block' } }}><ProgressBar value={e.progress ?? e.progressPercent} /></Box>
@@ -125,7 +131,7 @@ const Section = ({ title, tone, count, children }) => (
 export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam, onOpenMaterials, onDownloadCertificate }) => {
   const [show, setShow] = useState('todo');
   const today = todayIso();
-  const list = (enrollments || []).filter((e) => e.status !== 'CANCELLED');
+  const list = (enrollments || []).filter((e) => !['CANCELLED', 'EXPIRED', 'RETRAINING'].includes(e.status));
   const open = list.filter((e) => !DONE.has(e.status));
   const overdue = open.filter((e) => dueMeta(e.dueDate, e.status)?.overdue);
   const soon = open.filter((e) => { const m = dueMeta(e.dueDate, e.status); return m && !m.overdue && m.daysLeft <= 14; });
@@ -229,7 +235,7 @@ export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, on
 
 /* ── My team (HOD) ───────────────────────────────────────────────────── */
 
-export const TeamTrainingView = ({ data }) => {
+export const TeamTrainingView = ({ data, onCoach, onRecord }) => {
   const [member, setMember] = useState(null);
   const members = data?.members || [];
   const items = data?.items || [];
@@ -295,10 +301,10 @@ export const TeamTrainingView = ({ data }) => {
           <Panel bodySx={{ px: 0, pb: 0 }}
                  title={<Typography variant="h6" sx={{ px: 2.5, lineHeight: 1.2 }}>{member ? `${members.find((m) => m.id === member)?.name}'s open training` : 'Open training across the team'}</Typography>}
                  subtitle={<Box sx={{ px: 2.5 }}>Overdue first, then by due date</Box>}
-                 action={member ? <Box sx={{ pr: 2 }}><Button size="small" onClick={() => setMember(null)}>Whole team</Button></Box> : null}>
+                 action={member ? <Box sx={{ pr: 2 }}><Button size="small" onClick={() => onRecord(members.find((m) => m.id === member))}>Training record</Button><Button size="small" onClick={() => setMember(null)}>Whole team</Button></Box> : null}>
             {shown.length === 0 ? (
               <EmptyState icon={<DoneIcon />} title="Nothing open" text="All assigned training is complete." />
-            ) : shown.map((e) => <TrainingRow key={e.id} e={e} showPerson />)}
+            ) : shown.map((e) => <TrainingRow key={e.id} e={e} showPerson onCoach={onCoach} />)}
           </Panel>
         </Grid>
       </Grid>

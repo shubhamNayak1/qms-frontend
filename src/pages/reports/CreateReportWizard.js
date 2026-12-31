@@ -37,7 +37,16 @@ const EMPTY_FORM = {
   dateTo:      '',
   dimensions:  [],
   metrics:     [],
+  schedule:    '',
 };
+
+/** When a saved report runs by itself, and what each run covers. */
+export const SCHEDULES = [
+  { value: '', label: 'Only by hand' },
+  { value: 'DAILY', label: 'Every day', covers: 'the day before' },
+  { value: 'WEEKLY', label: 'Every Monday', covers: 'the week before' },
+  { value: 'MONTHLY', label: 'First day of the month', covers: 'the month before' },
+];
 
 // ── Date helpers ───────────────────────────────────────────────────────────
 const toDateStr = (d) => d.toISOString().split('T')[0];
@@ -185,8 +194,9 @@ const CreateReportWizard = ({ open, onClose, onCreated }) => {
         description:  form.description.trim() || undefined,
         module:       form.module,
         format:       form.format,
-        dateFrom:     form.dateFrom || undefined,
-        dateTo:       form.dateTo   || undefined,
+        schedule:     form.schedule || undefined,
+        dateFrom:     (!form.schedule && form.dateFrom) || undefined,
+        dateTo:       (!form.schedule && form.dateTo)   || undefined,
         dimensions:   form.dimensions,
         metrics:      form.metrics,
         extraFilters: {},
@@ -296,7 +306,14 @@ const CreateReportWizard = ({ open, onClose, onCreated }) => {
         {/* ── Step 2: Date & Fields ───────────────────────────────────── */}
         {step === 1 && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            <Grid container spacing={2}>
+            <TextField select label="Run" size="small" fullWidth value={form.schedule} onChange={set('schedule')}
+                       helperText={form.schedule
+                         ? `Runs at 07:00 and covers ${SCHEDULES.find((s) => s.value === form.schedule).covers}. The file is kept under Saved & scheduled; if a mail server is set up, you get a mail.`
+                         : 'Runs now, and again when you click Re-run.'}>
+              {SCHEDULES.map((s) => <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>)}
+            </TextField>
+
+            {!form.schedule && <Grid container spacing={2}>
               <Grid item xs={6}>
                 <TextField
                   label="Date From"
@@ -345,7 +362,7 @@ const CreateReportWizard = ({ open, onClose, onCreated }) => {
                   helperText={`Max: today`}
                 />
               </Grid>
-            </Grid>
+            </Grid>}
 
             <Paper
               variant="outlined"
@@ -394,10 +411,12 @@ const CreateReportWizard = ({ open, onClose, onCreated }) => {
             <ReviewRow label="Description" value={form.description} />
             <ReviewRow label="Module"      value={moduleLabel} />
             <ReviewRow label="Format"      value={form.format} />
+            <ReviewRow label="Runs" value={SCHEDULES.find((s) => s.value === form.schedule).label} />
             <ReviewRow
               label="Date Range"
               value={
-                form.dateFrom || form.dateTo
+                form.schedule ? `Each run covers ${SCHEDULES.find((s) => s.value === form.schedule).covers}`
+                : form.dateFrom || form.dateTo
                   ? `${form.dateFrom || 'Any'} → ${form.dateTo || 'Any'}`
                   : null
               }

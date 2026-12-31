@@ -38,6 +38,10 @@ export const disableReportApi = (id) =>
 export const enableReportApi = (id) =>
   apiClient.patch(`/api/v1/reports/${id}/enable`);
 
+// PATCH /api/v1/reports/{id}/schedule?every=DAILY|WEEKLY|MONTHLY (none: only by hand)
+export const scheduleReportApi = (id, every) =>
+  apiClient.patch(`/api/v1/reports/${id}/schedule`, null, { params: { every: every || undefined } });
+
 // ── Run History ────────────────────────────────────────────────────────────
 // GET /api/v1/reports/{id}/history?page=0&size=20
 export const getReportHistoryApi = (id, params) =>

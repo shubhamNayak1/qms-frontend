@@ -4,6 +4,7 @@
  * They only CREATE the record (→ DRAFT). The user then submits from the detail drawer.
  */
 import React, { useState, useEffect } from 'react';
+import { ClosingDaysNote } from './useClosingDays';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, Grid, TextField, MenuItem, Divider, Typography,
@@ -484,9 +485,8 @@ const CapaDialogBody = ({ p, form, setForm, isExisting, user }) => {
     <Grid item xs={12}>
       <Alert severity="info" sx={{ mt: 1 }}>
         <strong>Initial Remedial Action + Preventive Action</strong> are
-        filled by the HOD at <em>Proposed CAPA by HOD</em>. Closure must
-        happen within <strong>30 days</strong>; Head QA selects the
-        effectiveness-assessment frequency at closure.
+        filled by the HOD at <em>Proposed CAPA by HOD</em>. Head QA selects the
+        effectiveness-assessment frequency at closure. <ClosingDaysNote moduleKey="CAPA" />
       </Alert>
     </Grid>
   </>);
@@ -821,7 +821,7 @@ const DeviationDialogBody = ({ p, form, setForm, user,
 
     <Grid item xs={12}>
       <Alert severity="info" sx={{ mt: 1 }}>
-        The HOD adds the risk and impact assessment next. Close within <strong>30 days</strong>, or request a target-date extension.
+        The HOD adds the risk and impact assessment next. <ClosingDaysNote moduleKey="DEVIATION" />
       </Alert>
     </Grid>
   </>);
@@ -1644,8 +1644,7 @@ const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
               after creating. <strong>Priority is set by Head QA</strong>;
               <strong> Investigation findings, Impact Assessment and CAPA flag</strong>
               {' '}are filled by QA Reviewer at QA Investigation.
-              Closure must happen within <strong>45 days</strong> — beyond that,
-              an approved target-date extension is required.
+              {' '}<ClosingDaysNote moduleKey="MARKET_COMPLAINT" />
             </Alert>
           </Grid>
         </>);

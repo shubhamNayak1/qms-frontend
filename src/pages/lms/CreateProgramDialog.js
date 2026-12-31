@@ -32,7 +32,7 @@ const INITIAL = {
   location: '', conferenceLink: '',
   examEnabled: false, assessmentRequired: false,
   passScore: 80, maxAttempts: 3,
-  estimatedDurationMinutes: 60, certificateValidityYears: 2, completionDeadlineDays: 30,
+  estimatedDurationMinutes: 60, certificateValidityYears: 2, completionDeadlineDays: 30, refresherIntervalMonths: '',
 };
 
 // The fields of an existing program, in the shape of the form.
@@ -63,6 +63,7 @@ const CreateProgramDialog = ({ open, onClose, onCreated, program }) => {
         estimatedDurationMinutes:  Number(form.estimatedDurationMinutes)  || undefined,
         certificateValidityYears:  Number(form.certificateValidityYears)  || undefined,
         completionDeadlineDays:    Number(form.completionDeadlineDays)    || undefined,
+        refresherIntervalMonths:   Number(form.refresherIntervalMonths)   || 0,   // 0: never
       };
       await (program ? updateProgramApi(program.id, payload) : createProgramApi(payload));
       onCreated();
@@ -168,6 +169,10 @@ const CreateProgramDialog = ({ open, onClose, onCreated, program }) => {
           </Grid>
           <Grid item xs={12} sm={4}>
             <F label="Completion Deadline (days)" name="completionDeadlineDays" form={form} setForm={setForm} type="number" />
+          </Grid>
+          <Grid item xs={12} sm={4}>
+            <F label="Repeat every (months)" name="refresherIntervalMonths" form={form} setForm={setForm} type="number"
+               inputProps={{ min: 0 }} helperText="Assigned again by itself. Empty: when the certificate ends." />
           </Grid>
           <Grid item xs={12}>
             <FormControlLabel

@@ -5,6 +5,7 @@ const MODULES = [
   ['QMS_INCIDENT',       'QMS · Incident'],
   ['QMS_COMPLAINT',      'QMS · Market Complaint'],
   ['QMS_CHANGE_CONTROL', 'QMS · Change Control'],
+  ['QMS_REGISTERS',      'QMS · Quality registers'],
   ['MOD',    'Menu access'],
   ['DMS',    'Documents (DMS)'],
   ['LMS',    'Training (LMS)'],

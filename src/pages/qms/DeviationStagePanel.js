@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import useClosingDays from './useClosingDays';
 import {
   Typography, Grid, TextField, MenuItem, Stack, Button,
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
@@ -21,6 +22,7 @@ import RichTextField from '../../components/RichTextField';
 import { PastStage, leftStage } from './StageRecord';
 import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
+import { CLOSURE_START, finalClosure, QA_CLOSURE_REVIEW } from './closingStages';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
@@ -146,8 +148,9 @@ const STAGE_DESCRIPTORS = {
       'Each responsible dept uploads their supporting attachment. Head QA approves every row. Once all rows are APPROVED the record can move to Investigation Summary — the backend blocks it otherwise.',
     fields: [],
     primary: 'approve',
-    primaryLabel: 'Forward to Investigation Summary',
+    primaryLabel: 'Forward to closure',
   },
+  PENDING_CLOSURE: CLOSURE_START,
   PENDING_VERIFICATION: {
     title: 'Investigation Summary',
     actor: 'Originating dept HOD',
@@ -158,10 +161,12 @@ const STAGE_DESCRIPTORS = {
         phase the narrative is at. */
     fields: ['investigationPhase', 'investigationTechniqueCode', 'impactedBatches', 'investigationSummary',
       'verificationActionTaken', 'verificationEffectiveOn', 'verificationOtherComments', 'qrmReference', 'qrmOutcome'],
-    primary: 'close',
-    primaryLabel: 'Close Deviation',
+    primary: 'approve',
+    primaryLabel: 'Forward to Verification Review',
     secondary: { kind: 'transition', target: 'PENDING_ATTACHMENTS', label: 'Send back to Attachments' },
   },
+  PENDING_VERIFICATION_REVIEW: QA_CLOSURE_REVIEW,
+  PENDING_FINAL_CLOSURE: finalClosure('Close Deviation'),
 };
 
 // Stage 15A (Batch-7) — module-scoped cache for the 10-row technique
@@ -397,6 +402,7 @@ const FieldEditor = ({ name, form, setForm, isCritical }) => {
 
 // ──────────────────────────────────────────────────────────────────
 const DeviationStagePanel = ({ record, onUpdated }) => {
+  const closingDays = useClosingDays('DEVIATION');
   const { user: currentUser } = useAuth();
   const status = record?.status;
   const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
@@ -453,7 +459,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
   const ageDays = record?.createdAt
     ? Math.floor((Date.now() - new Date(record.createdAt).getTime()) / (24 * 3600 * 1000))
     : null;
-  const isLate = ageDays != null && ageDays > 30;
+  const isLate = ageDays != null && closingDays != null && ageDays > closingDays;
   const extApproved = (record?.targetDateExtensionStatus || '').toUpperCase() === 'APPROVED';
   const showSlaWarning = isLate && status !== 'CLOSED' && status !== 'CANCELLED' && !extApproved;
 
@@ -578,7 +584,10 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
     { key: 'PENDING_HEAD_QA',        title: 'Approval by Head QA' },
     { key: 'PENDING_ATTACHMENTS',    title: 'Department Attachments',
       optional: true, skipReason: !deptComments.some((c) => c.actionRequired) ? 'No dept flagged Action Required' : null },
+    { key: 'PENDING_CLOSURE', title: CLOSURE_START.title },
     { key: 'PENDING_VERIFICATION',   title: 'Verification' },
+    { key: 'PENDING_VERIFICATION_REVIEW', title: QA_CLOSURE_REVIEW.title },
+    { key: 'PENDING_FINAL_CLOSURE', title: 'Final Closure' },
     { key: 'CLOSED',                 title: 'Closed' },
   ], record);
   const devCurrentIdx = DEV_STAGES.findIndex((s) => s.key === status);
@@ -619,7 +628,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
 
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          This Deviation is <strong>{ageDays} days old</strong> — past the 30-day SLA.
+          This Deviation is <strong>{ageDays} days old</strong>; the limit is {closingDays} days.
           Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}{' '}
           Use the <em>Target Date Extension</em> panel below.
         </Alert>
