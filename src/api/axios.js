@@ -107,7 +107,7 @@ apiClient.interceptors.response.use(
     //   • it's an auth/me endpoint (token confirmed invalid by the server)
     if (status === 401) {
       // A refused sign-in stays on the login page, which shows the reason.
-      if (!url.includes('/auth/login') && (!hasToken || url.includes('/auth/me'))) {
+      if (!/\/auth\/(login|captcha)/.test(url) && (!hasToken || url.includes('/auth/me'))) {
         removeToken();
         window.location.href = ROUTES.LOGIN;
       }

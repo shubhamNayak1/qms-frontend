@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useCallback, Suspense } from 'react';
 import { Box, Toolbar, Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, LinearProgress } from '@mui/material';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar, { DRAWER_WIDTH } from './Sidebar';
@@ -12,62 +12,30 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useAuth } from '../store/AuthContext';
 import { ROUTES } from '../utils/constants';
 import useIdleTimeout from '../hooks/useIdleTimeout';
+import { getMeApi } from '../api/authApi';
 
 const WARN_SECONDS = 15; // countdown shown in the dialog
+const pingServer = () => { getMeApi().catch(() => {}); };
 
 const MainLayout = () => {
   const [mobileOpen, setMobileOpen]     = useState(false);
-  const [warnOpen, setWarnOpen]         = useState(false);
-  const [countdown, setCountdown]       = useState(WARN_SECONDS);
-  const countdownRef                    = useRef(null);
-  const { logout }                      = useAuth();
+  const { logout, user }                = useAuth();
   const navigate                        = useNavigate();
   const { pathname }                    = useLocation();
   const { helpOpen, setHelpOpen }       = useKeyboardShortcuts();
 
   const doLogout = useCallback(() => {
-    clearInterval(countdownRef.current);
-    setWarnOpen(false);
     logout();
     navigate(ROUTES.LOGIN);
   }, [logout, navigate]);
 
-  // Start a visual countdown when the warning dialog opens
-  const startCountdown = useCallback(() => {
-    setCountdown(WARN_SECONDS);
-    setWarnOpen(true);
-    clearInterval(countdownRef.current);
-    countdownRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(countdownRef.current);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  }, []);
-
-  // Logout when countdown hits 0
-  useEffect(() => {
-    if (countdown === 0 && warnOpen) doLogout();
-  }, [countdown, warnOpen, doLogout]);
-
-  const { reset: resetIdle } = useIdleTimeout({
-    idleMs:  900_000, // 15 minutes total idle (bumped from 2 min on tester feedback 2026-10-10)
-    warnMs:  15_000,  // warn 15 s before logout
-    onWarn:  startCountdown,
-    onIdle:  doLogout,
+  // How long is set under Admin, Security, and comes with the signed-in person.
+  const { secondsLeft, stay } = useIdleTimeout({
+    idleMs: (user?.sessionIdleMinutes || 15) * 60_000,
+    warnMs: WARN_SECONDS * 1000,
+    onIdle: doLogout,
+    onPing: pingServer,
   });
-
-  const handleStayLoggedIn = () => {
-    clearInterval(countdownRef.current);
-    setWarnOpen(false);
-    resetIdle(); // restart the full 15-minute timer
-  };
-
-  // Cleanup interval on unmount
-  useEffect(() => () => clearInterval(countdownRef.current), []);
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
@@ -105,10 +73,10 @@ const MainLayout = () => {
       <KeyboardShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Idle warning dialog */}
-      <Dialog open={warnOpen} maxWidth="xs" fullWidth disableEscapeKeyDown>
+      <Dialog open={secondsLeft != null} maxWidth="xs" fullWidth disableEscapeKeyDown>
         <LinearProgress
           variant="determinate"
-          value={(countdown / WARN_SECONDS) * 100}
+          value={((secondsLeft || 0) / WARN_SECONDS) * 100}
           color="warning"
           sx={{ height: 4 }}
         />
@@ -120,11 +88,11 @@ const MainLayout = () => {
           <Typography
             variant="h3"
             fontWeight={700}
-            color={countdown <= 5 ? 'error.main' : 'warning.main'}
+            color={(secondsLeft || 0) <= 5 ? 'error.main' : 'warning.main'}
             textAlign="center"
             sx={{ my: 2 }}
           >
-            {countdown}s
+            {secondsLeft || 0}s
           </Typography>
           <Typography variant="body2" color="text.secondary" textAlign="center">
             Click <strong>Stay Logged In</strong> to continue your session.
@@ -134,7 +102,7 @@ const MainLayout = () => {
           <Button variant="outlined" color="inherit" onClick={doLogout}>
             Logout Now
           </Button>
-          <Button variant="contained" onClick={handleStayLoggedIn} autoFocus>
+          <Button variant="contained" onClick={stay} autoFocus>
             Stay Logged In
           </Button>
         </DialogActions>

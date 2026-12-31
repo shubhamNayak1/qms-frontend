@@ -155,7 +155,7 @@ const EXPLAIN = {
   support: 'BaserasTech uses this account to set up and support your system. You decide when it may be used.',
   transfer: 'When someone leaves or changes job, move their open records to another person in one go.',
   policy: { QMS: 'Password rules (length, expiry, re-use) and how many days each type of record may stay open.', other: 'Password rules: length, expiry and re-use.' },
-  security: 'When to show a CAPTCHA, when to lock an account after failed sign-ins, and for how long.',
+  security: 'When to show a CAPTCHA, when a password expires, and when to sign an idle person out.',
   retention: 'How long each kind of record is kept before it may be archived, and legal holds.',
   dsar: 'Requests from a person to see or remove their personal data (GDPR / DPDP).',
   alcoa: 'Run a self-check that records are attributable, legible, contemporaneous, original and accurate.',

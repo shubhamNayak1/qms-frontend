@@ -28,6 +28,7 @@ const buildUserFromMe = (me) => ({
   permissionsByModule: me.permissionsByModule || {},
   moduleAccess: me.moduleAccess || {},
   qaHead: me.qaHead ?? false,
+  sessionIdleMinutes: me.sessionIdleMinutes || null,
 });
 
 export const AuthProvider = ({ children }) => {

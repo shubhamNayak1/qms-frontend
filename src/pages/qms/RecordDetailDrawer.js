@@ -26,7 +26,7 @@ import {
   closeComplaintApi, cancelComplaintApi, reopenComplaintApi, transitionComplaintApi,
   getChangeControlByIdApi, submitChangeControlApi, approveChangeControlApi, rejectChangeControlApi,
   closeChangeControlApi, cancelChangeControlApi, reopenChangeControlApi, transitionChangeControlApi,
-  downloadRecordReportPdfApi,
+  downloadRecordReportPdfApi, canRaiseCapaFrom,
 } from '../../api/qmsApi';
 import { getRecordWorkflowApi } from '../../api/qmsCommonApi';
 import {
@@ -36,6 +36,7 @@ import {
   takesNoMoreFiles,
 } from './qmsConstants';
 import WorkflowActionDialog from './WorkflowActionDialog';
+import RaiseCapaDialog from './RaiseCapaDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import WorkflowStageStepper from './WorkflowStageStepper';
 import { canOn, liveActions } from './liveWorkflow';
@@ -729,6 +730,8 @@ const RecordFacts = ({ record, meta }) => {
     { label: 'Department', value: record.department || '—' },
     { label: 'Raised on', value: fmt(record.createdAt) },
   ];
+  const capa = record.linkedCapaNumber || record.capaReference;
+  if (capa) items.push({ label: 'CAPA', value: capa });
   if (meta?.deadline) {
     const d = meta.daysLeft;
     items.push({
@@ -809,6 +812,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
 
   // Workflow action dialog state
   const [wfOpen, setWfOpen]           = useState(false);
+  const [raisingCapa, setRaisingCapa] = useState(false);
   const [wfAction, setWfAction]       = useState(null);       // 'submit' | 'approve' | etc.
   const [wfLabel, setWfLabel]         = useState('');
   const [wfTargetStatus, setWfTarget] = useState(null);       // for /transition
@@ -940,6 +944,12 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
               <Button size="small" variant="outlined" startIcon={<PictureAsPdfIcon />}
                       onClick={handleDownloadPdf} disabled={downloadingPdf} sx={{ whiteSpace: 'nowrap' }}>
                 {downloadingPdf ? 'Preparing…' : 'Download PDF'}
+              </Button>
+            )}
+            {canRaiseCapaFrom(moduleKey) && record?.workflow?.can?.includes('RAISE_CAPA')
+              && !record.linkedCapaNumber && !record.capaReference && (
+              <Button size="small" variant="outlined" onClick={() => setRaisingCapa(true)} sx={{ whiteSpace: 'nowrap' }}>
+                Raise CAPA
               </Button>
             )}
             {canOn(record, 'CANCEL') && (
@@ -1282,6 +1292,10 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
           );
         })()}
       </Dialog>
+
+      <RaiseCapaDialog open={raisingCapa} moduleKey={moduleKey} record={record}
+                       onClose={() => setRaisingCapa(false)}
+                       onRaised={async () => { await fetchRecord(); onUpdated?.(); }} />
 
       <WorkflowActionDialog
         open={wfOpen}

@@ -10,6 +10,7 @@ import {
 import { useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../../store/AuthContext';
 import { ROUTES } from '../../utils/constants';
+import { captchaApi } from '../../api/authApi';
 
 const LoginPage = () => {
   const { login, isAuthenticated, error, loading, appName } = useAuth();
@@ -18,6 +19,17 @@ const LoginPage = () => {
   const [form, setForm] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [picture, setPicture] = useState(null);   // { id, image } once signing in needs it
+  const [answer, setAnswer] = useState('');
+
+  const askPicture = async (username) => {
+    setAnswer('');
+    try {
+      const { data } = await captchaApi(username);
+      const c = data?.data || data;
+      setPicture(c?.required ? c : null);
+    } catch { /* the next try to sign in says what is needed */ }
+  };
 
   // With the query: links like /dms?doc=12 and /dms/check?c=… carry what to open.
   const back = location.state?.from;
@@ -31,6 +43,7 @@ const LoginPage = () => {
     const errs = {};
     if (!form.username.trim()) errs.username = 'Username is required';
     if (!form.password) errs.password = 'Password is required';
+    if (picture && !answer.trim()) errs.answer = 'Type the characters shown in the picture';
     return errs;
   };
 
@@ -39,8 +52,10 @@ const LoginPage = () => {
     const errs = validate();
     if (Object.keys(errs).length) { setFieldErrors(errs); return; }
     setFieldErrors({});
-    const result = await login({ usernameOrEmail: form.username, password: form.password });
+    const result = await login({ usernameOrEmail: form.username, password: form.password,
+      ...(picture ? { captchaId: picture.id, captchaAnswer: answer } : {}) });
     if (result.success) navigate(from, { replace: true });
+    else askPicture(form.username);   // each picture is good for one try
   };
 
   return (
@@ -134,6 +149,26 @@ const LoginPage = () => {
                 ),
               }}
             />
+            {picture && (
+              <Box sx={{ mt: 1.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Box component="img" src={picture.image} alt="Characters to type below"
+                       sx={{ width: 240, maxWidth: '75%', border: '1px solid', borderColor: 'divider', borderRadius: 1 }} />
+                  <Button size="small" onClick={() => askPicture(form.username)}>New picture</Button>
+                </Box>
+                <TextField
+                  label="Characters in the picture"
+                  required
+                  fullWidth
+                  margin="normal"
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  error={!!fieldErrors.answer}
+                  helperText={fieldErrors.answer || 'Asked after several wrong sign-ins. Capital or small letters are both fine.'}
+                  inputProps={{ autoComplete: 'off', autoCapitalize: 'characters', spellCheck: false }}
+                />
+              </Box>
+            )}
             <Button
               type="submit"
               fullWidth
