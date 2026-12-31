@@ -145,7 +145,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Department Attachments',
     actor: 'Responsible departments + Head QA',
     helper:
-      'Each responsible dept uploads their supporting attachment. Head QA approves every row. Once all rows are APPROVED the record can move to Investigation Summary — the backend blocks it otherwise.',
+      'Each responsible dept uploads their supporting attachment. Head QA approves every row. Once every document is approved, the record can go on to closure.',
     fields: [],
     primary: 'approve',
     primaryLabel: 'Forward to closure',

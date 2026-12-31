@@ -30,7 +30,7 @@ import { getAuditStatsApi } from '../../api/auditApi';
 const safe = (fn) => fn().then((r) => r.data?.data || null).catch(() => null);
 
 const DashboardPage = () => {
-  const { user, canAccessModule, hasProduct, hasAnyPermission, hasRole, isOversight } = useAuth();
+  const { user, canAccessModule, hasProduct, hasAnyPermission, hasRole, isOversight, seesQms } = useAuth();
   const navigate = useNavigate();
   const [qms, setQms] = useState(null);
   const [ecStats, setEcStats] = useState(null);
@@ -46,7 +46,7 @@ const DashboardPage = () => {
   const [hiddenTiles, setHiddenTiles] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const hasQMS    = canAccessModule('QMS');
+  const hasQMS    = canAccessModule('QMS') && seesQms();
   const hasUsers  = canAccessModule('USER') && (hasRole('ADMIN') || hasAnyPermission(['USER_CREATE', 'USER_UPDATE', 'USER_DELETE', 'USER_MANAGE_ROLES']));
   const hasDMS    = canAccessModule('DMS') && hasAnyPermission(['DMS_VIEW_ALL']);
   const hasLMS    = canAccessModule('LMS') && isOversight;
@@ -61,7 +61,7 @@ const DashboardPage = () => {
       hasLMS    ? safe(getLmsComplianceDashboardApi) : Promise.resolve(null),
       hasReport ? safe(getReportsDashboardApi)       : Promise.resolve(null),
       hasAudit  ? safe(getAuditStatsApi)             : Promise.resolve(null),
-      hasQMS    ? safe(getEffectivenessStatsApi)     : Promise.resolve(null),
+      hasQMS && seesQms('CAPA') ? safe(getEffectivenessStatsApi)     : Promise.resolve(null),
       safe(getMyHiddenTilesApi),
       hasQMS    ? safe(() => getDashboardInsightsApi()) : Promise.resolve(null),
       safe(getMyCalendarApi),
@@ -75,7 +75,7 @@ const DashboardPage = () => {
       setHiddenTiles(Array.isArray(hidden) ? hidden : []);
       setLoading(false);
     });
-  }, [hasQMS, hasUsers, hasDMS, hasLMS, hasReport, hasAudit]);
+  }, [hasQMS, hasUsers, hasDMS, hasLMS, hasReport, hasAudit, seesQms]);
 
   // The numbers and charts of one department, or of all.
   const pickDepartment = (d) => {
@@ -83,8 +83,8 @@ const DashboardPage = () => {
     safe(() => getDashboardInsightsApi(null, d)).then((ins) => ins && setInsights(ins));
   };
 
-  // Without the quality product there are no insights; the same cards then stand beside the schedule.
-  const noQuality = !hasProduct('QMS');
+  // Without the quality product, or without rights to it, there are no insights; the same cards then stand beside the schedule.
+  const noQuality = !hasQMS;
   const summary = (insights || noQuality) && (
     <ModuleSummary dms={hasDMS ? dms : null} lms={hasLMS ? lms : null}
                    auditStats={hasAudit ? auditStats : null} users={hasUsers ? users : null}

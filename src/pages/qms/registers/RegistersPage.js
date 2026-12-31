@@ -5,7 +5,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import PageHeader from '../../../components/PageHeader';
 import DataTable from '../../../components/DataTable';
 import ErrorAlert from '../../../components/ErrorAlert';
-import { DueCell, Segmented, UI } from '../../../components/ui';
+import { DueCell, EmptyState, Segmented, UI } from '../../../components/ui';
 import { useAuth } from '../../../store/AuthContext';
 import { ROUTES } from '../../../utils/constants';
 import { getRegisterOverviewApi, listRegisterApi, postRegisterApi, putRegisterApi } from '../../../api/registersApi';
@@ -17,7 +17,7 @@ const DONE = new Set(['CLOSED', 'RETIRED', 'DISQUALIFIED']);
 const statusOf = (reg, r) => (reg.status ? reg.status(r) : r.status);
 const daysLeft = (day) => Math.round((new Date(day) - new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))) / 864e5);
 
-const RegistersPage = () => {
+const RegisterPage = () => {
   const { key } = useParams();
   const reg = REGISTERS.find((r) => r.key === key) || REGISTERS[0];
   const navigate = useNavigate();
@@ -102,6 +102,16 @@ const RegistersPage = () => {
                       score={reg.score} saveLabel={form.row ? 'Save' : 'Create'} onSave={save} onClose={() => setForm(null)} />
       )}
     </Box>
+  );
+};
+
+const RegistersPage = () => {
+  const { key } = useParams();
+  const navigate = useNavigate();
+  if (!key || REGISTERS.some((r) => r.key === key)) return <RegisterPage />;
+  return (
+    <EmptyState title="This register does not exist" text={`There is no quality register at the address “${key}”.`}
+                action={<Button variant="contained" onClick={() => navigate(ROUTES.QMS_REGISTERS)}>Open the quality registers</Button>} />
   );
 };
 

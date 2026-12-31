@@ -22,6 +22,7 @@ import { getDocumentsApi } from '../../api/dmsApi';
 import DmsDocumentLink from './DmsDocumentLink';
 import { formatDateTime } from '../../utils/helpers';
 import { useAuth } from '../../store/AuthContext';
+import { inWords } from '../../utils/helpers';
 
 /**
  * QmsDepartmentAttachmentsSection — per-dept file uploads that back the
@@ -306,8 +307,8 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
 
       <Alert severity="info" icon={false} sx={{ mb: 1, py: 0.5 }}>
         <Typography variant="caption" sx={{ display: 'block' }}>
-          <strong>Each invited department {documents ? 'uploads a supporting DMS document' : 'adds its supporting document'}; Head QA approves every row.</strong>
-          {' '}Closure is blocked by the backend until every row is APPROVED.
+          <strong>Each invited department {documents ? 'uploads a supporting DMS document' : 'adds its supporting document'}; Head QA approves every document.</strong>
+          {' '}The record can’t go on to closure before that.{' '}
           {documents ? 'Pick a DMS document from the dropdown for automatic title resolution, or type any free-text reference for external attachments.'
             : 'Type where the document can be found: a file path, a link or a document number.'}
         </Typography>
@@ -336,7 +337,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
                 <Typography variant="body2" fontWeight={600} sx={r.voided ? { textDecoration: 'line-through' } : undefined}>
                   {r.departmentName}
                 </Typography>
-                {r.voided ? <VoidedChip row={r} /> : <Chip size="small" label={r.status} color={statusColor(r.status)} />}
+                {r.voided ? <VoidedChip row={r} /> : <Chip size="small" label={inWords(r.status)} color={statusColor(r.status)} />}
                 {r.dmsDocumentNumber && (
                   <DmsDocumentLink id={r.dmsDocumentId} number={r.dmsDocumentNumber}
                                    version={r.dmsDocumentVersion} title={r.dmsDocumentTitle} />
@@ -420,7 +421,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
               )}
               {r.decisionNote && (
                 <Typography variant="body2" sx={{ mt: 0.4, whiteSpace: 'pre-wrap' }}>
-                  <strong>Head QA ({r.status}):</strong> {r.decisionNote}
+                  <strong>Head QA ({inWords(r.status)}):</strong> {r.decisionNote}
                   {r.decidedByName && (
                     <Typography component="span" variant="caption"
                                 color="text.secondary" sx={{ ml: 0.5 }}>
@@ -576,7 +577,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
           {decideError && <Alert severity="error" sx={{ mb: 2 }}>{decideError}</Alert>}
           <Alert severity={decideApprove ? 'success' : 'warning'} sx={{ mb: 2 }}>
             {decideApprove
-              ? 'Approving locks this row. When every row is APPROVED, the record can move to Verification.'
+              ? 'Approving locks this row. Once every document is approved, the record can go on to closure.'
               : 'Rejecting sends the row back to the department for re-upload.'}
           </Alert>
           {decideRow?.dmsDocumentTitle && (

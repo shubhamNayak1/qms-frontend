@@ -10,7 +10,6 @@ import {
 import {
   updateCapaApi, approveCapaApi, rejectCapaApi,
   closeCapaApi, transitionCapaApi, submitCapaApi,
-  getRootCauseCategoriesApi,
 } from '../../api/qmsApi';
 import { listDeptCommentsApi } from '../../api/qmsCommonApi';
 import { useAuth } from '../../store/AuthContext';
@@ -27,6 +26,8 @@ import { CLOSURE_START, finalClosure } from './closingStages';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
+import { useRootCauseCategories } from './rootCauses';
+import { inWords } from '../../utils/helpers';
 
 /**
  * CapaStagePanel — stage-aware editable form for CAPA.
@@ -130,7 +131,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Department Attachments',
     actor: 'Responsible departments + Head QA',
     helper:
-      'Each responsible dept uploads their supporting attachment. Head QA approves every row. The record moves to Verification once every row is approved.',
+      'Each responsible dept uploads their supporting attachment. Head QA approves every row. Once every document is approved, the record can go on to closure.',
     fields: [],
     primary: 'approve',
     primaryLabel: 'Forward to closure',
@@ -162,25 +163,6 @@ const STAGE_DESCRIPTORS = {
 
 const FREQ_OPTS = ['DAYS_30_60_90', 'MONTHLY', 'QUARTERLY', 'SEMI_ANNUAL', 'ANNUAL'];
 const FREQ_LABELS = { DAYS_30_60_90: '30, 60 and 90 days after closure', MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', SEMI_ANNUAL: 'Every half year', ANNUAL: 'Yearly' };
-
-// Stage 15A (Batch-6) — module-scoped cache so the 32-row catalogue is
-// fetched once per session rather than per-render. The hook below
-// subscribes any mounted FieldEditor to the cache.
-let _rccCache = null;
-let _rccPromise = null;
-const useRootCauseCategories = () => {
-  const [cats, setCats] = useState(_rccCache || []);
-  useEffect(() => {
-    if (_rccCache) return;
-    if (!_rccPromise) {
-      _rccPromise = getRootCauseCategoriesApi()
-        .then((r) => { _rccCache = r.data?.data || []; return _rccCache; })
-        .catch(() => { _rccCache = []; return _rccCache; });
-    }
-    _rccPromise.then((list) => setCats(list));
-  }, []);
-  return cats;
-};
 
 // Pretty family labels for the grouped multi-select header.
 const FAMILY_LABEL = {
@@ -420,7 +402,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
             <Chip size="small"
                   color={record.assessmentSummaryStatus === 'COMPLETE' ? 'success' :
                          record.assessmentSummaryStatus === 'IN_PROGRESS' ? 'warning' : 'default'}
-                  label={record.assessmentSummaryStatus} />
+                  label={inWords(record.assessmentSummaryStatus)} />
           )}
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>

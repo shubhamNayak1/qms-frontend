@@ -21,6 +21,7 @@ import { listDepartmentsApi } from '../../api/orgApi';
 // Stage 15A (Batch-10) — CFT group master, shared by CC + Deviation.
 import { getCftGroupsApi } from '../../api/qmsApi';
 import { formatDateTime } from '../../utils/helpers';
+import { inWords } from '../../utils/helpers';
 
 /**
  * QmsDepartmentCommentsSection — fan-out comments per department.
@@ -190,7 +191,7 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                   <VoidedChip row={it} />
                   {it.mandatory === false && <Chip size="small" variant="outlined" label="Not mandatory" />}
                   <Chip size="small" color={STATUS_COLOR[it.status] || 'default'}
-                        label={(it.status || 'PENDING').replace('_', ' ')} />
+                        label={inWords(it.status || 'PENDING')} />
                   {canEdit && !it.voided && (
                     <>
                       {/* P1 · Batch-5 — "Return to Owner" quick action.
@@ -588,7 +589,7 @@ const QmsDepartmentCommentsSection = ({ commonSlug, recordId, currentUser, recor
                   {r.departmentName}
                 </Typography>
                 {r.voided ? <VoidedChip row={r} /> : (
-                  <Chip size="small" label={r.status}
+                  <Chip size="small" label={inWords(r.status)}
                         color={r.status === 'COMPLETED' ? 'success' : 'warning'} />
                 )}
                 {r.doneByName && (

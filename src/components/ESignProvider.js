@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ESignDialog from './ESignDialog';
+import SessionEnded from './SessionEnded';
+import { watchTypedForms } from '../utils/typedForms';
 
 /**
  * Global e-signature prompt (21 CFR Part 11 §11.200).
@@ -45,6 +47,8 @@ const ESignProvider = ({ children }) => {
     return () => { if (opener === open) opener = null; };
   }, [open]);
 
+  useEffect(watchTypedForms, []);
+
   const handleClose = () => {
     if (pending) pending.reject(cancelError());
     setPending(null);
@@ -59,6 +63,7 @@ const ESignProvider = ({ children }) => {
   return (
     <>
       {children}
+      <SessionEnded />
       <ESignDialog
         open={!!pending}
         onClose={handleClose}

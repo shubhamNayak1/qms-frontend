@@ -76,6 +76,13 @@ const useDepartments = () => {
 // text for `name`, use it. Explicit helperText prop still wins so
 // per-field one-offs (the DD/MM/YYYY hint, "optional", etc.) aren't
 // overridden silently.
+// The server keeps no more than this; the boxes stop there.
+const MAX_LENGTH = {
+  title: 255, productName: 150, batchNumber: 80, referenceDocumentNo: 100, productBatch: 100, processArea: 100,
+  location: 150, reportedBy: 150, productMaterial: 255, productMaterialCode: 100, customerName: 150,
+  customerCountry: 80, customerContact: 200, customerNotificationEmail: 255, regulatoryNotificationAuthority: 255,
+};
+
 const F = ({ label, name, form, setForm, type = 'text', options, multiline, required, xs = 6, shrinkLabel, helperText }) => {
   const help = useFieldHelpContext();
   const val = form[name] ?? '';
@@ -101,6 +108,7 @@ const F = ({ label, name, form, setForm, type = 'text', options, multiline, requ
           type={type}
           multiline={multiline}
           rows={multiline ? 3 : undefined}
+          inputProps={MAX_LENGTH[name] ? { maxLength: MAX_LENGTH[name] } : undefined}
           InputLabelProps={isDateish || shrinkLabel ? { shrink: true } : undefined}
           /* Round-4 G2 (=R11): every date input carries DD/MM/YYYY hint. */
           helperText={resolvedHelp}

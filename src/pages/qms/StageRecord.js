@@ -8,6 +8,7 @@ import { StageSection } from './LinearFlow';
 import { ChangeDocument } from './DmsDocumentLink';
 import QmsLineItemsSection from './QmsLineItemsSection';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
+import { RootCauseNames } from './rootCauses';
 
 /**
  * What every finished step of a quality record shows, for all five record
@@ -43,7 +44,7 @@ export const STAGE_FIELDS = {
       ['description', 'Reason / Preliminary Investigation', 'html'], ['interimControls', 'Interim Controls', 'html']],
     PENDING_HOD: [
       ['correctiveAction', 'Initial Remedial Action', 'html'], ['preventiveAction', 'Preventive Action', 'html'],
-      ['rootCause', 'Root Cause Analysis', 'html'], ['rootCauseCategoryCodes', 'Root-cause categories']],
+      ['rootCause', 'Root Cause Analysis', 'html'], ['rootCauseCategoryCodes', 'Root-cause categories', 'causes']],
     PENDING_QA_REVIEW: [['siteHeadRequired', 'Site Head Required', 'yn']],
     PENDING_SITE_HEAD: [['comments', 'Comments / Concurrence', 'html']],
     PENDING_VERIFICATION: VERIFICATION,
@@ -152,6 +153,7 @@ const shown = (v, type) => {
     case 'date':     return formatDate(v);
     case 'datetime': return formatDateTimeAmPm(v);
     case 'code':     return human(v);
+    case 'causes':   return <RootCauseNames codes={v} />;
     default:         return String(v);
   }
 };

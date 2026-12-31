@@ -6,6 +6,8 @@ import { getToken, setToken, removeToken, getUser, setUser } from '../utils/help
 
 const AuthContext = createContext(null);
 
+const QMS_TYPES = ['CAPA', 'DEVIATION', 'INCIDENT', 'COMPLAINT', 'CHANGE_CONTROL'];
+
 const buildUserFromMe = (me) => ({
   id: me.id,
   name: me.fullName || me.username,
@@ -180,6 +182,9 @@ export const AuthProvider = ({ children }) => {
   const canQms = useCallback((type, action) => (
     !isSuperAdmin && !permissionSet.has('SYSTEM_OVERRIDE') && permissionSet.has(`${type}_${action}`)
   ), [permissionSet, isSuperAdmin]);
+  // Whether the person may open quality records of this kind, or of any kind.
+  const seesQms = useCallback((type) => isSuperAdmin || permissionSet.has('SYSTEM_OVERRIDE')
+    || (type ? [type] : QMS_TYPES).some((t) => permissionSet.has(`${t}_VIEW`)), [permissionSet, isSuperAdmin]);
 
   return (
     <AuthContext.Provider value={{
@@ -198,6 +203,7 @@ export const AuthProvider = ({ children }) => {
       hasPermission,
       hasAnyPermission,
       canQms,
+      seesQms,
       permissions: permissionSet,
     }}>
       {children}

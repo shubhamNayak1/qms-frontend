@@ -251,8 +251,8 @@ const AdminDelegationsTab = () => {
   return (
     <Box sx={{ p: 3 }}>
       <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Box sx={{ flex: 1 }}>
+        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+          <Box sx={{ flex: '1 1 260px' }}>
             <Typography variant="h6" fontWeight={700}>
               Out-of-Office delegations
             </Typography>
@@ -275,8 +275,8 @@ const AdminDelegationsTab = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Paper variant="outlined">
-        <Tabs value={sub} onChange={(_e, v) => setSub(v)}>
-          <Tab label={`Outgoing (${activeOutgoing} active/scheduled)`} />
+        <Tabs value={sub} onChange={(_e, v) => setSub(v)} variant="scrollable" allowScrollButtonsMobile>
+          <Tab label={`Outgoing (${activeOutgoing})`} />
           <Tab label={`Incoming (${incoming.length})`} />
         </Tabs>
         <Box sx={{ p: 2 }}>
