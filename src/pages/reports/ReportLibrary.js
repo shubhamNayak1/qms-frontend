@@ -188,7 +188,8 @@ const NO_EXPORT = 'You need the Export permission of this module.';
 const permType  = (m) => (m.code === 'MARKET_COMPLAINT' ? 'COMPLAINT' : m.code);
 
 const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview, onOpenTrail }) => {
-  const { canQms, isSuperAdmin } = useAuth();
+  const { canQms, isSuperAdmin, hasProduct } = useAuth();
+  const quality = hasProduct('QMS'), training = hasProduct('LMS');
   const mayExport = (m) => isSuperAdmin || canQms(permType(m), 'EXPORT');
   const mayPrint  = (m) => isSuperAdmin || canQms(permType(m), 'PRINT_REPORT');
   const navigate = useNavigate();
@@ -225,16 +226,16 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5, flexWrap: 'wrap' }}>
         <Typography variant="overline" sx={{ fontWeight: 700, letterSpacing: '.08em', color: 'text.secondary', flex: 1 }}>
-          Quality events
+          {quality && 'Quality events'}
         </Typography>
-        <Typography variant="body2" color="text.secondary">Log reports cover</Typography>
+        <Typography variant="body2" color="text.secondary">{quality ? 'Log reports cover' : 'The audit trail export covers'}</Typography>
         <Select size="small" value={period} onChange={(e) => setPeriod(e.target.value)} sx={{ minWidth: 150, bgcolor: 'background.paper' }}
                 inputProps={{ 'aria-label': 'Report period' }}>
           {PERIODS.map((p) => <MenuItem key={p.value} value={p.value}>{p.label}</MenuItem>)}
         </Select>
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 2, mb: 3,
+      {quality && <Box sx={{ display: 'grid', gap: 2, mb: 3,
                  gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'repeat(3, minmax(0,1fr))', xl: 'repeat(5, minmax(0,1fr))' } }}>
         {QMS_MODULES.map((m) => (
           <Panel key={m.code} title={m.label} subtitle={m.blurb} bodySx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -252,13 +253,13 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
                           onClick={() => setPicker({ open: true, module: m.code, kind: 'pdf' })} />
           </Panel>
         ))}
-      </Box>
+      </Box>}
 
       {more.length > 0 && (
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, flexWrap: 'wrap' }}>
             <Typography variant="overline" sx={{ fontWeight: 700, letterSpacing: '.08em', color: 'text.secondary', flex: 1 }}>
-              People, documents, training and audit
+              {['People', hasProduct('DMS') && 'documents', training && 'training'].filter(Boolean).join(', ')} and audit
             </Typography>
             <Button size="small" endIcon={<GoIcon />} onClick={() => navigate(ROUTES.REPORTS_CUSTOM)}>Build your own</Button>
           </Box>
@@ -278,23 +279,23 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
       )}
 
       <Typography variant="overline" sx={{ fontWeight: 700, letterSpacing: '.08em', color: 'text.secondary' }}>
-        Inspection and management review
+        {quality ? 'Inspection and management review' : 'For inspections'}
       </Typography>
       <Box sx={{ display: 'grid', gap: 2, mt: 1,
                  gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2, minmax(0,1fr))', xl: 'repeat(4, minmax(0,1fr))' } }}>
-        <Panel title="Management review pack" subtitle="KPI pack for the periodic QMS management review (ICH Q10)">
+        {quality && <Panel title="Management review pack" subtitle="KPI pack for the periodic QMS management review (ICH Q10)">
           <Button endIcon={<GoIcon />} startIcon={<ReviewIcon />} onClick={onOpenReview}>Open review packs</Button>
-        </Panel>
-        <Panel title="Inspector evidence bundle" subtitle="One record with its audit trail and attachments, as a ZIP">
+        </Panel>}
+        {quality && <Panel title="Inspector evidence bundle" subtitle="One record with its audit trail and attachments, as a ZIP">
           <ReportButton icon={<BundleIcon />} label="Build bundle" format="ZIP" disabled={!canExportAudit}
                         hint={canExportAudit ? '' : 'Needs the audit export permission'}
                         onClick={() => setPicker({ open: true, module: 'CAPA', kind: 'bundle' })} />
-        </Panel>
-        <Panel title="Training compliance" subtitle="Every training assignment with its current compliance status">
+        </Panel>}
+        {training && <Panel title="Training compliance" subtitle="Every training assignment with its current compliance status">
           <ReportButton icon={<TrainingIcon />} label="All departments" format="CSV" busy={busy.lms}
                         disabled={!canExportReports} hint={canExportReports ? '' : 'Needs the report export permission'}
                         onClick={() => run('lms', () => exportLmsComplianceCsvApi({}), 'training-compliance.csv', 'Training compliance downloaded.')} />
-        </Panel>
+        </Panel>}
         <Panel title="Audit trail" subtitle={`Who did what in the system, ${periodLabel}`}>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <ReportButton icon={<TrailIcon />} label="Export trail" format="CSV" busy={busy.trail} disabled={!canExportAudit}
@@ -309,9 +310,9 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
       <RecordReportDialog open={picker.open} module={picker.module} kind={picker.kind}
                           onClose={() => setPicker((p) => ({ ...p, open: false }))}
                           onDone={(msg) => onToast(msg)} />
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2.5 }}>
+      {quality && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2.5 }}>
         Log and summary reports include every record in the module, not only your own.
-      </Typography>
+      </Typography>}
     </>
   );
 };

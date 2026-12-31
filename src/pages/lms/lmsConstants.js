@@ -69,7 +69,7 @@ export const PROGRAM_TRANSITIONS = {
     { action: 'approve', label: 'Approve', color: 'success' },
     { action: 'reject',  label: 'Reject',  color: 'error',   requireReason: true },
   ],
-  APPROVED:  [{ action: 'plan',     label: 'Mark as Planned', color: 'primary',   note: 'Requires at least one session' }],
+  APPROVED:  [{ action: 'plan',     label: 'Mark as Planned', color: 'primary',   note: 'Requires at least one session, except for self-study' }],
   PLANNED:   [{ action: 'activate', label: 'Activate',        color: 'success' }],
   ACTIVE:    [{ action: 'complete', label: 'Mark Completed',  color: 'secondary' }],
   COMPLETED: [{ action: 'archive',  label: 'Archive',         color: 'default'   }],

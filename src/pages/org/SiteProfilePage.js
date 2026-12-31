@@ -11,8 +11,12 @@ import { getSiteApi, updateSiteApi } from '../../api/orgApi';
 import { getAllUsersApi } from '../../api/userApi';
 import { ROUTES } from '../../utils/constants';
 import useESignGuard from '../../hooks/useESignGuard';
+import { useAuth } from '../../store/AuthContext';
 
 const SiteProfilePage = () => {
+  const { hasProduct, hasPermission } = useAuth();
+  const canManage = hasPermission('SITE_MANAGE');   // others may only look
+  const quality = hasProduct('QMS');
   const esign = useESignGuard();
   const [site, setSite]     = useState(null);
   const [users, setUsers]   = useState([]);
@@ -50,10 +54,11 @@ const SiteProfilePage = () => {
   const set = (k) => (e) => { setOk(false); setForm({ ...form, [k]: k === 'code' ? e.target.value.toUpperCase() : e.target.value }); };
 
   useEffect(() => {
+    if (!canManage) return;   // only needed to choose the head
     getAllUsersApi()
       .then(setUsers)
       .catch(() => {});
-  }, []);
+  }, [canManage]);
 
   const handleSave = (e) => {
     e?.preventDefault();
@@ -84,7 +89,7 @@ const SiteProfilePage = () => {
     <Box>
       <PageHeader
         title="Site Profile"
-        subtitle="Single site configuration. Set the Site Head — the final escalation gate for QMS workflows."
+        subtitle={quality ? 'Single site configuration. Set the Site Head — the final escalation gate for QMS workflows.' : 'The name, address and head of your site.'}
         breadcrumbs={[
           { label: 'Dashboard', href: ROUTES.DASHBOARD },
           { label: 'Organisation', href: ROUTES.ORG_TREE },
@@ -105,15 +110,15 @@ const SiteProfilePage = () => {
             description="How this site is named on records, reports and PDF exports."
           >
             <SettingRow label="Site name" hint="Shown in the header of exported records.">
-              <TextField size="small" required fullWidth value={form.name} onChange={set('name')}
+              <TextField size="small" required fullWidth disabled={!canManage} value={form.name} onChange={set('name')}
                          placeholder="e.g. Baseras Main Plant" inputProps={{ autoComplete: 'off', 'aria-label': 'Site name' }} />
             </SettingRow>
             <SettingRow label="Site code" hint="Optional short code, e.g. SITE-01.">
-              <TextField size="small" value={form.code} onChange={set('code')} sx={{ width: { xs: '100%', sm: 220 } }}
+              <TextField size="small" disabled={!canManage} value={form.code} onChange={set('code')} sx={{ width: { xs: '100%', sm: 220 } }}
                          inputProps={{ autoComplete: 'off', 'aria-label': 'Site code' }} />
             </SettingRow>
             <SettingRow label="Address" hint="Registered address of the site." alignTop>
-              <TextField size="small" fullWidth multiline minRows={3} value={form.address} onChange={set('address')}
+              <TextField size="small" fullWidth multiline minRows={3} disabled={!canManage} value={form.address} onChange={set('address')}
                          inputProps={{ autoComplete: 'off', 'aria-label': 'Address' }} />
             </SettingRow>
           </SettingsSection>
@@ -121,8 +126,8 @@ const SiteProfilePage = () => {
           <SettingsSection
             icon={<HeadIcon />}
             title="Site head"
-            description="The final escalation gate for QMS workflows."
-            footer={(
+            description={quality ? 'The final escalation gate for QMS workflows.' : 'The person responsible for the site.'}
+            footer={canManage && (
               <>
                 {dirty && <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>You have unsaved changes.</Typography>}
                 <Button color="inherit" disabled={!dirty || saving} onClick={() => { setForm(saved); setOk(false); }}>Discard</Button>
@@ -133,11 +138,11 @@ const SiteProfilePage = () => {
               </>
             )}
           >
-            <SettingRow label="Site head" hint="Must approve records waiting at the site-head step (PENDING_SITE_HEAD).">
-              <TextField size="small" select fullWidth value={form.headUserId} onChange={set('headUserId')}
+            <SettingRow label="Site head" hint={quality ? 'Must approve records waiting at the site-head step (PENDING_SITE_HEAD).' : 'Choose who heads the site.'}>
+              <TextField size="small" select fullWidth disabled={!canManage} value={form.headUserId} onChange={set('headUserId')}
                          sx={{ maxWidth: 420 }} inputProps={{ 'aria-label': 'Site head' }}>
                 <MenuItem value=""><em>Not set</em></MenuItem>
-                {users.map(u => (
+                {(canManage ? users : [{ id: site.headUserId, fullName: site.headUserName }].filter((u) => u.id)).map(u => (
                   <MenuItem key={u.id} value={u.id}>
                     {u.fullName || u.username} {u.designation ? `· ${u.designation}` : ''}
                   </MenuItem>

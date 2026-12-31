@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { Box, Toolbar, Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, LinearProgress } from '@mui/material';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar, { DRAWER_WIDTH } from './Sidebar';
 import Header from './Header';
 import Loader from '../components/Loader';
+import ErrorBoundary from '../components/ErrorBoundary';
 import GlobalSearchPalette from '../components/GlobalSearchPalette';
 import KeyboardShortcutsHelp from '../components/KeyboardShortcutsHelp';
 import SkipToMain from '../a11y/SkipToMain';
@@ -21,6 +22,7 @@ const MainLayout = () => {
   const countdownRef                    = useRef(null);
   const { logout }                      = useAuth();
   const navigate                        = useNavigate();
+  const { pathname }                    = useLocation();
   const { helpOpen, setHelpOpen }       = useKeyboardShortcuts();
 
   const doLogout = useCallback(() => {
@@ -91,7 +93,7 @@ const MainLayout = () => {
               an open header menu lost its anchor and jumped to a corner. Now
               only the content area shows the loader. */}
           <Suspense fallback={<Loader />}>
-            <Outlet />
+            <ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary>
           </Suspense>
         </Box>
       </Box>

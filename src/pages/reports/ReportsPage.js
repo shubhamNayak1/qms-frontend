@@ -136,9 +136,10 @@ const ModuleChip = ({ module }) => {
 // ── Main Page ──────────────────────────────────────────────────────────────
 const ReportsPage = () => {
   const navigate = useNavigate();
-  const { hasPermission, hasRole, isSuperAdmin, canAccessModule } = useAuth();
+  const { hasPermission, hasRole, isSuperAdmin, canAccessModule, hasProduct, hasArea } = useAuth();
   const [params, setParams] = useSearchParams();
-  const view = ['library', 'saved', 'review'].includes(params.get('view')) ? params.get('view') : 'library';
+  const reviews = hasProduct('QMS');   // management review packs are about the quality system
+  const view = ['library', 'saved', ...(reviews ? ['review'] : [])].includes(params.get('view')) ? params.get('view') : 'library';
   const setView = (v) => setParams(v === 'library' ? {} : { view: v }, { replace: true });
   // ── State ──────────────────────────────────────────────────────────────
   const [rows,          setRows]          = useState([]);
@@ -439,7 +440,7 @@ const ReportsPage = () => {
 
   // ── Render ─────────────────────────────────────────────────────────────
   const VIEW_SUB = {
-    library: 'Ready-made reports for inspections, management review and day-to-day tracking.',
+    library: 'Ready-made reports for inspections and day-to-day tracking.',
     saved:   'Your saved and scheduled custom reports.',
     review:  'Periodic management review packs: KPIs across the quality system for a chosen period.',
   };
@@ -471,7 +472,7 @@ const ReportsPage = () => {
                    options={[
                      { value: 'library', label: 'Report library' },
                      { value: 'saved', label: 'Saved & scheduled', count: totalElements || undefined },
-                     { value: 'review', label: 'Management review' },
+                     ...(reviews ? [{ value: 'review', label: 'Management review' }] : []),
                    ]} />
       </Box>
 
@@ -496,7 +497,7 @@ const ReportsPage = () => {
             <FormControl size="small" sx={{ minWidth: 160 }}>
               <InputLabel>Module</InputLabel>
               <Select label="Module" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
-                {MODULE_OPTIONS.map((m) => (
+                {MODULE_OPTIONS.filter((m) => hasArea(m.value)).map((m) => (
                   <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>
                 ))}
               </Select>

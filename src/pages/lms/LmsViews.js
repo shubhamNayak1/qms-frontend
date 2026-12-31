@@ -52,9 +52,13 @@ const StatusText = ({ status }) => {
 };
 
 /** One training assignment as a row: what, status, progress, due, next step. */
-const TrainingRow = ({ e, onOpenCompliance, onOpenExam, showPerson }) => {
+const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, showPerson }) => {
   const meta = dueMeta(e.dueDate, e.status);
-  const examReady = e.examEnabled && e.status === 'IN_PROGRESS';
+  const progress = e.progress ?? e.progressPercent ?? 0;
+  const waiting = ['ALLOCATED', 'ENROLLED'].includes(e.status);
+  const toStudy = (waiting && (e.selfPaced || e.materials > 0)) || (e.status === 'IN_PROGRESS' && e.materials > 0 && progress < 100);
+  // After a failed exam there may be attempts left; the exam window says so.
+  const examReady = e.examEnabled && !toStudy && (e.status === 'IN_PROGRESS' || (e.status === 'FAILED' && e.lastScore != null));
   const complianceActive = ['IN_PROGRESS', 'PENDING_REVIEW', 'PENDING_HR_REVIEW', 'PENDING_QA_APPROVAL'].includes(e.status);
   const hasActions = !!(onOpenCompliance || onOpenExam);
   const cols = (showPerson ? 'minmax(150px, 1fr) minmax(0, 1.8fr) 140px 140px 120px' : 'minmax(0, 2fr) 150px 150px 120px')
@@ -86,6 +90,9 @@ const TrainingRow = ({ e, onOpenCompliance, onOpenExam, showPerson }) => {
       <Box sx={{ display: { xs: 'none', md: 'block' } }}><DueCell meta={meta} /></Box>
       <Box sx={{ display: { xs: 'flex', md: hasActions ? 'flex' : 'none' }, gap: 0.75, alignItems: 'center',
                  justifyContent: { xs: 'space-between', md: 'flex-end' }, flexDirection: { xs: 'row-reverse', md: 'row' } }}>
+        {toStudy && onOpenMaterials && (
+          <Button size="small" variant="contained" startIcon={<TodoIcon />} onClick={() => onOpenMaterials(e.id)}>{waiting && e.selfPaced ? 'Start' : 'Study'}</Button>
+        )}
         {examReady && onOpenExam && (
           <Button size="small" variant="contained" startIcon={<QuizIcon />} onClick={() => onOpenExam(e)}>Take exam</Button>
         )}
@@ -115,7 +122,7 @@ const Section = ({ title, tone, count, children }) => (
 
 /* ── My training ─────────────────────────────────────────────────────── */
 
-export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam }) => {
+export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam, onOpenMaterials }) => {
   const [show, setShow] = useState('todo');
   const today = todayIso();
   const list = (enrollments || []).filter((e) => e.status !== 'CANCELLED');
@@ -167,13 +174,13 @@ export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, on
         ) : (
           <>
             {overdue.length > 0 && <Section title="Overdue" tone={UI.critical} count={overdue.length}>
-              {overdue.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} />)}
+              {overdue.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} />)}
             </Section>}
             {soon.length > 0 && <Section title="Due in the next 14 days" tone={UI.warning} count={soon.length}>
-              {soon.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} />)}
+              {soon.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} />)}
             </Section>}
             {later.length > 0 && <Section title="Later" count={later.length}>
-              {later.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} />)}
+              {later.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} />)}
             </Section>}
           </>
         ))}

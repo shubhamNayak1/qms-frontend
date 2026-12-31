@@ -4,8 +4,9 @@ export const loginApi = (credentials) =>
   apiClient.post('/api/v1/auth/login', credentials);
 // LoginRequest: { usernameOrEmail, password }
 
-export const logoutApi = () =>
-  apiClient.post('/api/v1/auth/logout');
+// The token is passed along: the page forgets it right after this call starts.
+export const logoutApi = (token) =>
+  apiClient.post('/api/v1/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } });
 
 export const refreshTokenApi = (refreshToken) =>
   apiClient.post('/api/v1/auth/refresh', { refreshToken });

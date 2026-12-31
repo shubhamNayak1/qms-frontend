@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../store/AuthContext';
 
 /**
  * Block #29 — single global keyboard-shortcut hook.
@@ -20,6 +21,7 @@ import { useNavigate } from 'react-router-dom';
  */
 export const useKeyboardShortcuts = () => {
   const navigate = useNavigate();
+  const { hasProduct } = useAuth();
   const [helpOpen, setHelpOpen] = useState(false);
   const [chord, setChord]       = useState(null);
 
@@ -37,7 +39,7 @@ export const useKeyboardShortcuts = () => {
 
       // Chord resolution (second key after 'g').
       if (chord === 'g') {
-        const map = { d: '/dashboard', q: '/qms', l: '/lms', a: '/audit' };
+        const map = { d: '/dashboard', a: '/audit', ...(hasProduct('QMS') && { q: '/qms' }), ...(hasProduct('LMS') && { l: '/lms' }) };
         const target = map[e.key.toLowerCase()];
         clearTimeout(chordTimer);
         setChord(null);
@@ -59,7 +61,7 @@ export const useKeyboardShortcuts = () => {
         const path = window.location.pathname;
         if (path.startsWith('/qms'))      navigate('/qms/capa/new');
         else if (path.startsWith('/dms')) navigate('/dms?new=1');
-        else                              navigate('/qms');
+        else if (hasProduct('QMS'))       navigate('/qms');
         return;
       }
       if (k.toLowerCase() === 'g') {
@@ -70,7 +72,7 @@ export const useKeyboardShortcuts = () => {
     };
     document.addEventListener('keydown', handler);
     return () => { document.removeEventListener('keydown', handler); clearTimeout(chordTimer); };
-  }, [chord, inEditable, navigate]);
+  }, [chord, inEditable, navigate, hasProduct]);
 
   return { helpOpen, setHelpOpen };
 };

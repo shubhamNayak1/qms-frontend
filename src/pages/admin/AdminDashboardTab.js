@@ -9,6 +9,7 @@ import { getAllRolesFlatApi } from '../../api/roleApi';
 import {
   getDashboardTileMatrixApi, setDashboardTileHiddenApi,
 } from '../../api/dashboardTileApi';
+import { useAuth } from '../../store/AuthContext';
 import { TableSkeleton } from '../../components/ui';
 
 // Must match the `key` values set on each StatCard in DashboardPage.js.
@@ -16,20 +17,21 @@ import { TableSkeleton } from '../../components/ui';
 // tile un-hideable, which is a safe default.
 const TILE_CATALOGUE = [
   { key: 'totalUsers',        label: 'Total Users' },
-  { key: 'openRecords',       label: 'Open Records' },
-  { key: 'openCapas',         label: 'Open CAPAs' },
-  { key: 'openIncidents',     label: 'Open Incidents' },
-  { key: 'ecDue30d',          label: 'EC Due (30d)' },
-  { key: 'documents',         label: 'Documents' },
-  { key: 'pendingReview',     label: 'Pending Review' },
-  { key: 'activePrograms',    label: 'Active Programs' },
-  { key: 'complianceRate',    label: 'Compliance Rate' },
-  { key: 'overallCompliance', label: 'Overall Compliance' },
+  { key: 'openRecords',       label: 'Open Records', product: 'QMS' },
+  { key: 'openCapas',         label: 'Open CAPAs', product: 'QMS' },
+  { key: 'openIncidents',     label: 'Open Incidents', product: 'QMS' },
+  { key: 'ecDue30d',          label: 'EC Due (30d)', product: 'QMS' },
+  { key: 'documents',         label: 'Documents', product: 'DMS' },
+  { key: 'pendingReview',     label: 'Pending Review', product: 'DMS' },
+  { key: 'activePrograms',    label: 'Active Programs', product: 'LMS' },
+  { key: 'complianceRate',    label: 'Compliance Rate', product: 'LMS' },
+  { key: 'overallCompliance', label: 'Overall Compliance', product: 'QMS' },
   { key: 'totalActions',      label: 'Total Actions' },
   { key: 'failedLogins',      label: 'Failed Logins' },
 ];
 
 const AdminDashboardTab = () => {
+  const { hasProduct } = useAuth();
   const [roles, setRoles] = useState([]);
   const [matrix, setMatrix] = useState({});
   const [loading, setLoading] = useState(true);
@@ -105,7 +107,7 @@ const AdminDashboardTab = () => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {TILE_CATALOGUE.map((tile) => {
+              {TILE_CATALOGUE.filter((t) => hasProduct(t.product)).map((tile) => {
                 const n = shownCount(tile.key);
                 return (
                   <TableRow key={tile.key} hover>

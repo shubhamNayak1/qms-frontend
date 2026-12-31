@@ -46,7 +46,7 @@ const SummaryCard = ({ title, caption, stats, children, onOpen, openLabel }) => 
   </Card>
 );
 
-const ModuleSummary = ({ dms, lms, auditStats, users, reports, hiddenTiles = [], navigate, routes }) => {
+const ModuleSummary = ({ dms, lms, auditStats, users, reports, hiddenTiles = [], columns = 3, navigate, routes }) => {
   const shown = (s) => !s.tile || !hiddenTiles.includes(s.tile);
   const pct = (v) => (v == null ? '—' : `${Number(v).toFixed(1)}%`);
   const cards = [];
@@ -173,7 +173,9 @@ const ModuleSummary = ({ dms, lms, auditStats, users, reports, hiddenTiles = [],
         Across the system
       </Typography>
       <Box sx={{ display: 'grid', gap: 2.5, alignItems: 'stretch',
-                 gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.min(cards.length, 3)}, minmax(0, 1fr))` } }}>
+                 gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.min(cards.length, columns)}, minmax(0, 1fr))` },
+                 // An odd card at the end of two columns takes the whole row.
+                 ...(columns === 2 && cards.length === 3 && { '& > :last-child': { gridColumn: { md: '1 / -1' } } }) }}>
         {cards}
       </Box>
     </Box>

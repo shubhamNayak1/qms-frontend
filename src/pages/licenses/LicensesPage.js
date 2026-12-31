@@ -205,7 +205,7 @@ const LicensesPage = () => {
     <Box>
       <PageHeader
         title="Licenses"
-        subtitle="Per-seat QMS licenses. Users without an active license cannot log in."
+        subtitle="One license per person. Users without an active license cannot log in."
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Licenses' }]}
         action={
           <Box sx={{ display: 'flex', gap: 1 }}>

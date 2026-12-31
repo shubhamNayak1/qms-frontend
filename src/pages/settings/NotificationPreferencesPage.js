@@ -13,6 +13,7 @@ import {
   myDigestApi, setMyDigestApi,
 } from '../../api/notifyPrefApi';
 import { RowsSkeleton } from '../../components/ui';
+import { useAuth } from '../../store/AuthContext';
 
 /*
  * NotificationPreferencesPage — Phase 4 Stage 8K.
@@ -57,9 +58,10 @@ const EVENTS = [
     help: 'Fires when your account is locked by failed logins.' },
 ];
 
-const GROUPS = Array.from(new Set(EVENTS.map((e) => e.group)));
-
 const NotificationPreferencesPage = () => {
+  const { hasArea } = useAuth();
+  const events = EVENTS.filter((e) => hasArea(e.code));
+  const groups = Array.from(new Set(events.map((e) => e.group)));
   const [prefs, setPrefs]       = useState([]); // server rows
   const [log, setLog]           = useState([]);
   const [digest, setDigest]     = useState('IMMEDIATE');
@@ -179,14 +181,14 @@ const NotificationPreferencesPage = () => {
             <Box sx={{ px: 2 }}><RowsSkeleton rows={8} /></Box>
           ) : (
             <>
-              {GROUPS.map((grp) => (
+              {groups.map((grp) => (
                 <Box key={grp}>
                   <Box sx={{ px: 2, pt: 2 }}>
                     <Typography variant="overline" color="text.secondary">{grp}</Typography>
                   </Box>
                   <Table size="small">
                     <TableBody>
-                      {EVENTS.filter((e) => e.group === grp).map((e) => {
+                      {events.filter((e) => e.group === grp).map((e) => {
                         const enabled = isEnabled(e.code);
                         return (
                           <TableRow key={e.code}>

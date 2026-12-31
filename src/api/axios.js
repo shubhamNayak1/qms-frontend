@@ -71,6 +71,13 @@ apiClient.interceptors.request.use(async (config) => {
   return config;
 });
 
+// A 401 while we hold a token can mean the session was ended (signed out elsewhere,
+// password reset). One look at /auth/me settles it: refused there, the login page opens.
+let checking = null;
+const checkStillSignedIn = () => {
+  checking = checking || apiClient.get('/api/v1/auth/me').catch(() => {}).finally(() => { checking = null; });
+};
+
 // Handle 401 — only redirect to login when we truly have no valid session.
 // 401 on a DATA endpoint while a token exists = Spring Security returning 401
 // instead of 403 for insufficient permissions → don't logout, just reject.
@@ -104,6 +111,7 @@ apiClient.interceptors.response.use(
         removeToken();
         window.location.href = ROUTES.LOGIN;
       }
+      else if (!url.includes('/auth/')) checkStillSignedIn();
       // Otherwise: authenticated user hitting a locked endpoint → treat as 403, keep session
     }
     return Promise.reject(error);

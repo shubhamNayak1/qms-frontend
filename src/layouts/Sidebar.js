@@ -26,7 +26,7 @@ export const DRAWER_WIDTH = 240;
 // and the legacy moduleAccess key keeps old /auth/me payloads working
 // during mid-rollout windows where permissions aren't yet populated.
 const ADMIN_ANY_PERMS = [
-  'USER_VIEW','ROLE_VIEW','PERM_VIEW','DEPT_VIEW','SITE_VIEW','LICENSE_VIEW',
+  'USER_CREATE','USER_UPDATE','USER_MANAGE_ROLES','ROLE_VIEW','PERM_VIEW','DEPT_VIEW','SITE_VIEW','LICENSE_VIEW',
   'PASSWORD_POLICY_MANAGE','TCD_POLICY_MANAGE','ORG_TREE_VIEW',
 ];
 const navItems = [
@@ -45,7 +45,7 @@ const navItems = [
 const Sidebar = ({ mobileOpen, onMobileClose }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, canAccessModule } = useAuth();
+  const { user, canAccessModule, appName } = useAuth();
 
   // Primary: perm-based gate via useMenuAccess (SYSTEM_OVERRIDE bypasses).
   const { items } = useMenuAccess(navItems);
@@ -66,9 +66,9 @@ const Sidebar = ({ mobileOpen, onMobileClose }) => {
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Toolbar sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Avatar sx={{ bgcolor: 'primary.main', width: 36, height: 36, fontSize: 16, fontWeight: 700 }}>Q</Avatar>
+          <Avatar sx={{ bgcolor: 'primary.main', width: 36, height: 36, fontSize: 16, fontWeight: 700 }}>{appName.replace(/^Baseras /, '')[0]}</Avatar>
           <Box>
-            <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>{process.env.REACT_APP_APP_NAME || 'Baseras QMS'}</Typography>
+            <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2} noWrap sx={{ fontSize: appName.length > 14 ? 14 : undefined }}>{appName}</Typography>
             <Typography variant="caption" color="text.secondary" lineHeight={1}>v1.0.0</Typography>
           </Box>
         </Box>

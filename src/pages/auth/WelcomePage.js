@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../utils/constants';
 import { useAuth } from '../../store/AuthContext';
+import { ALL_PRODUCTS, PRODUCTS } from '../../utils/products';
 
 /**
  * WelcomePage — splash shown at the site root (/).
@@ -19,7 +20,9 @@ const SPLASH_SEEN_KEY = 'baseras.splash.seen';
 
 const WelcomePage = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, appName, products } = useAuth();
+  const what = products.length === ALL_PRODUCTS.length ? 'Quality Management Software for regulated manufacturing — Change Control, CAPA, Deviation, Incident, Market Complaint.'
+    : `Software for regulated manufacturing. ${products.map((p) => PRODUCTS[p].about).join(' ')}`;
 
   // Already signed in → skip the splash on refresh.
   // Splash seen in this browser before → go straight to login.
@@ -45,7 +48,7 @@ const WelcomePage = () => {
     <Box
       role="button"
       tabIndex={0}
-      aria-label="Enter Baserastech QMS — press any key or click to go to the login screen"
+      aria-label={`Enter ${appName} — press any key or click to go to the login screen`}
       onClick={goToLogin}
       onKeyDown={onKeyDown}
       sx={{
@@ -170,7 +173,7 @@ const WelcomePage = () => {
         >
           Baserastech
         </Box>
-        <Box component="span" sx={{ animationDelay: '600ms' }}>QMS</Box>
+        <Box component="span" sx={{ animationDelay: '600ms' }}>{appName.replace(/^Baseras /, '')}</Box>
       </Box>
 
       <Typography
@@ -184,8 +187,7 @@ const WelcomePage = () => {
           animation: 'wq-fade-in 900ms ease-out 1200ms forwards',
         }}
       >
-        Quality Management Software for regulated manufacturing — Change Control,
-        CAPA, Deviation, Incident, Market Complaint.
+        {what}
       </Typography>
 
       <Typography

@@ -339,7 +339,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, startTab, onUpdated, onOpe
         get(history, () => getDocumentApprovalsApi(docId)),
         get(history, () => getDocumentReadersApi(docId)),
         get(history, () => getDocumentReviewsApi(docId)),
-        get(history, () => getDocumentCopiesApi(docId)),
+        get(d?.actions?.includes('copies'), () => getDocumentCopiesApi(docId)),
       ]);
       setVersions(v); setApprovals(a); setReaders(r); setReviews(rv); setCopies(c);
     } catch (_) { setDoc(null); }

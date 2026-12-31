@@ -12,6 +12,7 @@ import {
   InfoOutlined as InfoIcon,
 } from '@mui/icons-material';
 import { getModuleFieldsApi, createReportApi } from '../../api/reportsApi';
+import { useAuth } from '../../store/AuthContext';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const MODULES = [
@@ -99,6 +100,7 @@ const ReviewRow = ({ label, value }) => (
 
 // ── Main Component ─────────────────────────────────────────────────────────
 const CreateReportWizard = ({ open, onClose, onCreated }) => {
+  const { hasArea } = useAuth();
   const [step,          setStep]          = useState(0);
   const [form,          setForm]          = useState(EMPTY_FORM);
   const [fields,        setFields]        = useState({ dimensions: [], metrics: [] });
@@ -243,7 +245,7 @@ const CreateReportWizard = ({ open, onClose, onCreated }) => {
               size="small"
               value={form.name}
               onChange={set('name')}
-              placeholder="e.g. CAPA Status Summary Q1 2026"
+              placeholder={hasArea('CAPA') ? 'e.g. CAPA Status Summary Q1 2026' : 'e.g. Users by department Q1 2026'}
             />
             <TextField
               label="Description (optional)"
@@ -265,7 +267,7 @@ const CreateReportWizard = ({ open, onClose, onCreated }) => {
               onChange={handleModuleChange}
             >
               <MenuItem value="" disabled>Select a module…</MenuItem>
-              {MODULES.map((m) => (
+              {MODULES.filter((m) => hasArea(m.value)).map((m) => (
                 <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>
               ))}
             </TextField>

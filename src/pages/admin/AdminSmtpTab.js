@@ -12,6 +12,7 @@ import {
   getSmtpConfigApi, saveSmtpConfigApi, smtpTestSendApi,
 } from '../../api/smtpConfigApi';
 import { SettingsSkeleton } from '../../components/ui';
+import { useAuth } from '../../store/AuthContext';
 
 /*
  * AdminSmtpTab — Phase 4 Stage 8L.
@@ -34,6 +35,7 @@ import { SettingsSkeleton } from '../../components/ui';
  */
 
 const AdminSmtpTab = () => {
+  const { appName } = useAuth();
   const [row, setRow] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving]   = useState(false);
@@ -165,7 +167,7 @@ const AdminSmtpTab = () => {
                 placeholder="no-reply@baserastech.com" />
               <TextField fullWidth label="From name" value={form.fromName}
                 onChange={(e) => setForm((f) => ({ ...f, fromName: e.target.value }))}
-                placeholder="Baseras QMS" />
+                placeholder={appName} />
             </Stack>
 
             <Divider />

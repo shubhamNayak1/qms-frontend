@@ -112,7 +112,8 @@ const QuestionForm = ({ initial, programId, onSaved, onCancel }) => {
         displayOrder:  Number(form.displayOrder) || 1,
         explanation:   form.explanation || undefined,
         ...((['MULTIPLE_CHOICE', 'MULTI_SELECT', 'TRUE_FALSE'].includes(form.questionType)) && {
-          options:       form.questionType === 'TRUE_FALSE' ? ['True', 'False'] : form.options.filter(Boolean),
+          // The server keeps the choices as JSON text.
+          options:       JSON.stringify(form.questionType === 'TRUE_FALSE' ? ['True', 'False'] : form.options.filter(Boolean)),
           correctAnswer: form.correctAnswer,
         }),
       };

@@ -15,7 +15,7 @@ import {
   NavigateBefore as PrevIcon,
 } from '@mui/icons-material';
 import {
-  startAssessmentApi,
+  startAssessmentApi, getExamQuestionsApi,
   submitAssessmentApi,
   getAssessmentAttemptsApi,
 } from '../../api/lmsApi';
@@ -154,7 +154,7 @@ const ResultPanel = ({ result, programTitle, onClose, onRetry, canRetry }) => {
       />
       {passed && (
         <Alert severity="success" sx={{ mb: 2, textAlign: 'left' }}>
-          ✅ Your enrollment is now <strong>COMPLETED</strong>. Certificate will be issued automatically.
+          ✅ The training is completed and your certificate was made.
         </Alert>
       )}
       {!passed && canRetry && (
@@ -164,7 +164,7 @@ const ResultPanel = ({ result, programTitle, onClose, onRetry, canRetry }) => {
       )}
       {!passed && !canRetry && (
         <Alert severity="error" sx={{ mb: 2, textAlign: 'left' }}>
-          Maximum attempts reached. Enrollment moved to <strong>RETRAINING</strong>. A new enrollment will be created.
+          No attempts left. The training was assigned to you again: read the material once more, then retake the exam.
         </Alert>
       )}
       <Stack direction="row" spacing={1} justifyContent="center">
@@ -180,7 +180,7 @@ const ResultPanel = ({ result, programTitle, onClose, onRetry, canRetry }) => {
 };
 
 // ── Main ExamDialog ───────────────────────────────────────────────────────────
-const ExamDialog = ({ open, onClose, enrollmentId, programTitle, onCompleted }) => {
+const ExamDialog = ({ open, onClose, enrollmentId, programTitle, maxAttempts, onCompleted }) => {
   const [phase,      setPhase]      = useState('info');   // info | taking | result
   const [questions,  setQuestions]  = useState([]);
   const [answers,    setAnswers]    = useState({});        // { questionId: answerString }
@@ -208,7 +208,7 @@ const ExamDialog = ({ open, onClose, enrollmentId, programTitle, onCompleted }) 
   useEffect(() => {
     if (open) {
       setPhase('info');
-      setAttempts(null);
+      setAttempts([]);
       setQuestions([]);
       setAnswers({});
       setResult(null);
@@ -218,13 +218,16 @@ const ExamDialog = ({ open, onClose, enrollmentId, programTitle, onCompleted }) 
     }
   }, [open, loadAttempts]);
 
+  const attemptsUsed = attempts.length;
+  const unfinished = attempts.some((a) => a.status === 'IN_PROGRESS');   // the window was closed during the exam
+
   const handleStart = async () => {
     setLoading(true);
     setError(null);
     try {
-      const { data } = await startAssessmentApi(enrollmentId);
-      const att = data?.data || data;
-      setQuestions(att.questions || []);
+      if (!unfinished) await startAssessmentApi(enrollmentId);
+      const { data } = await getExamQuestionsApi(enrollmentId);
+      setQuestions(data?.data || []);
       setAnswers({});
       setCurrentQ(0);
       setPhase('taking');
@@ -265,11 +268,8 @@ const ExamDialog = ({ open, onClose, enrollmentId, programTitle, onCompleted }) 
 
   const setAnswer = (qId, val) => setAnswers((prev) => ({ ...prev, [qId]: val }));
 
-  const prevAttempt = attempts[attempts.length - 1];
-  const attemptsUsed = prevAttempt?.attemptsUsed || attempts.length;
-  const maxAttempts  = prevAttempt?.maxAttempts || '?';
   const answeredCount = questions.filter((q) => answers[String(q.id)]).length;
-  const canRetry = result && !result.passed && result.status !== 'RETRAINING';
+  const canRetry = result && !result.passed && result.attemptNumber < maxAttempts;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -362,7 +362,7 @@ const ExamDialog = ({ open, onClose, enrollmentId, programTitle, onCompleted }) 
                   disabled={loading}
                   startIcon={loading ? <CircularProgress size={18} /> : <QuizIcon />}
                 >
-                  {loading ? 'Starting…' : 'Start Exam'}
+                  {loading ? 'Starting…' : unfinished ? 'Continue Exam' : 'Start Exam'}
                 </Button>
               </>
             )}

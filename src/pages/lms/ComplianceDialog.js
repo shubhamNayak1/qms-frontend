@@ -23,6 +23,11 @@ import {
 } from '../../api/lmsApi';
 import { ENROLLMENT_STATUS_LABELS, ENROLLMENT_STATUS_COLORS } from './lmsConstants';
 import { formatDate } from '../../utils/helpers';
+import { useAuth } from '../../store/AuthContext';
+
+const answersOf = (c) => {
+  try { const a = JSON.parse(c?.qnaAnswers || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+};
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 const StatusChip = ({ status }) => (
@@ -143,6 +148,7 @@ const DecisionForm = ({ label, onSubmit, busy, requireTni = false }) => {
 
 // ── Main Dialog ───────────────────────────────────────────────────────────────
 const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
+  const { user } = useAuth();
   const [enrollment, setEnrollment] = useState(null);
   const [compliance, setCompliance] = useState(null);
   const [loading,    setLoading]    = useState(false);
@@ -210,7 +216,7 @@ const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
     }
     const payload = {
       attachmentStorageKey: attachmentKey.trim(),
-      qnaAnswers: qnaItems.filter((q) => q.question && q.answer),
+      qnaAnswers: JSON.stringify(qnaItems.filter((q) => q.question && q.answer)),   // kept as text
     };
     await handleAction(
       () => submitComplianceApi(enrollmentId, payload),
@@ -255,14 +261,21 @@ const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
     if (loading) return null;
     if (success) return <Alert severity="success" sx={{ mt: 2 }}>{success}</Alert>;
 
+    if (status?.startsWith('PENDING_') && enrollment.userId === user?.id) {
+      return <Alert severity="info" sx={{ mt: 2 }}>Your evidence was handed in and is being checked. You will see the result here.</Alert>;
+    }
+
     if (status === 'IN_PROGRESS') {
       if (compliance) {
         // Already submitted — compliance record exists, probably in another pending state or re-fetch issue
         return (
           <Alert severity="info" sx={{ mt: 2 }}>
-            Compliance already submitted. Awaiting reviewer.
+            {compliance.status === 'APPROVED' ? 'The evidence was approved. The exam is the last step.' : 'Compliance already submitted. Awaiting reviewer.'}
           </Alert>
         );
+      }
+      if (enrollment.userId !== user?.id) {
+        return <Alert severity="info" sx={{ mt: 2 }}>{enrollment.userName} has not handed in the evidence yet. Only the trainee can do that.</Alert>;
       }
       return (
         <Box sx={{ mt: 2 }}>
@@ -305,9 +318,9 @@ const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
                   Submitted: {formatDate(compliance.submittedAt)}
                 </Typography>
               )}
-              {compliance.qnaAnswers?.length > 0 && (
+              {answersOf(compliance).length > 0 && (
                 <Box sx={{ mt: 1 }}>
-                  {compliance.qnaAnswers.map((qa, i) => (
+                  {answersOf(compliance).map((qa, i) => (
                     <Box key={i} sx={{ mb: 0.5 }}>
                       <Typography variant="caption" fontWeight={600}>Q: {qa.question}</Typography>
                       <Typography variant="caption" color="text.secondary" display="block">A: {qa.answer}</Typography>
@@ -388,7 +401,7 @@ const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
     if (status === 'ALLOCATED') {
       return (
         <Alert severity="info" sx={{ mt: 2 }}>
-          Enrollment is allocated. Attendance must be marked first to move to IN_PROGRESS.
+          {enrollment.selfPaced ? 'Not started yet. The trainee starts it under My training.' : 'Not started yet. It starts when attendance at a session is marked.'}
         </Alert>
       );
     }

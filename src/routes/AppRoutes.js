@@ -83,7 +83,7 @@ const AppRoutes = () => (
         {/* Phase 4 Stage 8K — per-user notification preferences. */}
         <Route path={ROUTES.SETTINGS_NOTIFICATIONS} element={<NotificationPreferencesPage />} />
         {/* Phase 4 Stage 10D — per-user scheduled report subscriptions. */}
-        <Route path={ROUTES.SETTINGS_REPORT_SUBSCRIPTIONS} element={<ReportSubscriptionsPage />} />
+        <Route path={ROUTES.SETTINGS_REPORT_SUBSCRIPTIONS} element={<ModuleRoute moduleKey="QMS" product><ReportSubscriptionsPage /></ModuleRoute>} />
         {/* Legacy /audit-trail bookmarks redirect to the canonical /audit route. */}
         <Route path="/audit-trail" element={<Navigate to={ROUTES.AUDIT} replace />} />
       </Route>

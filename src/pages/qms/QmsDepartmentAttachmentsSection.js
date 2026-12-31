@@ -21,6 +21,7 @@ import { useVoidReason, VoidedChip, VoidedNote } from '../../components/VoidReas
 import { getDocumentsApi } from '../../api/dmsApi';
 import DmsDocumentLink from './DmsDocumentLink';
 import { formatDateTime } from '../../utils/helpers';
+import { useAuth } from '../../store/AuthContext';
 
 /**
  * QmsDepartmentAttachmentsSection — per-dept file uploads that back the
@@ -50,6 +51,7 @@ import { formatDateTime } from '../../utils/helpers';
  *   currentUser  : optional — used to gate the upload pencil opportunistically
  */
 const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, rights }) => {
+  const documents = useAuth().hasProduct('DMS');
   // Until the rights have loaded, show the buttons and let the server refuse.
   const canDecide = rights ? rights.can.includes('HEAD_QA_ATTACHMENT_APPROVAL') : true;
   const canInvite = canDecide;
@@ -121,7 +123,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
 
   // Live DMS search — debounced, runs only when the upload dialog is open.
   useEffect(() => {
-    if (!uploadRow) return;
+    if (!uploadRow || !documents) return;
     setDmsLoading(true);
     const t = setTimeout(() => {
       getDocumentsApi({ search: dmsQuery, size: 25, status: 'EFFECTIVE' })
@@ -130,7 +132,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
         .finally(() => setDmsLoading(false));
     }, 250);
     return () => clearTimeout(t);
-  }, [dmsQuery, uploadRow]);
+  }, [dmsQuery, uploadRow, documents]);
 
   // Department invitation
   const handleRequest = async () => {
@@ -190,7 +192,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
     if (!uploadRow) return;
     const ref = pickedDoc ? String(pickedDoc.id) : freeRef.trim();
     if (!ref) {
-      setUploadError('Pick a DMS document or type a reference.');
+      setUploadError(documents ? 'Pick a DMS document or type a reference.' : 'Type a reference.');
       return;
     }
     // Batch C RED-5 — an action plan must be picked if any exist. Overdue
@@ -304,10 +306,10 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
 
       <Alert severity="info" icon={false} sx={{ mb: 1, py: 0.5 }}>
         <Typography variant="caption" sx={{ display: 'block' }}>
-          <strong>Each invited department uploads a supporting DMS document; Head QA approves every row.</strong>
+          <strong>Each invited department {documents ? 'uploads a supporting DMS document' : 'adds its supporting document'}; Head QA approves every row.</strong>
           {' '}Closure is blocked by the backend until every row is APPROVED.
-          Pick a DMS document from the dropdown for automatic title resolution,
-          or type any free-text reference for external attachments.
+          {documents ? 'Pick a DMS document from the dropdown for automatic title resolution, or type any free-text reference for external attachments.'
+            : 'Type where the document can be found: a file path, a link or a document number.'}
         </Typography>
       </Alert>
 
@@ -466,9 +468,10 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
         <DialogContent sx={{ pt: 2 }}>
           {uploadError && <Alert severity="error" sx={{ mb: 2 }}>{uploadError}</Alert>}
           <Alert severity="info" sx={{ mb: 2 }}>
-            Pick the supporting <strong>DMS document</strong> from the dropdown — its title and version
+            {documents ? (<>Pick the supporting <strong>DMS document</strong> from the dropdown — its title and version
             will resolve automatically. If the document isn&apos;t in DMS yet,
-            type a free-text reference (file path, external link) instead.
+            type a free-text reference (file path, external link) instead.</>)
+              : 'Type where the supporting document can be found: a file path, a link or a document number.'}
           </Alert>
 
           {/* Batch C RED-5 — action-plan picker + inline overdue extension. */}
@@ -516,7 +519,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
             </>
           )}
 
-          <Autocomplete
+          {documents && <Autocomplete
             options={dmsList}
             value={pickedDoc}
             getOptionLabel={(o) => o
@@ -534,14 +537,14 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
                            : 'Pick from DMS or use the free-text fallback below.'}
                          fullWidth sx={{ mb: 2 }} />
             )}
-          />
+          />}
 
-          <TextField label="Free-text Reference (fallback)" fullWidth
+          <TextField label={documents ? 'Free-text Reference (fallback)' : 'Reference'} fullWidth
                      value={freeRef} onChange={(e) => { setFreeRef(e.target.value); setPickedDoc(null); }}
                      placeholder="Path / URL / external doc number…"
                      helperText={pickedDoc
                        ? 'Not used while a DMS document is selected.'
-                       : 'Used only if no DMS document is selected.'}
+                       : documents ? 'Used only if no DMS document is selected.' : ''}
                      disabled={!!pickedDoc}
                      sx={{ mb: 2 }} inputProps={{ autoComplete: 'off' }} />
 

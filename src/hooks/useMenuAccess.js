@@ -30,12 +30,13 @@ import { useAuth } from '../store/AuthContext';
  *   }
  */
 export default function useMenuAccess(input) {
-  const { hasAnyPermission, hasRole, isSuperAdmin, canAccessModule } = useAuth();
+  const { hasAnyPermission, hasRole, isSuperAdmin, canAccessModule, hasProduct } = useAuth();
 
   return useMemo(() => {
     const check = (desc) => {
       if (!desc) return false;
       if (desc.always) return true;
+      if (!hasProduct(desc.module)) return false;
       if (isSuperAdmin) return true;
       if (desc.module && !canAccessModule(desc.module)) return false;
       const permsOk = !desc.perms || desc.perms.length === 0
@@ -67,5 +68,5 @@ export default function useMenuAccess(input) {
       items: [],
       firstVisibleKey: null,
     };
-  }, [input, hasAnyPermission, hasRole, isSuperAdmin, canAccessModule]);
+  }, [input, hasAnyPermission, hasRole, isSuperAdmin, canAccessModule, hasProduct]);
 }

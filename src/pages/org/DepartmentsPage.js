@@ -17,6 +17,7 @@ import {
 import { getUsersApi } from '../../api/userApi';
 import { ROUTES, DEPARTMENT_TYPES } from '../../utils/constants';
 import useESignGuard from '../../hooks/useESignGuard';
+import { useAuth } from '../../store/AuthContext';
 
 const TYPE_COLOR = { QA: 'success', RA: 'warning', STANDARD: 'default' };
 
@@ -39,6 +40,8 @@ const DepartmentsPage = () => {
   const [saving, setSaving]         = useState(false);
   const [saveError, setSaveError]   = useState(null);
 
+  const canManage = useAuth().hasPermission('DEPT_MANAGE');
+
   // ── Loaders ──────────────────────────────────────────────
   const fetchAll = useCallback(async () => {
     setLoad(true); setError(null);
@@ -56,10 +59,11 @@ const DepartmentsPage = () => {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   useEffect(() => {
+    if (!canManage) return;   // only needed to choose a head of department
     getUsersApi({ size: 100 })
       .then(({ data }) => setUsers(data?.data?.content || []))
       .catch(() => {});
-  }, []);
+  }, [canManage]);
 
   // ── Dialog ───────────────────────────────────────────────
   const openCreate = () => {
@@ -174,7 +178,7 @@ const DepartmentsPage = () => {
               color={row.isActive === false ? 'default' : 'success'}
               variant={row.isActive === false ? 'outlined' : 'filled'} />
       ) },
-    { field: 'actions', headerName: 'Actions', minWidth: 110, align: 'right',
+    canManage && { field: 'actions', headerName: 'Actions', minWidth: 110, align: 'right',
       renderCell: (row) => {
         const isActive = row.isActive !== false;
         return (
@@ -190,13 +194,13 @@ const DepartmentsPage = () => {
           </Box>
         );
       } },
-  ];
+  ].filter(Boolean);
 
   return (
     <Box>
       <PageHeader
         title="Departments"
-        subtitle="Departments and sub-departments of the organisation. QA / RA types drive QMS workflow gating."
+        subtitle="Departments and sub-departments of the organisation. The QA and RA types decide who approves."
         breadcrumbs={[
           { label: 'Dashboard', href: ROUTES.DASHBOARD },
           { label: 'Organisation', href: ROUTES.ORG_TREE },
@@ -205,7 +209,7 @@ const DepartmentsPage = () => {
         action={
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Tooltip title="Refresh"><IconButton onClick={fetchAll}><RefreshIcon /></IconButton></Tooltip>
-            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Add Department</Button>
+            {canManage && <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Add Department</Button>}
           </Box>
         }
       />

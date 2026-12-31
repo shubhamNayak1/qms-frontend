@@ -3,9 +3,11 @@ import { Chip, Tooltip } from '@mui/material';
 import { Download as DownloadIcon } from '@mui/icons-material';
 import { downloadDocumentApi, saveDocumentDownload } from '../../api/dmsApi';
 import { blobErrorMessage, downloadFileName } from '../../utils/helpers';
+import { useAuth } from '../../store/AuthContext';
 
 /** A DMS document linked from a QMS record. Click to download it, under the DMS access rules. */
 const DmsDocumentLink = ({ id, number, version, title }) => {
+  const { hasProduct } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -21,6 +23,7 @@ const DmsDocumentLink = ({ id, number, version, title }) => {
     }
   };
 
+  if (!hasProduct('DMS')) return <Chip component="span" size="small" variant="outlined" label={`${number} v${version || '?'}`} />;
   return (
     <Tooltip title={error || `Download ${title || number}`}>
       <Chip component="span" size="small" variant="outlined" clickable disabled={busy} onClick={open}

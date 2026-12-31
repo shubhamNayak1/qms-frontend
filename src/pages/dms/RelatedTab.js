@@ -7,6 +7,7 @@ import { formatDate } from '../../utils/helpers';
 import { ROUTES } from '../../utils/constants';
 import { StatusChip } from './DmsViews';
 import { CHANGE_KINDS, ChangeChip, DocumentPicker } from './ChangeViews';
+import { useAuth } from '../../store/AuthContext';
 
 const RECORD_ROUTES = {
   CAPA: ROUTES.QMS_CAPA, DEVIATION: ROUTES.QMS_DEVIATION, INCIDENT: ROUTES.QMS_INCIDENT,
@@ -23,6 +24,8 @@ const KINDS = {
 
 /** Related documents and the change requests of a document. */
 const RelatedTab = ({ doc, onOpenDoc, onOpenChange }) => {
+  const { hasProduct } = useAuth();
+  const quality = hasProduct('QMS'), training = hasProduct('LMS');
   const [data, setData] = useState(null);
   const [changes, setChanges] = useState([]);
   const [records, setRecords] = useState([]);   // of the other modules; empty without them
@@ -40,9 +43,9 @@ const RelatedTab = ({ doc, onOpenDoc, onOpenChange }) => {
   const loadChanges = useCallback(() => getChangesApi({ docNumber: doc.docNumber }).then((r) => setChanges(r.data?.data || [])).catch(() => setChanges([])), [doc.docNumber]);
   useEffect(() => {
     load(); loadChanges();
-    getRecordsOfDocumentApi(doc.id).then((r) => setRecords(r.data?.data || [])).catch(() => setRecords([]));
-    getCoursesOfDocumentApi(doc.id).then((r) => setCourses(r.data?.data || [])).catch(() => setCourses([]));
-  }, [load, loadChanges, doc.id]);
+    if (quality) getRecordsOfDocumentApi(doc.id).then((r) => setRecords(r.data?.data || [])).catch(() => setRecords([]));
+    if (training) getCoursesOfDocumentApi(doc.id).then((r) => setCourses(r.data?.data || [])).catch(() => setCourses([]));
+  }, [load, loadChanges, doc.id, quality, training]);
   const run = async (work) => {
     setBusy(true); setError(null);
     try { await work(); setAdding(false); setOther(null); setEnding(null); setChecking(null); await load(); await loadChanges(); }
