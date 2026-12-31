@@ -17,11 +17,12 @@ import { useAuth } from '../../store/AuthContext';
 import QmsDepartmentAttachmentsSection from './QmsDepartmentAttachmentsSection';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
-import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
+import { stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
+import { PastStage, leftStage } from './StageRecord';
+import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, canGo, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
-import SafeHtml from '../../components/SafeHtml';
 import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
 
 /**
@@ -53,7 +54,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Initiation',
     actor: 'Initiator',
     helper: 'Review what you captured below. When ready, click Submit for Review to forward the record to a peer reviewer.',
-    fields: ['title','priority','incidentSubType','incidentType','severity','location','description'],
+    fields: [],   // the create form's fields, see draftFields.js
     requiredFields: ['title'],
     primary: 'submit',
     primaryLabel: 'Submit for Review',
@@ -137,7 +138,7 @@ const STAGE_DESCRIPTORS = {
     title: 'Verification',
     actor: 'Originating dept HOD',
     helper: 'Capture the verification narrative — what was confirmed and how.',
-    fields: ['verificationNarrative'],
+    fields: ['verificationNarrative', 'verificationActionTaken', 'verificationEffectiveOn', 'verificationOtherComments'],
     primary: 'close',
     primaryLabel: 'Close Incident',
     secondary: { kind: 'transition', target: 'PENDING_ATTACHMENTS', label: 'Send back to Attachments' },
@@ -265,6 +266,26 @@ const FieldEditor = ({ name, form, setForm, record }) => {
                          placeholder="What was verified, how, with which evidence references." />
         </Grid>
       );
+    case 'verificationActionTaken':
+      return (
+        <Grid item xs={12}>
+          <RichTextField label="Action Taken / Documents Closed" required value={v} onChange={set} />
+        </Grid>
+      );
+    case 'verificationEffectiveOn':
+      return (
+        <Grid item xs={6}>
+          <TextField label="Effective / Implemented On" type="date" required fullWidth value={v}
+                     onChange={(e) => set(e.target.value)} InputLabelProps={{ shrink: true }}
+                     helperText="DD/MM/YYYY · today or later" />
+        </Grid>
+      );
+    case 'verificationOtherComments':
+      return (
+        <Grid item xs={12}>
+          <RichTextField label="Other Comments" value={v} onChange={set} />
+        </Grid>
+      );
     default:
       return null;
   }
@@ -286,6 +307,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
   const [savingDraft, setSavingDraft] = useState(false);
 
   const [deptComments, setDeptComments] = useState([]);
+  const draftFields = useDraftFields('incident', record, status === 'DRAFT');
 
   useEffect(() => {
     if (!record || !desc) { setForm({}); setComment(''); return; }
@@ -297,7 +319,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
     desc.fields.forEach((f) => {
       fresh[f] = record[f] ?? (BOOL_FIELDS.has(f) ? false : '');
     });
-    setForm(fresh);
+    setForm(status === 'DRAFT' ? draftForm(draftFields, record) : fresh);
     setComment('');
     setError(null);
   }, [record?.id, status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -369,7 +391,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
   // backend StageRequiredFields check).
   const FORWARD_REQUIRED = {
     PENDING_HOD: [['investigationDetails', 'Investigation Details']],
-    PENDING_VERIFICATION: [['verificationNarrative', 'Verification']],
+    PENDING_VERIFICATION: [['verificationNarrative', 'Verification'], ['verificationActionTaken', 'Action Taken / Documents Closed'], ['verificationEffectiveOn', 'Effective / Implemented On']],
   };
   const missingRequired = (FORWARD_REQUIRED[status] || [])
     .filter(([k]) => {
@@ -384,8 +406,12 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
   const submit = async (action, moveTarget) => {
     if (!record) return;
     setError(null);
-    if (action === 'approve' && missingRequired.length > 0) {
-      setError(`Fill in ${missingRequired.join(', ')} before forwarding.`);
+    if (status === 'DRAFT' && action === 'submit') {
+      const problem = draftProblem(draftFields, form);
+      if (problem) { setError(problem); return; }
+    }
+    if (['approve', 'close'].includes(action) && missingRequired.length > 0) {
+      setError(`Fill in ${missingRequired.join(', ')} before ${action === 'close' ? 'closing' : 'forwarding'}.`);
       return;
     }
 
@@ -403,13 +429,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
     try {
       if (status === 'DRAFT' && (action === 'submit' || action === 'saveDraft')) {
         await updateIncidentApi(record.id, {
-          title:           form.title           ?? record.title,
-          priority:        form.priority        ?? record.priority,
-          incidentSubType: form.incidentSubType ?? '',
-          incidentType:    form.incidentType    ?? '',
-          severity:        form.severity        ?? '',
-          location:        form.location        ?? '',
-          description:     form.description     ?? '',
+          ...draftPayload(draftFields, form, record),
         });
       }
       if (status !== 'DRAFT'
@@ -499,7 +519,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
   ], record);
   const incCurrentIdx = INC_STAGES.findIndex((s) => s.key === status);
   const incStageState = (stage, idx) => {
-    if (stage.optional && stage.skipReason && idx < incCurrentIdx) return 'skipped';
+    if (stage.optional && stage.skipReason && idx < incCurrentIdx && !leftStage(record, stage.key)) return 'skipped';
     if (idx === incCurrentIdx) return stage.key === 'CLOSED' ? 'terminal' : 'current';
     return idx < incCurrentIdx ? 'past' : 'future';
   };
@@ -508,42 +528,6 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
     if (stage.key === 'CLOSED') return { actor: record?.approvedByName, when: record?.closedDate || record?.approvedAt };
     return flowFindStageActor(record?.statusHistory, [stage.key]);
   };
-  const roHtml = (label, html) => (html && stripHtmlForRequired(String(html))) ? (
-    <Box key={label} sx={{ mb: 1 }}>
-      <Typography variant="caption" fontWeight={700} color="text.secondary"
-                  textTransform="uppercase" letterSpacing={0.4}>{label}</Typography>
-      <SafeHtml html={String(html)} />
-    </Box>
-  ) : null;
-
-  const incRoBody = (key) => {
-    switch (key) {
-      case 'DRAFT': return (
-        <Grid container spacing={1}>
-          {record.incidentType && <Grid item xs={6}><Typography variant="body2"><strong>Incident Type:</strong> {record.incidentType}</Typography></Grid>}
-          {record.incidentSubType && <Grid item xs={6}><Typography variant="body2"><strong>Sub-Type:</strong> {record.incidentSubType}</Typography></Grid>}
-          {record.location && <Grid item xs={6}><Typography variant="body2"><strong>Location:</strong> {record.location}</Typography></Grid>}
-          {record.occurrenceDate && <Grid item xs={6}><Typography variant="body2"><strong>Occurrence Date:</strong> {formatDate(record.occurrenceDate)}</Typography></Grid>}
-          <Grid item xs={12}>
-            {roHtml('Description', record.description)}
-            {roHtml('Immediate Action', record.immediateAction)}
-          </Grid>
-        </Grid>
-      );
-      case 'PENDING_HOD': return <>{roHtml('Investigation Details', record.investigationDetails)}{roHtml('Risk Assessment', record.riskAssessment)}</>;
-      case 'PENDING_QA_REVIEW': return roHtml('Abnormality / remedial action', record.abnormalityRemedialAction);
-      case 'PENDING_SITE_HEAD': return roHtml('Site Head comment', record.comments);
-      case 'PENDING_HEAD_QA': return null;
-      case 'PENDING_VERIFICATION': return roHtml('Verification', record.verificationNarrative);
-      case 'CLOSED': return (
-        <Typography variant="body2" color="success.main">
-          Record closed{record?.closedDate ? ` on ${formatDate(record.closedDate)}` : ''}.
-        </Typography>
-      );
-      default: return null;
-    }
-  };
-
   return (
     <Box sx={{ mb: 2 }}>
       <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>
@@ -568,20 +552,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
             {state === 'current' ? (
               <Typography variant="body2" color="text.secondary">{desc.helper}</Typography>
             ) : state === 'skipped' ? null : (
-              <>
-                {incRoBody(stage.key)}
-                {/* Round-L (2026-06-27): surface the transition Remark /
-                    Justification captured when this past stage was
-                    completed. Mirrors CC's H5 pattern. */}
-                {stamp.comment && (
-                  <Box sx={{ mt: 1.2, pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: 0.4, color: 'text.secondary' }}>
-                      REMARK / JUSTIFICATION
-                    </Typography>
-                    <SafeHtml html={stamp.comment} />
-                  </Box>
-                )}
-              </>
+              <PastStage moduleKey="incident" stage={stage} record={record} currentUser={currentUser} />
             )}
           </StageSection>
         );
@@ -652,19 +623,7 @@ const IncidentStagePanel = ({ record, onUpdated }) => {
             form={form}
             setForm={setForm}
             isResend={(record?.resendCount ?? 0) > 0}
-            editableFields={[
-              { key: 'title',           label: 'Title',       type: 'text',     xs: 12, required: true },
-              { key: 'priority',        label: 'Priority',    type: 'select',   xs: 6,
-                options: ['LOW','MEDIUM','HIGH','CRITICAL'] },
-              { key: 'incidentSubType', label: 'Sub-Type',    type: 'select',   xs: 6,
-                options: ['LABORATORY','GENERAL'] },
-              { key: 'incidentType',    label: 'Incident Type', type: 'select', xs: 6,
-                options: ['Safety','Quality','Environmental','Equipment','Personnel'] },
-              { key: 'severity',        label: 'Severity',    type: 'select',   xs: 6,
-                options: ['Minor','Major','Critical'] },
-              { key: 'location',        label: 'Location',    type: 'text',     xs: 12 },
-              { key: 'description',     label: 'Description', type: 'richtext', xs: 12 },
-            ]}
+            editableFields={draftFields}
           />
         </Box>
       )}

@@ -11,6 +11,8 @@ export const updateProgramApi    = (id, data)  => apiClient.put(`/api/v1/lms/pro
 export const raiseReviewApi   = (id)         => apiClient.post(`/api/v1/lms/programs/${id}/raise-review`);
 export const approveProgramApi= (id)         => apiClient.post(`/api/v1/lms/programs/${id}/approve`);
 export const rejectProgramApi = (id, reason) => apiClient.post(`/api/v1/lms/programs/${id}/reject`, null, { params: { reason } });
+// Opens an approved program for changes; it is reviewed again afterwards.
+export const reviseProgramApi = (id, reason) => apiClient.post(`/api/v1/lms/programs/${id}/revise`, null, { params: { reason } });
 export const planProgramApi   = (id)         => apiClient.post(`/api/v1/lms/programs/${id}/plan`);
 export const activateProgramApi= (id)        => apiClient.post(`/api/v1/lms/programs/${id}/activate`);
 export const completeProgramApi= (id)        => apiClient.post(`/api/v1/lms/programs/${id}/complete`);
@@ -69,8 +71,9 @@ export const startAssessmentApi            = (enrollmentId)              => apiC
 export const getExamQuestionsApi           = (enrollmentId)              => apiClient.get(`/api/v1/lms/enrollments/${enrollmentId}/assessment/questions`);
 export const submitAssessmentApi           = (enrollmentId, data)        => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/assessment/submit`, data);
 export const getAssessmentAttemptsApi      = (enrollmentId)              => apiClient.get(`/api/v1/lms/enrollments/${enrollmentId}/assessment/attempts`);
-export const reviewAssessmentApi           = (enrollmentId, attemptId, data) => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/assessment/review/${attemptId}`, data);
-export const getPendingAssessmentReviewsApi= (enrollmentId)              => apiClient.get(`/api/v1/lms/enrollments/${enrollmentId}/assessment/pending-reviews`);
+// Exams with written answers, waiting for points: { points: { questionId: n }, comments }
+export const getExamsToMarkApi             = ()                          => apiClient.get('/api/v1/lms/exam-marking');
+export const markExamApi                   = (attemptId, data)           => apiClient.post(`/api/v1/lms/exam-marking/${attemptId}`, data);
 
 // ── Content Progress ──────────────────────────────────────────────────────────
 export const updateContentProgressApi = (enrollmentId, data) => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/progress`, data);
@@ -85,6 +88,7 @@ export const getCertificatesApi            = (params)            => apiClient.ge
 export const getCertificatesByUserApi      = (userId)            => apiClient.get(`/api/v1/lms/certificates/user/${userId}`);
 export const getCertificateByNumberApi     = (certificateNumber) => apiClient.get(`/api/v1/lms/certificates/number/${certificateNumber}`);
 export const getCertificateByEnrollmentApi = (enrollmentId)      => apiClient.get(`/api/v1/lms/certificates/enrollment/${enrollmentId}`);
+export const downloadCertificateApi        = (id)                => apiClient.get(`/api/v1/lms/certificates/${id}/pdf`, { responseType: 'blob' });
 export const revokeCertificateApi          = (id)                => apiClient.post(`/api/v1/lms/certificates/${id}/revoke`);
 
 // ── Compliance Dashboard ──────────────────────────────────────────────────────

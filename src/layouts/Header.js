@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AppBar, Toolbar, IconButton, Typography, Box, Avatar,
-  Menu, MenuItem, ListItemIcon, Divider, Badge, Tooltip,
+  Menu, MenuItem, ListItemIcon, Divider, Badge, Tooltip, Button,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
@@ -10,6 +10,10 @@ import {
   Person as PersonIcon,
   NotificationsActive as NotifPrefsIcon,
   Subscriptions as ReportSubsIcon,
+  Search as SearchIcon,
+  HelpOutline as HelpIcon,
+  LockReset as PasswordIcon,
+  SwapHoriz as DelegationIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { DRAWER_WIDTH } from './Sidebar';
@@ -19,7 +23,8 @@ import ProfileDrawer from '../components/ProfileDrawer';
 import NotificationPanel from '../components/NotificationPanel';
 // Phase 4 Stage 8N — proactive "action required" toast + modal.
 import ActionAssignedAlerter from '../components/ActionAssignedAlerter';
-import { getNotificationCountApi } from '../api/notificationApi';
+import { getNotificationCountApi, getUnreadMessageCountApi } from '../api/notificationApi';
+import { openGlobalSearch } from '../components/GlobalSearchPalette';
 
 const POLL_INTERVAL = 600_000; // 10 minutes
 
@@ -30,6 +35,7 @@ const Header = ({ onMobileMenuToggle }) => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen,   setNotifOpen]  = useState(false);
   const [countData,   setCountData]  = useState({ totalCount: 0, criticalCount: 0, warningCount: 0, infoCount: 0 });
+  const [unread, setUnread] = useState(0);
   const intervalRef = useRef(null);
 
   const fetchCount = useCallback(() => {
@@ -43,6 +49,9 @@ const Header = ({ onMobileMenuToggle }) => {
           infoCount:     d.info     ?? 0,
         });
       })
+      .catch(() => {});
+    getUnreadMessageCountApi()
+      .then(({ data: res }) => setUnread(res?.data?.count ?? 0))
       .catch(() => {}); // silent — badge just stays at last known value
   }, []);
 
@@ -93,10 +102,22 @@ const Header = ({ onMobileMenuToggle }) => {
           </Typography>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Tooltip title="Notifications">
+            <Button onClick={openGlobalSearch} startIcon={<SearchIcon />} color="inherit" variant="outlined" size="small"
+                    aria-label="Search records and documents"
+                    sx={{ display: { xs: 'none', sm: 'inline-flex' }, textTransform: 'none', color: 'text.secondary', borderColor: 'divider',
+                          minWidth: 200, justifyContent: 'flex-start', mr: 1 }}>
+              Search
+            </Button>
+            <Tooltip title="Search">
+              <IconButton onClick={openGlobalSearch} aria-label="Search" sx={{ display: { sm: 'none' } }}><SearchIcon /></IconButton>
+            </Tooltip>
+            <Tooltip title="Help">
+              <IconButton onClick={() => navigate(ROUTES.HELP)} aria-label="Help"><HelpIcon /></IconButton>
+            </Tooltip>
+            <Tooltip title={unread ? `Notifications, ${unread} unread message${unread === 1 ? '' : 's'}` : 'Notifications'}>
               <IconButton onClick={() => setNotifOpen(true)}>
                 <Badge
-                  badgeContent={countData.totalCount || 0}
+                  badgeContent={(countData.totalCount || 0) + unread}
                   color={
                     countData.criticalCount > 0 ? 'error' :
                     countData.warningCount  > 0 ? 'warning' :
@@ -149,6 +170,15 @@ const Header = ({ onMobileMenuToggle }) => {
               <ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>
               View Profile
             </MenuItem>
+            <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.CHANGE_PASSWORD); }}>
+              <ListItemIcon><PasswordIcon fontSize="small" /></ListItemIcon>
+              Change password
+            </MenuItem>
+            {/* A stand-in covers document reviews and approvals. */}
+            {(hasProduct('DMS') || hasProduct('QMS')) && <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_DELEGATIONS); }}>
+              <ListItemIcon><DelegationIcon fontSize="small" /></ListItemIcon>
+              Out of office
+            </MenuItem>}
             {/* Phase 4 Stage 8K — self-service notification prefs page. */}
             <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_NOTIFICATIONS); }}>
               <ListItemIcon><NotifPrefsIcon fontSize="small" /></ListItemIcon>
@@ -172,7 +202,7 @@ const Header = ({ onMobileMenuToggle }) => {
       <ProfileDrawer open={profileOpen} onClose={() => setProfileOpen(false)} />
 
       {/* Notification panel */}
-      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
+      <NotificationPanel open={notifOpen} onClose={() => { setNotifOpen(false); fetchCount(); }} />
 
       {/* Phase 4 Stage 8N — proactive alerter for newly assigned actions. */}
       <ActionAssignedAlerter />

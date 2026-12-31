@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Box, Typography, Stack, Chip, Paper, Divider, Alert, Grid, TextField,
-  Dialog, DialogTitle, DialogContent, DialogActions, Button, MenuItem, Tooltip,
+  Dialog, DialogTitle, DialogContent, DialogActions, Button, MenuItem, Tooltip, FormControlLabel, Switch,
 } from '@mui/material';
 import {
   CheckCircle as PastIcon,
@@ -72,6 +72,55 @@ export const SectionStamp = ({ actor, when, label = 'by' }) => {
 // Older descriptions are plain text; keep their line breaks in the rich-text box.
 const asHtml = (v) => (!v || /<[a-z]/i.test(v) ? v || '' : v.replace(/\n/g, '<br>'));
 
+const optionOf = (o) => (typeof o === 'object' ? o : { value: o, label: o });
+
+/** The inputs of a draft, from a list of field descriptions (see draftFields.js). */
+export const DraftFields = ({ fields, form, setForm }) => (
+  <>
+    {fields.filter((f) => !f.when || f.when(form || {})).map((f) => {
+      const value = form?.[f.key];
+      const set = (v) => setForm((p) => ({ ...p, [f.key]: v,
+        ...Object.fromEntries((f.clears || []).map((k) => [k, ''])) }));
+      const options = (typeof f.options === 'function' ? f.options(form || {}) : f.options || []).map(optionOf);
+      const common = {
+        label: f.label, fullWidth: true, size: 'small', required: !!f.required,
+        value: value ?? '', onChange: (e) => set(e.target.value), inputProps: { autoComplete: 'off' },
+      };
+      let input;
+      if (f.type === 'custom') input = f.render({ form, setForm });
+      else if (f.type === 'richtext') input = (
+        <RichTextField label={f.label} required={!!f.required} value={asHtml(value)} onChange={set} />
+      );
+      else if (f.type === 'switch') input = (
+        <FormControlLabel label={<Typography variant="body2">{f.label}</Typography>}
+          control={<Switch size="small" checked={!!value} onChange={(e) => set(e.target.checked)} />} />
+      );
+      else if (f.type === 'multi') input = (
+        <TextField {...common} select SelectProps={{ multiple: true }}
+          value={String(value || '').split(',').filter(Boolean)}
+          onChange={(e) => set([].concat(e.target.value).join(','))}>
+          {options.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+        </TextField>
+      );
+      else if (f.type === 'select') input = (
+        <TextField {...common} select SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+          <option value=""></option>
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </TextField>
+      );
+      else if (f.type === 'date' || f.type === 'datetime') input = (
+        <TextField {...common} type={f.type === 'date' ? 'date' : 'datetime-local'}
+          InputLabelProps={{ shrink: true }} helperText={f.type === 'date' ? 'DD/MM/YYYY' : undefined} />
+      );
+      else input = (
+        <TextField {...common} type={f.number ? 'number' : 'text'}
+          multiline={f.type === 'textarea'} minRows={f.type === 'textarea' ? 2 : undefined} />
+      );
+      return <Grid item xs={12} sm={f.xs ?? 6} key={f.key}>{input}</Grid>;
+    })}
+  </>
+);
+
 // ── InitiatorSubmissionView ───────────────────────────────────
 // Round-L (2026-06-27): every module's panel needs to surface the
 // Initiator-captured fields at the Initiation (DRAFT) and Peer Review
@@ -118,7 +167,6 @@ export const InitiatorSubmissionView = ({
   // advanced past Peer Review — at HOD Assessment or later the
   // instruction is stale and the past-section is just a reference.
   const showHelperBanner = record?.status === 'DRAFT' || record?.status === 'PENDING_REVIEW';
-  const setField = (k) => (e) => setForm?.((f) => ({ ...f, [k]: e.target.value }));
   return (
     <>
       {showHelperBanner && !editable && (
@@ -170,43 +218,7 @@ export const InitiatorSubmissionView = ({
             </Typography>
           </Grid>
 
-          {editableFields.map((f) => (
-            <Grid item xs={f.xs ?? 6} key={f.key}>
-              {f.type === 'select' ? (
-                <TextField
-                  label={f.label} select fullWidth size="small"
-                  required={!!f.required}
-                  value={form?.[f.key] ?? ''} onChange={setField(f.key)}
-                  SelectProps={{ native: true }}
-                  inputProps={{ autoComplete: 'off' }}>
-                  <option value=""></option>
-                  {(f.options || []).map((o) =>
-                    <option key={o} value={o}>{o}</option>)}
-                </TextField>
-              ) : f.type === 'richtext' ? (
-                <RichTextField
-                  label={f.label} required={!!f.required}
-                  value={asHtml(form?.[f.key])}
-                  onChange={(v) => setForm?.((p) => ({ ...p, [f.key]: v }))} />
-              ) : f.type === 'date' ? (
-                <TextField
-                  label={f.label} type="date" fullWidth size="small"
-                  required={!!f.required}
-                  value={form?.[f.key] ?? ''} onChange={setField(f.key)}
-                  InputLabelProps={{ shrink: true }}
-                  helperText="DD/MM/YYYY"
-                  inputProps={{ autoComplete: 'off' }} />
-              ) : (
-                <TextField
-                  label={f.label} fullWidth size="small"
-                  required={!!f.required}
-                  multiline={f.type === 'textarea'}
-                  minRows={f.type === 'textarea' ? 2 : undefined}
-                  value={form?.[f.key] ?? ''} onChange={setField(f.key)}
-                  inputProps={{ autoComplete: 'off' }} />
-              )}
-            </Grid>
-          ))}
+          <DraftFields fields={editableFields} form={form} setForm={setForm} />
         </Grid>
       ) : (
         <Grid container spacing={1.2}>

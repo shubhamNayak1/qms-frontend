@@ -206,9 +206,8 @@ const UsersPage = () => {
         // Drop legacy soft-deleted roles (QA_MANAGER, QA_OFFICER, AUDITOR, HOD
         // were deprecated by V18) — assigning them on create returns
         // "One or more role IDs are invalid or do not exist." from the backend.
-        const list = (data?.data ?? []).filter((r) => !r.disabled);
+        const list = (data?.data ?? []).filter((r) => !r.disabled && r.name !== 'SUPER_ADMIN');
         setRoles(list);
-        if (list.length > 0) setForm((f) => ({ ...f, role: f.role || list[0].id }));
       })
       .catch(() => {});
     listDepartmentsApi()
@@ -224,7 +223,7 @@ const UsersPage = () => {
 
   const openCreate = () => {
     setEditUser(null);
-    setForm({ ...EMPTY_FORM, role: roles[0]?.id || '' });
+    setForm(EMPTY_FORM);
     setSaveError(null);
     setPolicyOk(false);
     setDialogOpen(true);
@@ -262,6 +261,7 @@ const UsersPage = () => {
     if (!form.username.trim()) missing.push('Username');
     if (!form.password)        missing.push('Initial Password');
     if (!form.joiningDate)     missing.push('Joining Date');
+    else if (form.joiningDate < '1950-01-01') missing.push('a real Joining Date (1950 or later)');
     if (!form.phone.trim())    missing.push('Mobile Number');
     if (!form.departmentId)    missing.push('Department');
     if (!form.role)            missing.push('Role');
@@ -586,7 +586,7 @@ const UsersPage = () => {
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}
         departments={departments}
-        defaultRoleId={roles[0]?.id || null}
+        roles={roles}
         onUploaded={fetchUsers}
       />
 
@@ -630,7 +630,7 @@ const UsersPage = () => {
               <TextField label="Joining Date" type="date" fullWidth required value={form.joiningDate}
                          onChange={(e) => setForm({ ...form, joiningDate: e.target.value })}
                          InputLabelProps={{ shrink: true }}
-                         inputProps={{ autoComplete: 'off', max: new Date().toISOString().slice(0, 10) }} />
+                         inputProps={{ autoComplete: 'off', min: '1950-01-01', max: new Date().toISOString().slice(0, 10) }} />
             </Grid>
             <Grid item xs={4}>
               <TextField label="Mobile Number" fullWidth required value={form.phone}

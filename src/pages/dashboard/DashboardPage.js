@@ -41,6 +41,7 @@ const DashboardPage = () => {
   const [auditStats, setAuditStats] = useState(null);
   const [insights, setInsights] = useState(null);
   const [calendar, setCalendar] = useState(null);
+  const [department, setDepartment] = useState('');
   const [scheduleView, setScheduleView] = useState('all');
   const [hiddenTiles, setHiddenTiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -62,7 +63,7 @@ const DashboardPage = () => {
       hasAudit  ? safe(getAuditStatsApi)             : Promise.resolve(null),
       hasQMS    ? safe(getEffectivenessStatsApi)     : Promise.resolve(null),
       safe(getMyHiddenTilesApi),
-      hasQMS    ? safe(getDashboardInsightsApi)      : Promise.resolve(null),
+      hasQMS    ? safe(() => getDashboardInsightsApi()) : Promise.resolve(null),
       safe(getMyCalendarApi),
     ];
     Promise.all(calls).then(([q, u, d, l, r, a, ec, hidden, ins, cal]) => {
@@ -75,6 +76,12 @@ const DashboardPage = () => {
       setLoading(false);
     });
   }, [hasQMS, hasUsers, hasDMS, hasLMS, hasReport, hasAudit]);
+
+  // The numbers and charts of one department, or of all.
+  const pickDepartment = (d) => {
+    setDepartment(d);
+    safe(() => getDashboardInsightsApi(null, d)).then((ins) => ins && setInsights(ins));
+  };
 
   // Without the quality product there are no insights; the same cards then stand beside the schedule.
   const noQuality = !hasProduct('QMS');
@@ -163,7 +170,8 @@ const DashboardPage = () => {
       {hasQMS && insights ? (
         <Box id="my-schedule-anchor">
           <QmsInsightsSection data={insights} calendar={calendar}
-                              scheduleView={scheduleView} onScheduleView={setScheduleView} />
+                              scheduleView={scheduleView} onScheduleView={setScheduleView}
+                              department={department} onDepartment={pickDepartment} />
         </Box>
       ) : noQuality ? (
         <Grid container spacing={2.5}>

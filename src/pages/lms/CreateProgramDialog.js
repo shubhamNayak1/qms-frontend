@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, TextField, MenuItem, Switch, FormControlLabel,
   Grid, Typography, Box, Divider, Alert, CircularProgress,
 } from '@mui/material';
-import { createProgramApi } from '../../api/lmsApi';
+import { createProgramApi, updateProgramApi } from '../../api/lmsApi';
 
 const F = ({ label, name, form, setForm, ...rest }) => (
   <TextField
@@ -35,10 +35,16 @@ const INITIAL = {
   estimatedDurationMinutes: 60, certificateValidityYears: 2, completionDeadlineDays: 30,
 };
 
-const CreateProgramDialog = ({ open, onClose, onCreated }) => {
+// The fields of an existing program, in the shape of the form.
+const formOf = (program) => Object.fromEntries(Object.keys(INITIAL).map((k) => [k, program[k] ?? (typeof INITIAL[k] === 'boolean' ? false : '')]));
+
+/** Makes a program, or with `program` edits a draft. */
+const CreateProgramDialog = ({ open, onClose, onCreated, program }) => {
   const [form,    setForm]    = useState(INITIAL);
   const [saving,  setSaving]  = useState(false);
   const [error,   setError]   = useState(null);
+
+  useEffect(() => { if (open) setForm(program ? formOf(program) : INITIAL); }, [open, program]);
 
   const handleClose = () => { setForm(INITIAL); setError(null); onClose(); };
 
@@ -49,18 +55,20 @@ const CreateProgramDialog = ({ open, onClose, onCreated }) => {
     }
     setSaving(true); setError(null);
     try {
-      await createProgramApi({
+      const payload = {
         ...form,
+        trainingSubType: form.trainingSubType || undefined,
         passScore:                 form.examEnabled ? Number(form.passScore)                 : undefined,
         maxAttempts:               form.examEnabled ? Number(form.maxAttempts)               : undefined,
         estimatedDurationMinutes:  Number(form.estimatedDurationMinutes)  || undefined,
         certificateValidityYears:  Number(form.certificateValidityYears)  || undefined,
         completionDeadlineDays:    Number(form.completionDeadlineDays)    || undefined,
-      });
+      };
+      await (program ? updateProgramApi(program.id, payload) : createProgramApi(payload));
       onCreated();
       handleClose();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create program.');
+      setError(err.response?.data?.message || 'The program was not saved.');
     } finally {
       setSaving(false);
     }
@@ -68,7 +76,7 @@ const CreateProgramDialog = ({ open, onClose, onCreated }) => {
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>Create Training Program</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 700 }}>{program ? 'Edit Training Program' : 'Create Training Program'}</DialogTitle>
       <DialogContent dividers>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
@@ -191,7 +199,7 @@ const CreateProgramDialog = ({ open, onClose, onCreated }) => {
         <Button onClick={handleClose} disabled={saving}>Cancel</Button>
         <Button variant="contained" onClick={handleSave} disabled={saving}
           startIcon={saving ? <CircularProgress size={16} /> : null}>
-          {saving ? 'Creating…' : 'Create Program'}
+          {saving ? 'Saving…' : program ? 'Save changes' : 'Create Program'}
         </Button>
       </DialogActions>
     </Dialog>

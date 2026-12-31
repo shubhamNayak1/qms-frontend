@@ -20,6 +20,9 @@ import { useAuth } from '../store/AuthContext';
 const RECENT_KEY = 'recent-searches';
 const KINDS = ['CAPA', 'DEVIATION', 'INCIDENT', 'DOC'];
 
+const OPEN_EVENT = 'open-global-search';
+export const openGlobalSearch = () => window.dispatchEvent(new Event(OPEN_EVENT));
+
 const readRecent = () => {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; }
   catch { return []; }
@@ -55,8 +58,10 @@ const GlobalSearchPalette = () => {
         close();
       }
     };
+    const show = () => setOpen(true);
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    window.addEventListener(OPEN_EVENT, show);
+    return () => { document.removeEventListener('keydown', onKey); window.removeEventListener(OPEN_EVENT, show); };
   }, [open, close]);
 
   // debounce 220ms

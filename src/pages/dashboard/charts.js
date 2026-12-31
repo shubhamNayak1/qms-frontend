@@ -215,6 +215,32 @@ export const ColumnChart = ({ rows = [], height = 150 }) => {
   );
 };
 
+/** One row per record type: columns for the records raised in each of the last weeks, on one common scale. */
+export const SmallTrends = ({ rows = [], weeks = [] }) => {
+  const max = Math.max(1, ...rows.flatMap((r) => r.values));
+  return (
+    <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+      {rows.map((r) => (
+        <Box component="li" key={r.label} sx={{ display: 'flex', alignItems: 'flex-end', gap: 1.5, mb: 1.5 }}>
+          <Typography variant="caption" noWrap sx={{ width: 110, flexShrink: 0 }}>{r.label}</Typography>
+          <Box role="img" aria-label={`${r.label}: ${r.values.join(', ')} raised per week`}
+               sx={{ flex: 1, display: 'flex', alignItems: 'flex-end', gap: '2px', height: 34, borderBottom: `1px solid ${VIZ.grid}` }}>
+            {r.values.map((v, i) => (
+              <Box key={weeks[i] || i} title={`Week of ${weeks[i] ? fmtWeek(weeks[i]) : i + 1}: ${v} raised`}
+                   sx={{ flex: 1, height: '100%', display: 'flex', alignItems: 'flex-end', '&:hover > span': { filter: 'brightness(0.85)' } }}>
+                <Box component="span" sx={{ width: '100%', height: `${(v / max) * 100}%`, bgcolor: VIZ.series1, borderRadius: '3px 3px 0 0' }} />
+              </Box>
+            ))}
+          </Box>
+          <Typography variant="caption" fontWeight={700} sx={{ width: 28, textAlign: 'right' }}>
+            {r.values.reduce((s, v) => s + v, 0)}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+};
+
 /** 1-week-per-point sparkline values from a weekly trend. */
 export const useSpark = (trend, key) =>
   useMemo(() => (trend || []).map((w) => w[key]), [trend, key]);

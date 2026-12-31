@@ -219,7 +219,7 @@ const QuestionForm = ({ initial, programId, onSaved, onCancel }) => {
 };
 
 // ── Main Panel ────────────────────────────────────────────────────────────────
-const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
+const AssessmentSetupPanel = ({ programId, programExamEnabled, readOnly }) => {
   const [assessment,  setAssessment]  = useState(null);
   const [questions,   setQuestions]   = useState([]);
   const [loading,     setLoading]     = useState(false);
@@ -307,7 +307,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
             )}
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
+        {!readOnly && <Box sx={{ display: 'flex', gap: 0.5 }}>
           <Button
             size="small"
             variant="outlined"
@@ -324,7 +324,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
           >
             Add Question
           </Button>
-        </Box>
+        </Box>}
       </Box>
 
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
@@ -408,7 +408,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
       {/* Questions List */}
       {!loading && questions.length === 0 && !addingQ && (
         <Box sx={{ py: 2, textAlign: 'center', color: 'text.secondary' }}>
-          <Typography variant="caption">No questions yet. Click "Add Question" to get started.</Typography>
+          <Typography variant="caption">{readOnly ? 'No questions.' : 'No questions yet. Click "Add Question" to get started.'}</Typography>
         </Box>
       )}
 
@@ -439,7 +439,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
                 />
                 <Chip label={`${q.marks} mark${q.marks !== 1 ? 's' : ''}`} size="small" />
                 {q.disabled && <Chip label="Disabled · not asked" size="small" variant="outlined" />}
-                <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
+                {!readOnly && <Box sx={{ ml: 'auto', display: 'flex', gap: 0.5 }}>
                   <Tooltip title="Edit">
                     <IconButton
                       size="small"
@@ -454,7 +454,7 @@ const AssessmentSetupPanel = ({ programId, programExamEnabled }) => {
                       {q.disabled ? <EnableIcon fontSize="small" /> : <DisableIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
-                </Box>
+                </Box>}
               </Box>
               <Typography variant="body2" sx={{ mt: 0.75, color: 'text.primary' }}>
                 {q.questionText}

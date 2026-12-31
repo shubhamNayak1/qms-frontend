@@ -20,7 +20,7 @@ import { ROUTES } from '../../utils/constants';
 import {
   getProgramsApi, getEnrollmentsApi, getLmsComplianceDashboardApi,
   getCertificatesApi, exportLmsComplianceCsvApi,
-  getMyEnrollmentsApi, getCertificatesByUserApi,
+  getMyEnrollmentsApi, getCertificatesByUserApi, getExamsToMarkApi, downloadCertificateApi,
 } from '../../api/lmsApi';
 import { getTeamTrainingApi } from '../../api/dashboardTileApi';
 import { useAuth } from '../../store/AuthContext';
@@ -37,6 +37,8 @@ import EnrollDialog        from './EnrollDialog';
 import ComplianceDialog    from './ComplianceDialog';
 import ExamDialog          from './ExamDialog';
 import StudyDialog         from './StudyDialog';
+import ExamMarking         from './ExamMarking';
+import { downloadBlob } from '../../api/qmsReportsApi';
 
 // ── Tab routing ───────────────────────────────────────────────────────────────
 // Views, in the order shown. `need` says who sees the view: everyone,
@@ -48,6 +50,7 @@ const VIEWS = [
   { key: 'compliance',   label: 'Compliance',   path: ROUTES.LMS_COMPLIANCE,   need: 'manager', table: 2 },
   { key: 'programs',     label: 'Programs',     path: ROUTES.LMS_PROGRAMS,     need: 'all',     table: 0 },
   { key: 'enrollments',  label: 'Assignments',  path: ROUTES.LMS_ENROLLMENTS,  need: 'manager', table: 1 },
+  { key: 'marking',      label: 'Exams to mark', path: ROUTES.LMS_MARKING,     need: 'manager' },
   { key: 'certificates', label: 'Certificates', path: ROUTES.LMS_CERTIFICATES, need: 'manager', table: 3 },
 ];
 const pathToView = (pathname) =>
@@ -145,6 +148,7 @@ const LmsPage = () => {
   const [mine, setMine] = useState(null);
   const [myCerts, setMyCerts] = useState([]);
   const [pendingCount, setPendingCount] = useState(null);
+  const [toMark, setToMark] = useState(null);
 
   const [includeDisabled, setIncludeDisabled] = useState(false);
   const [createOpen, setCreateOpen]  = useState(false);
@@ -235,6 +239,7 @@ const LmsPage = () => {
         setDash(data?.data || null); setCanManage(true);
         getEnrollmentsApi({ status: 'PENDING_REVIEW', page: 0, size: 1 })
           .then(({ data: d }) => setPendingCount(d?.data?.totalElements ?? null)).catch(() => {});
+        getExamsToMarkApi().then(({ data: d }) => setToMark((d?.data || []).length)).catch(() => setToMark(null));
       })
       .catch(() => { setDash(null); setCanManage(false); });
   }, [user?.id, isOversight]);
@@ -260,6 +265,9 @@ const LmsPage = () => {
   const openDetail = (id) => { setDetailId(id); setDetailOpen(true); };
   const openEnroll = (row) => { setEnrollProgram(row); setEnrollOpen(true); };
   const openCompliance = (enrollId) => { setComplianceEnrollId(enrollId); setComplianceOpen(true); };
+  const downloadCertificate = (c) => downloadCertificateApi(c.id)
+    .then((res) => downloadBlob(res, `${c.certificateNumber}.pdf`))
+    .catch(() => setError('The certificate could not be downloaded.'));
   const openExam = (row) => { setExamEnrollment(row); setExamOpen(true); };
 
   // ── Program columns ──────────────────────────────────────────────────────────
@@ -380,6 +388,12 @@ const LmsPage = () => {
       renderCell: (r) => r.scoreAchieved != null ? `${r.scoreAchieved.toFixed(0)}%` : '—' },
     { field: 'status', headerName: 'Status', minWidth: 100,
       renderCell: (r) => <Chip label={r.status} size="small" color={CERT_STATUS_COLORS[r.status] || 'default'} /> },
+    { field: 'actions', headerName: '', minWidth: 60, align: 'right',
+      renderCell: (r) => (
+        <Tooltip title="Download certificate">
+          <IconButton size="small" aria-label="Download certificate" onClick={() => downloadCertificate(r)}><DownloadIcon fontSize="small" /></IconButton>
+        </Tooltip>
+      )},
   ];
 
   const PROGRAM_STATUS_FILTER_OPTS    = ['', 'DRAFT','UNDER_REVIEW','APPROVED','PLANNED','ACTIVE','COMPLETED','REJECTED','ARCHIVED'];
@@ -441,7 +455,8 @@ const LmsPage = () => {
                    options={visibleViews.map((v) => ({
                      value: v.key, label: v.label,
                      count: v.key === 'my' && mine ? mine.filter((e) => !['COMPLETED', 'WAIVED', 'CANCELLED'].includes(e.status)).length
-                          : v.key === 'compliance' && pendingCount != null ? pendingCount : undefined,
+                          : v.key === 'compliance' && pendingCount != null ? pendingCount
+                          : v.key === 'marking' && toMark ? toMark : undefined,
                      tone: v.key === 'my' && mine?.some((e) => dueMeta(e.dueDate, e.status)?.overdue) ? 'alert' : undefined,
                    }))} />
       </Box>
@@ -450,9 +465,10 @@ const LmsPage = () => {
 
       {view.key === 'my' && (
         <MyTrainingView enrollments={(mine || []).map((e) => ({ ...e, progress: e.progressPercent }))}
-                        certificates={myCerts}
+                        certificates={myCerts} onDownloadCertificate={downloadCertificate}
                         onOpenCompliance={openCompliance} onOpenExam={openExam} onOpenMaterials={setStudying} />
       )}
+      {view.key === 'marking' && canManage && <ExamMarking onMarked={refreshAll} />}
       {view.key === 'team' && <TeamTrainingView data={team} />}
       {view.key === 'compliance' && (
         <Box sx={{ mb: 2.5 }}>

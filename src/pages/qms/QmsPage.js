@@ -18,10 +18,10 @@ import {
   MoreHoriz as MoreIcon,
   // Phase 4 Stage 9E — Bulk import.
   UploadFile as ImportIcon,
-  Download as TemplateIcon,
+  Download as TemplateIcon, FileDownloadOutlined as ExportIcon,
 } from '@mui/icons-material';
 import { Menu, Dialog, DialogTitle, DialogContent, DialogActions, Alert } from '@mui/material';
-import { downloadBlob } from '../../api/qmsReportsApi';   // bulk-import template download
+import { downloadBlob, exportQmsGridApi } from '../../api/qmsReportsApi';
 import { uploadQmsImportApi, downloadQmsImportTemplateApi } from '../../api/qmsImportApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/PageHeader';
@@ -526,6 +526,21 @@ const QmsPage = () => {
     } finally { setImportBusy(false); }
   };
 
+  // Every record of this type that matches the search and stage filter.
+  const [exportAnchor, setExportAnchor] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const exportList = async (format) => {
+    setExportAnchor(null);
+    setExporting(true);
+    try {
+      const res = await exportQmsGridApi(RECORD_TYPES[currentKey],
+        { format, scope: 'all', status: statusFilter, search });
+      downloadBlob(res, `${currentKey}-list.${format}`);
+    } catch (err) {
+      setError(err.response?.status === 403 ? 'You may not export this list.' : 'The export failed. Please try again.');
+    } finally { setExporting(false); }
+  };
+
   // Columns: the module's own columns, then "Waiting on" and a computed
   // "Due" (same deadline rule as the dashboard). Columns whose values are
   // blank on every row are dropped so the table only shows what's filled.
@@ -573,6 +588,19 @@ const QmsPage = () => {
         breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'QMS' }]}
         action={
           <>
+            {canQms(PERMISSION_TYPES[currentKey], 'EXPORT') && (
+              <>
+                <Button variant="outlined" startIcon={<ExportIcon />} disabled={exporting}
+                        onClick={(e) => setExportAnchor(e.currentTarget)}>
+                  {exporting ? 'Exporting…' : 'Export'}
+                </Button>
+                <Menu anchorEl={exportAnchor} open={!!exportAnchor} onClose={() => setExportAnchor(null)}>
+                  <MenuItem onClick={() => exportList('xlsx')}>Excel (.xlsx)</MenuItem>
+                  <MenuItem onClick={() => exportList('pdf')}>PDF for printing</MenuItem>
+                  <MenuItem onClick={() => exportList('csv')}>CSV</MenuItem>
+                </Menu>
+              </>
+            )}
             {canQms(PERMISSION_TYPES[currentKey], 'BULK_IMPORT') && (
             <Tooltip title="More: bulk import">
               <IconButton aria-label="More actions" onClick={(e) => setMoreAnchor(e.currentTarget)}

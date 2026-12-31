@@ -241,7 +241,7 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
           <Panel key={m.code} title={m.label} subtitle={m.blurb} bodySx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <ReportButton icon={<SheetIcon />} label="Log" format="XLSX" busy={busy[`${m.code}-log`]}
                           disabled={!mayExport(m)}
-                          hint={mayExport(m) ? `Every change to ${m.label} records, ${periodLabel}` : NO_EXPORT}
+                          hint={mayExport(m) ? `One line per ${m.label} record raised in ${periodLabel}` : NO_EXPORT}
                           onClick={() => run(`${m.code}-log`, () => exportQmsLogReportApi(m.code, { format: 'xlsx', ...range }),
                                              `${m.code.toLowerCase()}-log.xlsx`, `${m.label} log downloaded.`)} />
             <ReportButton icon={<PdfIcon />} label="Summary" format="PDF" busy={busy[`${m.code}-sum`]} disabled={!mayExport(m)}

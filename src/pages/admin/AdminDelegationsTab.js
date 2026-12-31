@@ -8,31 +8,28 @@ import {
   Add as AddIcon, Close as CloseIcon, Refresh as RefreshIcon, Cancel as RevokeIcon,
 } from '@mui/icons-material';
 import {
-  createDelegationApi, myIncomingDelegationsApi, myOutgoingDelegationsApi,
+  createDelegationApi, delegationPeopleApi, myIncomingDelegationsApi, myOutgoingDelegationsApi,
   revokeDelegationApi,
 } from '../../api/delegationApi';
-import { getUsersApi, getAllUsersApi } from '../../api/userApi';
 import { useAuth } from '../../store/AuthContext';
 import { RowsSkeleton } from '../../components/ui';
 
 /**
  * Phase 4 Stage 7N — Delegation (Out-of-Office) UI.
  *
- * Self-service page: each user manages their own outgoing delegations
+ * Self-service page, for every user from the menu under the picture: each manages their own outgoing delegations
  * and sees incoming ones (work they've been asked to cover).
  *
  * Status is server-managed:
  *   SCHEDULED → ACTIVE (at startAt) → EXPIRED (at endAt)
  *   any state → REVOKED via the explicit action.
  *
- * Scope filters which flows get re-routed:
- *   ALL / APPROVALS / TASKS.
+ * It covers document work only (see DmsPeople on the server).
  */
 
 const SCOPES = [
-  { value: 'ALL',       label: 'All — approvals + tasks' },
-  { value: 'APPROVALS', label: 'Approvals only' },
-  { value: 'TASKS',     label: 'Tasks only' },
+  { value: 'ALL',       label: 'All my document work' },
+  { value: 'APPROVALS', label: 'Reviews and approvals only' },
 ];
 
 const statusColor = (s) => ({
@@ -42,19 +39,13 @@ const statusColor = (s) => ({
   REVOKED:   'warning',
 }[s] || 'default');
 
-// ── Shared user name cache (same approach as Stage 7M) ───────────────
-const useUserMap = () => {
-  const [map, setMap] = useState({});
+// Everyone who can be chosen, and the names behind the ids.
+const usePeople = () => {
+  const [people, setPeople] = useState([]);
   useEffect(() => {
-    getAllUsersApi({ isActive: true })
-      .then((items) => {
-        const out = {};
-        for (const u of items) out[u.id] = u;
-        setMap(out);
-      })
-      .catch(() => {});
+    delegationPeopleApi().then(({ data }) => setPeople(data?.data || [])).catch(() => {});
   }, []);
-  return map;
+  return people;
 };
 
 const userLabel = (u, id) => u
@@ -62,10 +53,7 @@ const userLabel = (u, id) => u
   : `user#${id}`;
 
 // ── Create dialog ────────────────────────────────────────────────────
-const NewDelegationDialog = ({ open, onClose, onCreated, mySelfId }) => {
-  const [options, setOptions] = useState([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [input, setInput] = useState('');
+const NewDelegationDialog = ({ open, onClose, onCreated, people }) => {
   const [delegate, setDelegate] = useState(null);
   const [startAt, setStartAt] = useState('');
   const [endAt, setEndAt] = useState('');
@@ -73,22 +61,6 @@ const NewDelegationDialog = ({ open, onClose, onCreated, mySelfId }) => {
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    setLoadingUsers(true);
-    getUsersApi({ search: input || undefined, size: 20, isActive: true })
-      .then(({ data }) => {
-        if (!active) return;
-        const payload = data?.data || data;
-        const items   = payload?.content || payload || [];
-        setOptions((Array.isArray(items) ? items : []).filter((u) => u.id !== mySelfId));
-      })
-      .catch(() => { if (active) setOptions([]); })
-      .finally(() => { if (active) setLoadingUsers(false); });
-    return () => { active = false; };
-  }, [open, input, mySelfId]);
 
   const reset = () => {
     setDelegate(null); setStartAt(''); setEndAt(''); setScope('ALL');
@@ -124,12 +96,10 @@ const NewDelegationDialog = ({ open, onClose, onCreated, mySelfId }) => {
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Autocomplete
             value={delegate}
-            options={options}
-            loading={loadingUsers}
-            onInputChange={(_e, v) => setInput(v)}
+            options={people}
             onChange={(_e, v) => setDelegate(v)}
             getOptionLabel={(u) => u
-              ? `${u.fullName || `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.username} (${u.username})`
+              ? `${u.fullName || u.username} (${u.username})${u.department ? ` · ${u.department}` : ''}`
               : ''}
             isOptionEqualToValue={(a, b) => a?.id === b?.id}
             renderInput={(params) => (
@@ -138,15 +108,6 @@ const NewDelegationDialog = ({ open, onClose, onCreated, mySelfId }) => {
                 label="Delegate to"
                 placeholder="Type to search users"
                 required
-                InputProps={{
-                  ...params.InputProps,
-                  endAdornment: (
-                    <>
-                      {loadingUsers ? <CircularProgress size={18} /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
-                }}
               />
             )}
           />
@@ -253,7 +214,9 @@ const DelegationTable = ({ rows, userMap, onRevoke, showGrantor }) => {
 // ── Main tab shell ───────────────────────────────────────────────────
 const AdminDelegationsTab = () => {
   const { user } = useAuth();
-  const userMap  = useUserMap();
+  const people   = usePeople();
+  const userMap  = useMemo(() => Object.fromEntries(people.map((u) => [u.id, u])), [people]);
+  const others   = useMemo(() => people.filter((u) => u.id !== user?.id), [people, user?.id]);
   const [sub, setSub] = useState(0);
   const [outgoing, setOutgoing] = useState([]);
   const [incoming, setIncoming] = useState([]);
@@ -294,8 +257,9 @@ const AdminDelegationsTab = () => {
               Out-of-Office delegations
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              During an active window, your approvals and/or tasks are re-routed to
-              the delegate per the chosen scope.
+              While you are away, the person you choose can review and approve documents
+              for you. If you head a department, they can also do your steps on its quality
+              records. They need the permission for a step themselves and sign with their own name.
             </Typography>
           </Box>
           <Tooltip title="Reload">
@@ -330,7 +294,7 @@ const AdminDelegationsTab = () => {
 
       <NewDelegationDialog
         open={newOpen} onClose={() => setNewOpen(false)}
-        onCreated={reload} mySelfId={user?.id}
+        onCreated={reload} people={others}
       />
     </Box>
   );

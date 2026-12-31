@@ -13,8 +13,7 @@ import {
   Refresh as RefreshIcon,
   Warning as WarnIcon,
   ExpandMore as ExpandMoreIcon,
-  // Round-N (2026-07-04) tester CC-Point-2 · new "Report" ask.
-  PictureAsPdf as PictureAsPdfIcon,
+  PictureAsPdf as PictureAsPdfIcon, Block as CancelIcon,
 } from '@mui/icons-material';
 import {
   getCapaByIdApi, submitCapaApi, approveCapaApi, rejectCapaApi,
@@ -27,8 +26,7 @@ import {
   closeComplaintApi, cancelComplaintApi, reopenComplaintApi, transitionComplaintApi,
   getChangeControlByIdApi, submitChangeControlApi, approveChangeControlApi, rejectChangeControlApi,
   closeChangeControlApi, cancelChangeControlApi, reopenChangeControlApi, transitionChangeControlApi,
-  // Round-N (2026-07-04) tester CC-Point-2 · new "Report" ask.
-  downloadChangeControlReportPdfApi,
+  downloadRecordReportPdfApi,
 } from '../../api/qmsApi';
 import { getRecordWorkflowApi } from '../../api/qmsCommonApi';
 import {
@@ -41,6 +39,7 @@ import WorkflowActionDialog from './WorkflowActionDialog';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import WorkflowStageStepper from './WorkflowStageStepper';
 import { canOn, liveActions } from './liveWorkflow';
+import { FinishedRecord, ReturnReason } from './StageRecord';
 import ChangeControlStagePanel from './ChangeControlStagePanel';
 import MarketComplaintStagePanel from './MarketComplaintStagePanel';
 import DeviationStagePanel from './DeviationStagePanel';
@@ -693,10 +692,6 @@ const WorkflowButtons = ({ record, moduleKey, onAction }) => {
         </Button>
       )}
 
-      {/* Cancel — Round-2 tester feedback: Cancel is not a valid workflow
-          action; an Initiator cancelling mid-flight muddies the audit story.
-          Hidden universally — use Reject (HOD) or Resend instead. */}
-
       {/* Rejected or reopened: the raiser takes it back to draft, corrects it and submits it again. */}
       {['REJECTED', 'REOPENED'].includes(status) && record.workflow && (
         record.workflow.canReturnToDraft ? (
@@ -780,12 +775,12 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
     if (!record?.id) return;
     setDownloadingPdf(true);
     try {
-      const res = await downloadChangeControlReportPdfApi(record.id);
+      const res = await downloadRecordReportPdfApi(moduleKey, record.id);
       const blob = new Blob([res.data], { type: 'application/pdf' });
       const url  = window.URL.createObjectURL(blob);
       const a    = document.createElement('a');
       a.href     = url;
-      a.download = `CC-Report-${record.recordNumber || record.id}.pdf`;
+      a.download = `${record.recordNumber || record.id}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -795,7 +790,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
       // error body is also a Blob, so err.response.data.message is
       // undefined. Read the blob as text and try to extract the JSON
       // error message so the user sees the actual root cause.
-      let msg = 'Failed to generate the Change Control PDF report.';
+      let msg = 'Failed to generate the PDF report.';
       const data = err?.response?.data;
       if (data instanceof Blob) {
         try {
@@ -941,20 +936,17 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
           </Box>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <Tooltip title="Refresh"><IconButton size="small" onClick={fetchRecord} disabled={loading}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
-            {/* Round-N (2026-07-04) — server-side PDF report for Change
-                Control. Only visible on CC records; server generates the
-                Vinfro-style multi-page form. Deliverable for the tester's
-                new "Report" ask. */}
-            {moduleKey === 'changeControl' && record?.id && canOn(record, 'PRINT_REPORT') && (
-              <Tooltip title="Download Change Control PDF report">
-                <span>
-                  <IconButton size="small" onClick={handleDownloadPdf}
-                              disabled={downloadingPdf}>
-                    <PictureAsPdfIcon fontSize="small"
-                      color={downloadingPdf ? 'disabled' : 'error'} />
-                  </IconButton>
-                </span>
-              </Tooltip>
+            {record?.id && canOn(record, 'PRINT_REPORT') && (
+              <Button size="small" variant="outlined" startIcon={<PictureAsPdfIcon />}
+                      onClick={handleDownloadPdf} disabled={downloadingPdf} sx={{ whiteSpace: 'nowrap' }}>
+                {downloadingPdf ? 'Preparing…' : 'Download PDF'}
+              </Button>
+            )}
+            {canOn(record, 'CANCEL') && (
+              <Button size="small" variant="outlined" color="error" startIcon={<CancelIcon />}
+                      onClick={() => handleAction('cancel', 'Cancel Record')} sx={{ whiteSpace: 'nowrap' }}>
+                Cancel record
+              </Button>
             )}
             <Tooltip title="Close"><IconButton size="small" onClick={onClose}><CloseIcon fontSize="small" /></IconButton></Tooltip>
           </Box>
@@ -969,6 +961,8 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             <>
               {/* Workflow stage pipeline — visual position in the approval flow */}
               <WorkflowStageStepper moduleKey={moduleKey} status={record.status} record={record} />
+
+              <ReturnReason moduleKey={moduleKey} record={record} />
 
               {/* Stage-aware action panel — Change Control only.
                   Renders the right inputs for the current status, then
@@ -1007,6 +1001,8 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                   onUpdated?.();
                 }} />
               )}
+
+              <FinishedRecord moduleKey={moduleKey} record={record} currentUser={currentUser} />
 
               {/* Banners */}
               {record.deviationRequired && (

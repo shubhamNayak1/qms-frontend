@@ -26,3 +26,7 @@ export const createDelegationApi = (body) =>
 
 export const revokeDelegationApi = (id) =>
   apiClient.post(`/api/v1/user/delegations/${id}/revoke`);
+
+// People to choose from: id, fullName, username, department. Open to every user.
+export const delegationPeopleApi = () =>
+  apiClient.get('/api/v1/user/delegations/people');

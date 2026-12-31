@@ -17,10 +17,11 @@ const CHAIN_IDLE_MS = 4000;
 
 let current = null; // { token, expiresAt, lastUsed }
 
-export const setSignature = (token, ttlSeconds = 120) => {
+export const setSignature = (token, ttlSeconds = 120, password = null) => {
   if (!token) return;
   const now = Date.now();
-  current = { token, expiresAt: now + Math.max(10, ttlSeconds - 5) * 1000, lastUsed: now };
+  current = { token, expiresAt: now + Math.max(10, ttlSeconds - 5) * 1000, lastUsed: now, password };
+  setTimeout(() => { if (current?.token === token) current.password = null; }, 30000);
 };
 
 /** The token of the action being signed now, or null when a new signature is needed. */
@@ -35,12 +36,31 @@ export const takeSignature = () => {
   return current.token;
 };
 
+/**
+ * The password just verified, for a workflow step that belongs to the same
+ * click as the save before it: the server checks it once more with the step.
+ * It is handed out once and never kept longer than the signature.
+ */
+export const takeSignedPassword = () => {
+  if (!takeSignature()) return null;
+  const { password } = current;
+  current.password = null;
+  return password;
+};
+
 /** Keep the signature alive while the action's requests are still running. */
 export const touchSignature = (token) => {
   if (current && current.token === token) current.lastUsed = Date.now();
 };
 
 export const clearSignature = () => { current = null; };
+
+// Every button the user presses is an action of its own and is signed on its own.
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', (e) => {
+    if (e.isTrusted && e.target?.closest?.('button, a, [role="button"], [role="menuitem"], [role="switch"], input[type="checkbox"]')) clearSignature();
+  }, true);
+}
 
 // Changes that are not signed — keep in step with the backend
 // SignatureGateFilter: sign-in and MFA, the e-sign call itself, reads sent as
