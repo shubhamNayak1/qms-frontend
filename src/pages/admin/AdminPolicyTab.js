@@ -16,6 +16,7 @@ import { SettingsSection, SettingRow, SettingValue } from '../../components/Sett
 import { listTcdPolicyApi, updateTcdPolicyApi } from '../../api/tcdPolicyApi';
 import useESignGuard from '../../hooks/useESignGuard';
 import { RowsSkeleton } from '../../components/ui';
+import { useAuth } from '../../store/AuthContext';
 
 /*
  * AdminPolicyTab — Policy tab for the unified /admin page.
@@ -178,6 +179,8 @@ const AdminPolicyTab = () => {
   };
   useEffect(() => { fetchPw(); }, []);
 
+  const { hasProduct } = useAuth();
+  const closureDays = hasProduct('QMS');   // target closure days belong to quality records
   const [tcdRows, setTcdRows]       = useState([]);
   const [tcdLoading, setTcdLoading] = useState(true);
   const [tcdError, setTcdError]     = useState(null);
@@ -195,7 +198,7 @@ const AdminPolicyTab = () => {
     }
   };
 
-  useEffect(() => { fetchTcd(); }, []);
+  useEffect(() => { if (closureDays) fetchTcd(); }, [closureDays]);
 
   const onSaved = (updated) => {
     setTcdRows((rs) => rs.map((r) => r.moduleKey === updated.moduleKey ? updated : r));
@@ -206,7 +209,7 @@ const AdminPolicyTab = () => {
     <Box>
       <Box sx={{ mb: 2.5 }}>
         <Typography variant="h6" fontWeight={700}>Policies</Typography>
-        <Typography variant="body2" color="text.secondary">Tenant-wide rules enforced across every QMS workflow.</Typography>
+        <Typography variant="body2" color="text.secondary">{closureDays ? 'Rules for everyone, enforced across every QMS workflow.' : 'Rules that apply to everyone who signs in.'}</Typography>
       </Box>
 
       <SettingsSection
@@ -233,7 +236,7 @@ const AdminPolicyTab = () => {
         {pwState === 'ok' && <PasswordPolicyRows p={pw} />}
       </SettingsSection>
 
-      <SettingsSection
+      {closureDays && <><SettingsSection
         icon={<TcdIcon />}
         title="Target closure days"
         description="Due-date rules for each QMS record type: how long it may stay open, when it turns amber, and how many extensions it may take."
@@ -315,7 +318,7 @@ const AdminPolicyTab = () => {
           Target closure days are stored here but workflows don't read them yet: each record type still
           uses its built-in due-date limit until the workflow services are switched over.
         </Typography>
-      </Alert>
+      </Alert></>}
 
       <PasswordPolicyDialog open={pwOpen} onClose={() => { setPwOpen(false); fetchPw(); }} />
       <TcdEditDialog open={!!editing} row={editing} onClose={() => setEditing(null)} onSaved={onSaved} />

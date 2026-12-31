@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
-import { loginApi, getMeApi } from '../api/authApi';
+import { loginApi, logoutApi, getMeApi } from '../api/authApi';
+import { getInstallationApi } from '../api/healthApi';
+import { PRODUCTS, productOfArea, rememberedInstallation, rememberInstallation } from '../utils/products';
 import { getToken, setToken, removeToken, getUser, setUser } from '../utils/helpers';
 
 const AuthContext = createContext(null);
@@ -25,6 +27,7 @@ const buildUserFromMe = (me) => ({
   permissions: me.permissionSet || [],
   permissionsByModule: me.permissionsByModule || {},
   moduleAccess: me.moduleAccess || {},
+  qaHead: me.qaHead ?? false,
 });
 
 export const AuthProvider = ({ children }) => {
@@ -32,12 +35,17 @@ export const AuthProvider = ({ children }) => {
   const [user, setUserState] = useState(() => getUser());
   const [loading, setLoading] = useState(false);
   const [bootstrapping, setBootstrapping] = useState(!!getToken());
+  const [installation, setInstallation] = useState(rememberedInstallation);
   const [error, setError] = useState(null);
 
   // On mount: if token exists, fetch /auth/me to get fresh profile + mustChangePassword
   useEffect(() => {
+    // Which products are on comes first, so no page asks for one that is not there.
+    const known = getInstallationApi()
+      .then(({ data }) => setInstallation(rememberInstallation(data?.data || data)))
+      .catch((err) => { if (err.response) setInstallation(rememberInstallation(null)); });
     if (!getToken()) { setBootstrapping(false); return; }
-    getMeApi()
+    const me = getMeApi()
       .then(({ data }) => {
         const me = data?.data || data;
         const userData = buildUserFromMe(me);
@@ -48,9 +56,16 @@ export const AuthProvider = ({ children }) => {
         removeToken();
         setTokenState(null);
         setUserState(null);
-      })
-      .finally(() => setBootstrapping(false));
+      });
+    Promise.all([known, me]).finally(() => setBootstrapping(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { document.title = installation.name; }, [installation.name]);
+
+  // The products of this installation (see utils/products). Anything that is
+  // not a product, such as reports or the audit trail, is always there.
+  const hasProduct = useCallback((key) => !(key in PRODUCTS) || installation.products.includes(key), [installation]);
+  const hasArea = useCallback((area) => { const p = productOfArea(area); return !p || hasProduct(p); }, [hasProduct]);
 
   const login = useCallback(async (credentials) => {
     setLoading(true);
@@ -101,6 +116,8 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const logout = useCallback(() => {
+    const ending = getToken();
+    if (ending) logoutApi(ending).catch(() => {});   // the server ends the session; signing out here never waits for it
     removeToken();
     setTokenState(null);
     setUserState(null);
@@ -119,10 +136,11 @@ export const AuthProvider = ({ children }) => {
   // Helper: check if user can access a module key (USER, QMS, DMS, LMS, REPORT, AUDIT)
   const moduleAccess = user?.moduleAccess;
   const canAccessModule = useCallback((moduleKey) => {
+    if (!hasProduct(moduleKey)) return false;
     if (!moduleAccess) return true;
     if (!(moduleKey in moduleAccess)) return true;
     return moduleAccess[moduleKey] === true;
-  }, [moduleAccess]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [moduleAccess, hasProduct]);
 
   // Role helpers
   const hasRole = useCallback((role) => {
@@ -130,6 +148,8 @@ export const AuthProvider = ({ children }) => {
   }, [user?.roles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isSuperAdmin = hasRole('SUPER_ADMIN');
+  // May see everyone's training and the site-wide figures, as the server decides it.
+  const isOversight = !!user?.qaHead || ['SUPER_ADMIN', 'QA_MANAGER', 'TRAINING_MANAGER', 'AUDITOR'].some(hasRole);
 
   // Permission helpers (Phase-2 — paired with hasAuthority() on the backend).
   // user.permissions is the final effective set computed by the backend:
@@ -166,9 +186,14 @@ export const AuthProvider = ({ children }) => {
       login, logout, clearMustChangePassword,
       isAuthenticated: !!token,
       mustChangePassword: user?.mustChangePassword ?? false,
+      appName: installation.name,
+      products: installation.products,
+      hasProduct,
+      hasArea,
       canAccessModule,
       hasRole,
       isSuperAdmin,
+      isOversight,
       hasPermission,
       hasAnyPermission,
       canQms,

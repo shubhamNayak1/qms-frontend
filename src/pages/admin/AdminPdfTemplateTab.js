@@ -42,10 +42,10 @@ const AREAS = [
 const areaLabel = (k) => AREAS.find((a) => a.key === k)?.label || k;
 
 const DEFAULTS = {
-  coverTitle: 'QMS report', coverSubtitle: 'Confidential — internal use only', includeCover: false, enabled: true,
+  coverTitle: 'Report', coverSubtitle: 'Confidential — internal use only', includeCover: false, enabled: true,
   logoData: null, logoPosition: 'HEADER_LEFT', logoHeight: 28,
   headerLeft: '{company}', headerCenter: '', headerRight: '{title}', headerRule: true,
-  footerLeft: 'Generated via the QMS. Do not distribute.', footerCenter: 'Printed by {user} on {date}', footerRight: '', footerRule: true,
+  footerLeft: 'Do not distribute.', footerCenter: 'Printed by {user} on {date}', footerRight: '', footerRule: true,
   pageNumberPosition: 'FOOTER_RIGHT', pageNumberFormat: 'Page {n} of {total}',
   watermarkType: 'USER_STAMP', watermarkText: '', watermarkOpacity: 18, watermarkAngle: 45,
   accentColor: '#1F4E79',
@@ -143,7 +143,7 @@ const Preview = ({ f, tokens, inheritedLogo }) => {
 
 // ── Main tab ─────────────────────────────────────────────────────────────
 const AdminPdfTemplateTab = () => {
-  const { user } = useAuth();
+  const { user, hasArea } = useAuth();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -185,14 +185,14 @@ const AdminPdfTemplateTab = () => {
     const now = new Date();
     return {
       company: 'Your company', module: areaLabel(area),
-      title: area === 'COMMON' ? 'CAPA report' : `${areaLabel(area)} report`,
-      record: 'CAPA-2026-0001',
+      title: area === 'COMMON' ? (hasArea('CAPA') ? 'CAPA report' : 'Report') : `${areaLabel(area)} report`,
+      record: hasArea('CAPA') ? 'CAPA-2026-0001' : 'R-2026-0001',
       date: now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-'),
       user: user?.name || user?.fullName || user?.username || 'Current user',
       username: user?.username || 'username',
       stamp: now.toISOString().slice(0, 19).replace('T', ' '),
     };
-  }, [area, user]);
+  }, [area, user, hasArea]);
 
   const onLogo = (e) => {
     const file = e.target.files?.[0];
@@ -262,7 +262,7 @@ const AdminPdfTemplateTab = () => {
       <Card sx={{ p: 1, mb: 2.5 }}>
         <Typography variant="overline" color="text.secondary" sx={{ px: 1.25, display: 'block' }}>Design for</Typography>
         <Box sx={{ display: 'grid', gap: 0.5, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
-          {AREAS.map((a) => {
+          {AREAS.filter((a) => hasArea(a.key)).map((a) => {
             const r = byModule[a.key];
             const sel = a.key === area;
             const status = a.key === 'COMMON' ? 'Default for all'
@@ -294,7 +294,7 @@ const AdminPdfTemplateTab = () => {
             <Typography variant="h6">{areaLabel(area)}</Typography>
             <Typography variant="body2" color="text.secondary">
               {area === 'COMMON'
-                ? 'The default look of every PDF: record reports, change control, summary and list exports, and management review packs. Other areas use this unless they have their own design.'
+                ? (hasArea('CAPA') ? 'The default look of every PDF: record reports, change control, summary and list exports, and management review packs. Other areas use this unless they have their own design.' : 'The default look of every PDF. Other areas use this unless they have their own design.')
                 : own
                   ? `${AREAS.find((a) => a.key === area)?.hint} use this design.`
                   : `${AREAS.find((a) => a.key === area)?.hint} use the "All documents" design. Change anything below and save to give them their own.`}

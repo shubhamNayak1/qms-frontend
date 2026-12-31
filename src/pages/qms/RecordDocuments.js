@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Box, Button, Paper, TextField, Typography } from '@mui/material';
 import { addRecordDocumentApi, endRecordDocumentApi, getRecordDocumentsApi } from '../../api/recordDocumentsApi';
 import { DocumentPicker } from '../dms/ChangeViews';
+import { useAuth } from '../../store/AuthContext';
 
 const TYPES = { capa: 'CAPA', deviation: 'DEVIATION', incident: 'INCIDENT', changeControl: 'CHANGE_CONTROL', marketComplaint: 'MARKET_COMPLAINT' };
 
 /** Controlled documents that belong to this record, such as the SOP that was not followed or the one a CAPA changes. */
 const RecordDocuments = ({ moduleKey, recordId }) => {
-  const type = TYPES[moduleKey];
+  const { hasProduct } = useAuth();
+  const type = hasProduct('DMS') ? TYPES[moduleKey] : null;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(false);

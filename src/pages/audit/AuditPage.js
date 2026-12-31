@@ -134,6 +134,7 @@ const normTrailRow = (r) => ({
   rawOldValue: r.oldValue || null,
   rawNewValue: r.newValue || null,
   severity: severityFromLog(r.action, r.outcome),
+  support: !!r.vendor,
 });
 
 // ── Diff Viewer ────────────────────────────────────────────────────────────
@@ -448,12 +449,14 @@ const CompleteDialog = ({ open, onClose, onConfirm, audit, busy }) => {
 const AuditPage = () => {
   // View lives in the URL so the Reports page can link straight to the trail.
   const [params, setParams] = useSearchParams();
+  // The audit programme belongs to quality management; the trail is always there.
+  const { hasRole, isSuperAdmin, hasPermission, hasProduct, hasArea } = useAuth();
+  const programme = hasProduct('QMS');
   const VIEWS = [null, 'trail', 'reviews'];
-  const tab = Math.max(0, VIEWS.indexOf(params.get('view')));
+  const tab = Math.max(programme ? 0 : 1, VIEWS.indexOf(params.get('view')));
   const setTab = (v) => setParams(v ? { view: VIEWS[v] } : {}, { replace: true });
   // Scheduling / editing / cancelling is QA's job; auditors may start and
   // complete. Mirrors AuditScheduleController. Others get a read-only view.
-  const { hasRole, isSuperAdmin, hasPermission } = useAuth();
   const canSchedule = isSuperAdmin || hasRole('QA_HEAD') || hasRole('QA_MANAGER');
   const canRun = canSchedule || hasRole('AUDITOR');
   const [allAudits, setAllAudits] = useState(null);   // null until the first load answers
@@ -486,6 +489,7 @@ const AuditPage = () => {
   const [trailSearch,   setTrailSearch]   = useState('');
   const [moduleFilter,  setModuleFilter]  = useState('ALL');
   const [actionFilter,  setActionFilter]  = useState('ALL');
+  const [whoFilter,     setWhoFilter]     = useState(params.get('by') === 'support' ? 'SUPPORT' : 'ALL');
   const [trailFrom,     setTrailFrom]     = useState('');
   const [trailTo,       setTrailTo]       = useState('');
   const [signOpen,      setSignOpen]      = useState(false);
@@ -531,7 +535,7 @@ const AuditPage = () => {
       .then((res) => setAllAudits(res.data?.data?.content || []))
       .catch(() => setAllAudits([]));
   }, []);
-  useEffect(() => { fetchAllAudits(); }, [fetchAllAudits]);
+  useEffect(() => { if (programme) fetchAllAudits(); }, [fetchAllAudits, programme]);
 
   // The filters of the trail: for the list, its export and the sign-off alike
   const trailFilters = {
@@ -539,7 +543,7 @@ const AuditPage = () => {
     ...(moduleFilter !== 'ALL' && { module:   moduleFilter }),
     ...(actionFilter !== 'ALL' && { action:   actionFilter }),
   };
-  const trailQuery = JSON.stringify({ ...trailFilters, ...(trailFrom && { from: `${trailFrom}T00:00:00` }), ...(trailTo && { to: `${trailTo}T23:59:59.999` }) });
+  const trailQuery = JSON.stringify({ ...trailFilters, ...(whoFilter !== 'ALL' && { vendor: whoFilter === 'SUPPORT' }), ...(trailFrom && { from: `${trailFrom}T00:00:00` }), ...(trailTo && { to: `${trailTo}T23:59:59.999` }) });
   const todayStr = new Date().toLocaleDateString('en-CA');
 
   // ── Fetch activity trail ────────────────────────────────────────────────
@@ -571,6 +575,7 @@ const AuditPage = () => {
 
   // Reset to page 0 when filters change
   useEffect(() => {
+    if (!programme) return;
     setAuditPage(0);
     fetchAudits(0, auditRpp);
   }, [auditSearch, statusFilter, typeFilter, dateFrom, dateTo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -682,12 +687,12 @@ const AuditPage = () => {
   return (
     <Box>
       <PageHeader
-        title="Audits"
+        title={programme ? 'Audits' : 'Audit trail'}
         subtitle={tab === 0
           ? 'The site audit programme: internal, supplier, customer and regulatory audits.'
           : tab === 1 ? 'Who did what in the system, when, and what changed (21 CFR Part 11 audit trail).'
           : 'Who reviewed the activity trail, for which period, and with what result.'}
-        breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Audits' }]}
+        breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: programme ? 'Audits' : 'Audit trail' }]}
         action={
           tab === 0 && canSchedule && (
             <Button variant="contained" startIcon={<AddIcon />}
@@ -702,7 +707,7 @@ const AuditPage = () => {
         <Segmented ariaLabel="Audit view" value={tab}
                    onChange={(v) => { setTab(v); setAuditSearch(''); setTrailSearch(''); setAuditPage(0); setTrailPage(0); }}
                    options={[
-                     { value: 0, label: 'Audit programme', count: (allAudits || []).filter((x) => x.status === 'PLANNED' && x.overdue).length || undefined, tone: 'alert' },
+                     ...(programme ? [{ value: 0, label: 'Audit programme', count: (allAudits || []).filter((x) => x.status === 'PLANNED' && x.overdue).length || undefined, tone: 'alert' }] : []),
                      { value: 1, label: 'Activity trail' },
                      { value: 2, label: 'Trail reviews' },
                    ]} />
@@ -960,7 +965,7 @@ const AuditPage = () => {
               label="Module" select size="small" sx={{ minWidth: 200 }}
               value={moduleFilter} onChange={(e) => { setModuleFilter(e.target.value); setTrailPage(0); }}
             >
-              {KNOWN_MODULES.map((m) => (
+              {KNOWN_MODULES.filter((m) => hasArea(m.value)).map((m) => (
                 <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>
               ))}
             </TextField>
@@ -971,6 +976,14 @@ const AuditPage = () => {
               {KNOWN_ACTIONS.map((a) => (
                 <MenuItem key={a} value={a}>{a.replace(/_/g, ' ')}</MenuItem>
               ))}
+            </TextField>
+            <TextField
+              label="Done by" select size="small" sx={{ minWidth: 170 }}
+              value={whoFilter} onChange={(e) => { setWhoFilter(e.target.value); setTrailPage(0); }}
+            >
+              <MenuItem value="ALL">Everyone</MenuItem>
+              <MenuItem value="STAFF">Own staff</MenuItem>
+              <MenuItem value="SUPPORT">BaserasTech support</MenuItem>
             </TextField>
             <TextField label="From" type="date" size="small" value={trailFrom} onChange={(e) => { setTrailFrom(e.target.value); setTrailPage(0); }}
                        InputLabelProps={{ shrink: true }} inputProps={{ max: trailTo || todayStr }} />
@@ -1001,8 +1014,8 @@ const AuditPage = () => {
               </IconButton>
             </Tooltip>
             {hasPermission('AUDIT_REVIEW') && (
-              <Tooltip title={trailFrom && trailTo ? '' : 'Choose the period first: From and To'}>
-                <span><Button variant="outlined" disabled={!trailFrom || !trailTo || trailTo < trailFrom} onClick={() => setSignOpen(true)}>Sign off review</Button></span>
+              <Tooltip title={!trailFrom || !trailTo ? 'Choose the period first: From and To' : whoFilter !== 'ALL' ? 'A review covers everyone: set “Done by” to Everyone' : ''}>
+                <span><Button variant="outlined" disabled={!trailFrom || !trailTo || trailTo < trailFrom || whoFilter !== 'ALL'} onClick={() => setSignOpen(true)}>Sign off review</Button></span>
               </Tooltip>
             )}
           </Stack>
@@ -1061,6 +1074,7 @@ const AuditPage = () => {
                                 {row.username !== '—' && (
                                   <Typography variant="caption" color="text.secondary">@{row.username}</Typography>
                                 )}
+                                {row.support && <Chip label="BaserasTech support" size="small" color="warning" variant="outlined" sx={{ display: 'flex', width: 'fit-content', height: 18, fontSize: 10, mt: 0.25 }} />}
                               </Box>
                             </Box>
                           </TableCell>

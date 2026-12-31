@@ -935,8 +935,9 @@ const CreateIncidentDialogInner = ({ open, onClose, onCreated }) => {
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
-  const { user } = useAuth();
+  const { user, hasProduct } = useAuth();
 
+  const documents = hasProduct('DMS');
   // DMS attachment picker state (lives outside the form so we can search-as-you-type)
   const [dmsQuery, setDmsQuery]     = useState('');
   const [dmsOptions, setDmsOptions] = useState([]);
@@ -955,7 +956,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
 
   // Search DMS docs only while the dialog is open + the user is typing.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !documents) return;
     setDmsLoading(true);
     const handle = setTimeout(() => {
       getDocumentsApi({ search: dmsQuery, size: 25, status: 'EFFECTIVE' })
@@ -964,7 +965,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
         .finally(() => setDmsLoading(false));
     }, 250);
     return () => clearTimeout(handle);
-  }, [dmsQuery, open]);
+  }, [dmsQuery, open, documents]);
 
   const initialForm = {
     title: '',
@@ -1368,29 +1369,17 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                     <RichTextField
                       label="Existing System" required
                       value={li.existingSystem || ''}
-                      onChange={(v) => {
-                        const next = [...form.lineItems];
-                        next[idx] = { ...next[idx], existingSystem: v };
-                        setForm(prev => ({ ...prev, lineItems: next }));
-                      }}
+                      onChange={(v) => setForm((prev) => ({ ...prev, lineItems: prev.lineItems.map((x, i) => (i === idx ? { ...x, existingSystem: v } : x)) }))}
                     />
                     <RichTextField
                       label="Proposed System" required
                       value={li.proposedSystem || ''}
-                      onChange={(v) => {
-                        const next = [...form.lineItems];
-                        next[idx] = { ...next[idx], proposedSystem: v };
-                        setForm(prev => ({ ...prev, lineItems: next }));
-                      }}
+                      onChange={(v) => setForm((prev) => ({ ...prev, lineItems: prev.lineItems.map((x, i) => (i === idx ? { ...x, proposedSystem: v } : x)) }))}
                     />
                     <RichTextField
                       label="Remark / Justification" required
                       value={li.justification || ''}
-                      onChange={(v) => {
-                        const next = [...form.lineItems];
-                        next[idx] = { ...next[idx], justification: v };
-                        setForm(prev => ({ ...prev, lineItems: next }));
-                      }}
+                      onChange={(v) => setForm((prev) => ({ ...prev, lineItems: prev.lineItems.map((x, i) => (i === idx ? { ...x, justification: v } : x)) }))}
                       placeholder="Why is this line being changed?"
                     />
                   </Stack>
@@ -1425,7 +1414,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                 Round-2 A1: Browse upload added. The two paths are
                 mutually exclusive — picking one clears the other. */}
             <SectionLabel>Attachment (optional)</SectionLabel>
-            <Grid item xs={12} md={8}>
+            {documents && <Grid item xs={12} md={8}>
               <Autocomplete
                 size="small" fullWidth
                 options={dmsOptions}
@@ -1443,7 +1432,7 @@ const CreateChangeControlDialogInner = ({ open, onClose, onCreated }) => {
                                 : 'Pick from DMS — title and version resolve automatically.'} />
                 )}
               />
-            </Grid>
+            </Grid>}
             {/* Round-2 A1 — Local file uploader */}
             <Grid item xs={12} md={4}>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.8 }}>

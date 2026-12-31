@@ -41,6 +41,8 @@ export const getEnrollmentByIdApi   = (id)              => apiClient.get(`/api/v
 export const enrollUserApi          = (data)            => apiClient.post('/api/v1/lms/enrollments', data);
 export const bulkEnrollApi          = (data)            => apiClient.post('/api/v1/lms/enrollments/bulk', data);
 export const approveAllocationApi   = (programId)       => apiClient.post(`/api/v1/lms/enrollments/programs/${programId}/approve-allocation`);
+// A self-study training is started by the trainee; a class starts with the attendance.
+export const startTrainingApi       = (id)              => apiClient.post(`/api/v1/lms/enrollments/${id}/start`);
 export const updateProgressApi      = (id, data)        => apiClient.post(`/api/v1/lms/enrollments/${id}/progress`, data);
 export const waiveEnrollmentApi     = (id, data)        => apiClient.post(`/api/v1/lms/enrollments/${id}/waive`, data);
 export const cancelEnrollmentApi    = (id, reason)      => apiClient.post(`/api/v1/lms/enrollments/${id}/cancel`, null, { params: { reason } });
@@ -64,6 +66,7 @@ export const enableQuestionApi  = (programId, qId) => apiClient.patch(`/api/v1/l
 
 // ── Assessments (Enrollment-level exam taking) ────────────────────────────────
 export const startAssessmentApi            = (enrollmentId)              => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/assessment/start`);
+export const getExamQuestionsApi           = (enrollmentId)              => apiClient.get(`/api/v1/lms/enrollments/${enrollmentId}/assessment/questions`);
 export const submitAssessmentApi           = (enrollmentId, data)        => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/assessment/submit`, data);
 export const getAssessmentAttemptsApi      = (enrollmentId)              => apiClient.get(`/api/v1/lms/enrollments/${enrollmentId}/assessment/attempts`);
 export const reviewAssessmentApi           = (enrollmentId, attemptId, data) => apiClient.post(`/api/v1/lms/enrollments/${enrollmentId}/assessment/review/${attemptId}`, data);

@@ -214,24 +214,24 @@ const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
             <Grid item xs={12}>
               <RichTextField label="Existing System"
                              value={form.existingSystem}
-                             onChange={(v) => setForm({ ...form, existingSystem: v })} />
+                             onChange={(v) => setForm((p) => ({ ...p, existingSystem: v }))} />
             </Grid>
             <Grid item xs={12}>
               <RichTextField label="Proposed System"
                              value={form.proposedSystem}
-                             onChange={(v) => setForm({ ...form, proposedSystem: v })} />
+                             onChange={(v) => setForm((p) => ({ ...p, proposedSystem: v }))} />
             </Grid>
             <Grid item xs={12}>
               <RichTextField label="Remark / Justification"
                              value={form.justification}
-                             onChange={(v) => setForm({ ...form, justification: v })} />
+                             onChange={(v) => setForm((p) => ({ ...p, justification: v }))} />
             </Grid>
             <Grid item xs={6}>
               <TextField label="Proposed Date" type="date" fullWidth
                          InputLabelProps={{ shrink: true }}
                          helperText="DD/MM/YYYY"
                          value={form.proposedDate}
-                         onChange={(e) => setForm({ ...form, proposedDate: e.target.value })}
+                         onChange={(e) => setForm((p) => ({ ...p, proposedDate: e.target.value }))}
                          inputProps={{ autoComplete: 'off' }} />
             </Grid>
             {/* Round-2 B2: Status removed from the edit form. The
@@ -241,7 +241,7 @@ const QmsLineItemsSection = ({ commonSlug, recordId, readOnly = false }) => {
             <Grid item xs={12}>
               <RichTextField label="Remark"
                              value={form.remark}
-                             onChange={(v) => setForm({ ...form, remark: v })}
+                             onChange={(v) => setForm((p) => ({ ...p, remark: v }))}
                              helperText="Captured to the audit_log on save." />
             </Grid>
           </Grid>

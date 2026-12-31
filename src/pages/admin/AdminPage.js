@@ -12,6 +12,7 @@ import {
   CardMembership as LicenceIcon,
   LocationCity as SiteIcon,
   Info as VersionIcon,
+  SupportAgent as SupportIcon,
   Dashboard as DashboardIcon,
   SwapHoriz as TransferIcon,
   Gavel as AccessReviewIcon,
@@ -81,6 +82,7 @@ const AdminRoleTab    = lazy(() => import('./AdminRoleTab'));
 const AdminPermissionTab = lazy(() => import('./AdminPermissionTab'));
 const AdminVersionTab    = lazy(() => import('./AdminVersionTab'));
 const AdminDashboardTab  = lazy(() => import('./AdminDashboardTab'));
+const AdminSupportTab    = lazy(() => import('./AdminSupportTab'));
 // Phase 4 Stage 7L — Transfer-Records wizard (consumes Stage 7J per-record lines).
 const AdminTransferRecordsTab = lazy(() => import('./AdminTransferRecordsTab'));
 // Phase 4 Stage 7M — Access Review page.
@@ -120,15 +122,18 @@ const AdminOverview            = lazy(() => import('./AdminOverview'));
 // Each section's `perms` array is "any-of" — matches hasAnyPermission.
 // SYSTEM_OVERRIDE bypasses every gate (handled inside hasPermission).
 // Server-side checks stay authoritative; these only decide what is shown.
+// `product`: the section belongs to that product and is left out without it.
 const GROUPS = [
   { key: 'org',        label: 'Organisation',          icon: <OrgGroupIcon />,
     blurb: 'How the company is set up: departments, the site and licence seats.' },
   { key: 'people',     label: 'People & access',       icon: <PeopleGroupIcon />,
     blurb: 'Who can sign in and what each person is allowed to do.' },
   { key: 'compliance', label: 'Security & compliance', icon: <ComplianceGroupIcon />,
-    blurb: 'Password and sign-in rules, record retention, data-privacy requests and data-integrity checks.' },
+    blurb: 'Password and sign-in rules, record retention, data-privacy requests and data-integrity checks.',
+    other: 'Password and sign-in rules, and data-privacy requests.' },
   { key: 'config',     label: 'Configuration',         icon: <ConfigGroupIcon />,
-    blurb: 'How the system behaves: approval workflows, forms, PDFs, the dashboard, email and ERP links.' },
+    blurb: 'How the system behaves: approval workflows, forms, PDFs, the dashboard, email and ERP links.',
+    other: 'How the system behaves: PDFs, the dashboard and email.' },
   { key: 'insights',   label: 'Insights',              icon: <InsightsGroupIcon />,
     blurb: 'Packs and trends for management review.' },
   { key: 'system',     label: 'System',                icon: <SystemGroupIcon />,
@@ -147,23 +152,26 @@ const EXPLAIN = {
   permission: 'The full list of permissions, and exceptions for a single person (allow or block one thing).',
   'access-review': 'Periodically ask managers to confirm that each person still needs the access they have.',
   delegations: 'When someone is away, let a colleague approve on their behalf for a set period.',
+  support: 'BaserasTech uses this account to set up and support your system. You decide when it may be used.',
   transfer: 'When someone leaves or changes job, move their open records to another person in one go.',
-  policy: 'Password rules (length, expiry, re-use) and how many days each type of record may stay open.',
+  policy: { QMS: 'Password rules (length, expiry, re-use) and how many days each type of record may stay open.', other: 'Password rules: length, expiry and re-use.' },
   security: 'When to show a CAPTCHA, when to lock an account after failed sign-ins, and for how long.',
   retention: 'How long each kind of record is kept before it may be archived, and legal holds.',
   dsar: 'Requests from a person to see or remove their personal data (GDPR / DPDP).',
   alcoa: 'Run a self-check that records are attributable, legible, contemporaneous, original and accurate.',
   workflow: 'The approval steps each type of record goes through, and who signs at each step.',
   'field-help': 'The help text people see next to form fields. Edit it to match your procedures.',
-  'pdf-templates': 'How every PDF looks: company logo, header, footer, page numbers and watermark, for QMS records and reports, with a default design and optional designs per area.',
+  'pdf-templates': { QMS: 'How every PDF looks: company logo, header, footer, page numbers and watermark, for QMS records and reports, with a default design and optional designs per area.', other: 'How every PDF looks: company logo, header, footer, page numbers and watermark, for reports, with a default design and optional designs per area.' },
   dms: 'Everything for documents: their types, numbers and templates, how their PDFs look, who may download them, and how copies are stamped.',
   dashboard: 'Choose which dashboard tiles each role sees.',
   smtp: 'The mail server the system uses to send notifications, reminders and password resets.',
   erp: 'Links to ERP systems such as SAP, for batch and material look-ups.',
   'mgmt-review': 'The KPI pack for the periodic management review meeting.',
   'risk-trending': 'How the number and level of open risks has changed over time.',
-  version: 'Which version is installed and whether the server is healthy. Useful when contacting support.',
+  version: 'Which products and version are installed, and whether the server is healthy. Useful when contacting support.',
 };
+
+// Some texts mention quality records; `other` is the text without them.
 
 // Sections that were put together: their old ?tab= links still work.
 const MOVED = { documents: 'dms', 'doc-numbers': 'dms', 'doc-types': 'dms', 'doc-templates': 'dms', 'doc-settings': 'dms' };
@@ -178,7 +186,7 @@ const TABS = [
     description: 'Seats per module and who holds them.' },
 
   // ── People & access ──
-  { key: 'user', group: 'people', label: 'Users', icon: <UserIcon />, perms: ['USER_VIEW','USER_CREATE','USER_UPDATE','USER_DELETE'], Component: UsersPage,
+  { key: 'user', group: 'people', label: 'Users', icon: <UserIcon />, perms: ['USER_CREATE','USER_UPDATE','USER_DELETE','USER_MANAGE_ROLES'], Component: UsersPage,
     description: 'Accounts, roles, departments and sign-in status.' },
   { key: 'groups', group: 'people', label: 'User groups', icon: <GroupsIcon />, perms: ['USER_MANAGE','ROLE_MANAGE'], Component: AdminUserGroupsTab,
     description: 'Cross-functional teams that can be assigned as a group.' },
@@ -193,47 +201,50 @@ const TABS = [
   { key: 'delegations', group: 'people', label: 'Delegations', icon: <DelegationIcon />, perms: [], Component: AdminDelegationsTab,
     description: 'Out-of-office cover: who acts for whom, and when.' },
   // SUPER_ADMIN executes (backend enforces); others see recent transfers.
-  { key: 'transfer', group: 'people', label: 'Transfer records', icon: <TransferIcon />, perms: ['USER_MANAGE','ROLE_MANAGE'], Component: AdminTransferRecordsTab,
+  { key: 'transfer', product: 'QMS', group: 'people', label: 'Transfer records', icon: <TransferIcon />, perms: ['USER_MANAGE','ROLE_MANAGE'], Component: AdminTransferRecordsTab,
     description: 'Hand open records from one user to another.' },
+
+  { key: 'support', group: 'people', label: 'BaserasTech support', icon: <SupportIcon />, perms: ['USER_MANAGE_ROLES','USER_UPDATE'], Component: AdminSupportTab,
+    description: 'Switch the support access of BaserasTech on or off, and see what it did.' },
 
   // ── Security & compliance ──
   { key: 'policy', group: 'compliance', label: 'Policies', icon: <PolicyIcon />, perms: ['PASSWORD_POLICY_MANAGE','TCD_POLICY_MANAGE'], Component: AdminPolicyTab,
-    description: 'Password and target-closure-date policies.' },
+    description: 'Password and target-closure-date policies.', other: 'Password policy.' },
   { key: 'security', group: 'compliance', label: 'Security', icon: <SecurityIcon />, perms: ['ROLE_MANAGE'], Component: AdminSecuritySettingsTab,
     description: 'CAPTCHA threshold, account lockout and password expiry.' },
   // Retention + ALCOA+: SUPER_ADMIN or QA_MANAGER; DSAR: SUPER_ADMIN or DPO (server-side).
-  { key: 'retention', group: 'compliance', label: 'Retention', icon: <RetentionIcon />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'], Component: AdminRetentionTab,
+  { key: 'retention', product: 'QMS', group: 'compliance', label: 'Retention', icon: <RetentionIcon />, perms: ['RETENTION_MANAGE','RETENTION_VIEW','ROLE_MANAGE'], Component: AdminRetentionTab,
     description: 'How long each record type is kept, and legal holds.' },
   { key: 'dsar', group: 'compliance', label: 'DSAR', icon: <DsarIcon />, perms: ['DSAR_MANAGE','DPO'], Component: AdminDsarTab,
     description: 'Data subject access requests.' },
-  { key: 'alcoa', group: 'compliance', label: 'ALCOA+', icon: <AlcoaIcon />, perms: ['ALCOA_VIEW','ALCOA_MANAGE','ROLE_MANAGE'], Component: AdminAlcoaTab,
+  { key: 'alcoa', product: 'QMS', group: 'compliance', label: 'ALCOA+', icon: <AlcoaIcon />, perms: ['ALCOA_VIEW','ALCOA_MANAGE','ROLE_MANAGE'], Component: AdminAlcoaTab,
     description: 'Data-integrity self-audit against ALCOA+ principles.' },
 
   // ── Configuration ──
-  { key: 'workflow', group: 'config', label: 'Workflows', icon: <WorkflowIcon />, perms: ['ROLE_MANAGE'], Component: AdminWorkflowTab,
+  { key: 'workflow', product: 'QMS', group: 'config', label: 'Workflows', icon: <WorkflowIcon />, perms: ['ROLE_MANAGE'], Component: AdminWorkflowTab,
     description: 'Stages and approvers for each QMS record type.' },
-  { key: 'field-help', group: 'config', label: 'Field help', icon: <HelpIcon />, perms: ['ROLE_MANAGE'], Component: AdminFieldHelpTab,
+  { key: 'field-help', product: 'QMS', group: 'config', label: 'Field help', icon: <HelpIcon />, perms: ['ROLE_MANAGE'], Component: AdminFieldHelpTab,
     description: 'Help text shown next to form fields.' },
   { key: 'pdf-templates', group: 'config', label: 'PDF templates', icon: <PdfIcon />, perms: ['ROLE_MANAGE'], roles: ['QA_HEAD', 'QA_MANAGER'], Component: AdminPdfTemplateTab,
     description: 'Layouts used when records are exported to PDF.' },
-  { key: 'dms', group: 'config', label: 'DMS', icon: <DocumentIcon />, perms: ['DMS_SETTINGS','DMS_NUMBERING'], roles: ['QA_HEAD', 'QA_MANAGER'], Component: AdminDmsTab,
+  { key: 'dms', product: 'DMS', group: 'config', label: 'DMS', icon: <DocumentIcon />, perms: ['DMS_SETTINGS','DMS_NUMBERING'], roles: ['QA_HEAD', 'QA_MANAGER'], Component: AdminDmsTab,
     description: 'Document types, numbering, Word and Excel templates, PDF design, logo, stamp, watermark, downloads and copies.' },
   { key: 'dashboard', group: 'config', label: 'Dashboard tiles', icon: <DashboardIcon />, perms: ['ROLE_MANAGE'], Component: AdminDashboardTab,
     description: 'Which dashboard tiles each role sees.' },
   { key: 'smtp', group: 'config', label: 'Email (SMTP)', icon: <SmtpIcon />, perms: ['ROLE_MANAGE'], Component: AdminSmtpTab,
     description: 'Outgoing mail relay for notifications.' },
-  { key: 'erp', group: 'config', label: 'ERP connectors', icon: <ErpIcon />, perms: ['ROLE_MANAGE'], Component: AdminErpTab,
+  { key: 'erp', product: 'QMS', group: 'config', label: 'ERP connectors', icon: <ErpIcon />, perms: ['ROLE_MANAGE'], Component: AdminErpTab,
     description: 'Connections to ERP systems.' },
 
   // ── Insights ──
-  { key: 'mgmt-review', group: 'insights', label: 'Management review', icon: <MgmtReviewIcon />, perms: ['ROLE_MANAGE'], Component: AdminManagementReviewTab,
+  { key: 'mgmt-review', product: 'QMS', group: 'insights', label: 'Management review', icon: <MgmtReviewIcon />, perms: ['ROLE_MANAGE'], Component: AdminManagementReviewTab,
     description: 'KPI pack for the periodic management review.' },
-  { key: 'risk-trending', group: 'insights', label: 'Risk trend', icon: <RiskTrendIcon />, perms: [], Component: AdminRiskTrendingTab,
+  { key: 'risk-trending', product: 'QMS', group: 'insights', label: 'Risk trend', icon: <RiskTrendIcon />, perms: [], Component: AdminRiskTrendingTab,
     description: 'How open risk has moved over time.' },
 
   // ── System ──
-  { key: 'version', group: 'system', label: 'Version', icon: <VersionIcon />, perms: [], Component: AdminVersionTab,
-    description: 'Build and version of this installation.' },
+  { key: 'version', group: 'system', label: 'This installation', icon: <VersionIcon />, perms: [], Component: AdminVersionTab,
+    description: 'The products, version and server of this installation.' },
 ];
 
 /** Second-level navigation: the sections inside the selected group. */
@@ -258,7 +269,7 @@ const SectionNav = ({ items, value, onChange }) => (
 );
 
 const AdminPage = () => {
-  const { bootstrapping, hasAnyPermission, hasRole, isSuperAdmin } = useAuth();
+  const { bootstrapping, hasAnyPermission, hasRole, isSuperAdmin, hasProduct } = useAuth();
   const [params, setParams] = useSearchParams();
 
   // Permission-based gating. Legacy fallback: SUPER_ADMIN / ADMIN role names
@@ -266,18 +277,20 @@ const AdminPage = () => {
   // re-issued. A section with perms:[] only shows to admin-level users.
   const visibleTabs = useMemo(
     () => TABS.filter((t) => {
+      if (!hasProduct(t.product)) return false;
       const isAdminLevel = isSuperAdmin || hasRole('ADMIN');
       if (!t.perms || t.perms.length === 0) return isAdminLevel;
       return hasAnyPermission(t.perms) || isAdminLevel || !!t.roles?.some(hasRole);
-    }),
-    [hasAnyPermission, isSuperAdmin, hasRole]
+    }).map((t) => (hasProduct('QMS') || !t.other ? t : { ...t, description: t.other })),
+    [hasAnyPermission, isSuperAdmin, hasRole, hasProduct]
   );
   const visibleGroups = useMemo(
     () => GROUPS
-      .map((g) => ({ ...g, items: visibleTabs.filter((t) => t.group === g.key) }))
+      .map((g) => ({ ...g, blurb: (!hasProduct('QMS') && g.other) || g.blurb, items: visibleTabs.filter((t) => t.group === g.key) }))
       .filter((g) => g.items.length > 0),
-    [visibleTabs]
+    [visibleTabs, hasProduct]
   );
+  const explain = (key) => { const e = EXPLAIN[key]; return e?.QMS ? e[hasProduct('QMS') ? 'QMS' : 'other'] : e; };
   const allowed = visibleTabs.length > 0;
 
   // No ?tab (or ?tab=overview) opens the Admin home.
@@ -389,13 +402,13 @@ const AdminPage = () => {
       </Card>
 
       {/* What this section is for, in plain words. */}
-      {!isOverview && active && EXPLAIN[active.key] && (
+      {!isOverview && active && explain(active.key) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2.5, px: 2, py: 1.25, borderRadius: 2.5,
                    bgcolor: '#F3F7FE', border: '1px solid #DCE7FB' }}>
           <Box sx={{ width: 32, height: 32, borderRadius: 2, flexShrink: 0, display: 'grid', placeItems: 'center',
                      bgcolor: '#fff', color: 'primary.main', '& svg': { fontSize: 18 } }}>{active.icon}</Box>
           <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
-            <Box component="span" sx={{ fontWeight: 700 }}>{active.label}: </Box>{EXPLAIN[active.key]}
+            <Box component="span" sx={{ fontWeight: 700 }}>{active.label}: </Box>{explain(active.key)}
           </Typography>
           <Button size="small" startIcon={<HomeIcon />} onClick={() => open('overview')} sx={{ flexShrink: 0, display: { xs: 'none', md: 'inline-flex' } }}>
             Overview
@@ -406,13 +419,15 @@ const AdminPage = () => {
       {/* Some sections pad their own root (p: 2.5 / 3) and some don't; reset
           the root's padding so every section lines up with the header. */}
       <Box sx={{ '& > .MuiBox-root': { p: 0 },
+                 // Phones: a wide table scrolls on its own, not the whole page.
+                 '& .MuiTable-root': { display: { xs: 'block', sm: 'table' }, overflowX: 'auto' },
                  // Embedded pages (Departments, Users, ...) bring their own
                  // breadcrumbs; the Admin header already shows the path.
                  '& > .MuiBox-root > .MuiBox-root:first-of-type > .MuiBreadcrumbs-root': { display: 'none' } }}>
         <Suspense fallback={<Loader />}>
           {isOverview && (
             <AdminOverview onOpen={open}
-                           groups={visibleGroups.map((g) => ({ ...g, items: g.items.map((t) => ({ ...t, explain: EXPLAIN[t.key] })) }))} />
+                           groups={visibleGroups.map((g) => ({ ...g, items: g.items.map((t) => ({ ...t, explain: explain(t.key) })) }))} />
           )}
           {!isOverview && active && <active.Component key={active.key} />}
         </Suspense>

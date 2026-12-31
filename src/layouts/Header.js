@@ -24,7 +24,7 @@ import { getNotificationCountApi } from '../api/notificationApi';
 const POLL_INTERVAL = 600_000; // 10 minutes
 
 const Header = ({ onMobileMenuToggle }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, appName, hasProduct } = useAuth();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl]     = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -89,7 +89,7 @@ const Header = ({ onMobileMenuToggle }) => {
           {/* The sidebar already shows the product name on desktop. */}
           <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600, fontSize: 16,
                                          visibility: { xs: 'visible', md: 'hidden' } }}>
-            {process.env.REACT_APP_APP_NAME || 'Baseras QMS'}
+            {appName}
           </Typography>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -154,11 +154,11 @@ const Header = ({ onMobileMenuToggle }) => {
               <ListItemIcon><NotifPrefsIcon fontSize="small" /></ListItemIcon>
               Notification preferences
             </MenuItem>
-            {/* Phase 4 Stage 10D — self-service scheduled report subscriptions. */}
-            <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_REPORT_SUBSCRIPTIONS); }}>
+            {/* Phase 4 Stage 10D — self-service scheduled report subscriptions; they send quality reports only. */}
+            {hasProduct('QMS') && <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_REPORT_SUBSCRIPTIONS); }}>
               <ListItemIcon><ReportSubsIcon fontSize="small" /></ListItemIcon>
               Report subscriptions
-            </MenuItem>
+            </MenuItem>}
             <Divider />
             <MenuItem onClick={handleLogout} sx={{ color: 'error.main' }}>
               <ListItemIcon><LogoutIcon fontSize="small" color="error" /></ListItemIcon>

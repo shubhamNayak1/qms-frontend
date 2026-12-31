@@ -8,6 +8,8 @@ import {
   Cloud as CloudIcon,
 } from '@mui/icons-material';
 import { getHealthApi } from '../../api/healthApi';
+import { useAuth } from '../../store/AuthContext';
+import { ALL_PRODUCTS, PRODUCTS } from '../../utils/products';
 
 /*
  * AdminVersionTab — single-pane "About this install".
@@ -36,13 +38,13 @@ const Row = ({ icon, label, value, chip }) => (
 );
 
 const AdminVersionTab = () => {
+  const { appName, hasProduct } = useAuth();
   const [backend, setBackend] = useState(null);
   const [error, setError]     = useState(null);
   const [loading, setLoading] = useState(false);
 
   // Build-time values, baked into the bundle at build. These never
   // change at runtime — if you flip them, the user must hard-reload.
-  const appName   = process.env.REACT_APP_APP_NAME  || 'Baseras QMS';
   const uiVersion = process.env.REACT_APP_VERSION   || 'dev';
   const uiCommit  = process.env.REACT_APP_GIT_SHA   || 'local';
   const uiBuilt   = process.env.REACT_APP_BUILD_TIME || '—';
@@ -69,6 +71,24 @@ const AdminVersionTab = () => {
       <Typography variant="h6" fontWeight={600} sx={{ mb: 0.5 }}>About this install</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Build / deployment info. Share this with support when reporting an issue.
+      </Typography>
+
+      <Typography variant="overline" color="text.secondary">Products</Typography>
+      <Grid container spacing={2} sx={{ mt: 0.5, mb: 1 }}>
+        {ALL_PRODUCTS.map((p) => (
+          <Grid item xs={12} sm={4} key={p}>
+            <Paper variant="outlined" sx={{ p: 2, height: '100%', bgcolor: hasProduct(p) ? undefined : 'action.hover' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                <Typography variant="body1" fontWeight={700} sx={{ flex: 1 }}>{PRODUCTS[p].label} ({p})</Typography>
+                <Chip size="small" color={hasProduct(p) ? 'success' : 'default'} variant="outlined" label={hasProduct(p) ? 'Included' : 'Not included'} />
+              </Box>
+              <Typography variant="body2" color="text.secondary">{PRODUCTS[p].about}</Typography>
+            </Paper>
+          </Grid>
+        ))}
+      </Grid>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 3 }}>
+        Products are switched on by BaserasTech. The dashboard, reports, audit trail, notifications and administration are always included.
       </Typography>
 
       <Typography variant="overline" color="text.secondary">Frontend</Typography>

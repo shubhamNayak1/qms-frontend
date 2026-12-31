@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { globalSearchApi } from '../api/searchApi';
+import { useAuth } from '../store/AuthContext';
 
 /**
  * Block #28 — global-search palette.
@@ -40,6 +41,8 @@ const GlobalSearchPalette = () => {
   const [cursor, setCursor]     = useState(0);
   const timerRef                = useRef();
   const navigate                = useNavigate();
+  const { hasArea }             = useAuth();
+  const kinds                   = KINDS.filter(hasArea);
 
   const close = useCallback(() => { setOpen(false); setQ(''); setHits([]); setCursor(0); }, []);
 
@@ -103,7 +106,7 @@ const GlobalSearchPalette = () => {
           inputProps={{ 'aria-label': 'Search records and documents', role: 'combobox', 'aria-expanded': hits.length > 0 }}
         />
         <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', gap: 0.5 }}>
-          {KINDS.map(k => (
+          {kinds.length > 1 && kinds.map(k => (
             <Chip key={k} label={k} size="small"
                   color={filters.includes(k) ? 'primary' : 'default'}
                   onClick={() => toggle(k)} />

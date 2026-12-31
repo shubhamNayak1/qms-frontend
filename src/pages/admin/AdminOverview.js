@@ -14,6 +14,8 @@ import { listCyclesApi } from '../../api/accessReviewApi';
 import { listDsarApi, listRetentionPoliciesApi } from '../../api/complianceApi';
 import { listWorkflowsApi } from '../../api/workflowDesignerApi';
 import { listUserGroupsApi } from '../../api/userGroupApi';
+import { getVendorAccessApi } from '../../api/vendorAccessApi';
+import { useAuth } from '../../store/AuthContext';
 
 /*
  * Admin home: what the Admin area is for, what needs attention right now,
@@ -27,7 +29,7 @@ const days = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) /
 
 const loadAll = async (keys) => {
   const want = (k) => keys.has(k);
-  const [users, licences, depts, roles, policy, smtp, cycles, dsar, retention, workflows, groups] = await Promise.all([
+  const [users, licences, depts, roles, policy, smtp, cycles, dsar, retention, workflows, groups, support] = await Promise.all([
     want('user') ? getAllUsersApi().catch(() => undefined) : undefined,
     want('licence') ? safe(getLicenseStatsApi()) : undefined,
     want('department') ? safe(listDepartmentsApi()) : undefined,
@@ -39,8 +41,9 @@ const loadAll = async (keys) => {
     want('retention') ? safe(listRetentionPoliciesApi()) : undefined,
     want('workflow') ? safe(listWorkflowsApi()) : undefined,
     want('groups') ? safe(listUserGroupsApi()) : undefined,
+    want('support') ? safe(getVendorAccessApi()) : undefined,
   ]);
-  return { users, licences, depts, roles, policy, smtp, cycles, dsar, retention, workflows, groups };
+  return { users, licences, depts, roles, policy, smtp, cycles, dsar, retention, workflows, groups, support };
 };
 
 const list = (x) => (Array.isArray(x) ? x : Array.isArray(x?.content) ? x.content : null);
@@ -77,6 +80,8 @@ const statusFor = (key, d) => {
       const w = list(d.workflows); if (!w) return null;
       return w.length ? `${w.filter((x) => x.isActive || x.status === 'ACTIVE').length} custom workflows active` : 'Using the built-in workflows';
     }
+    case 'support': return d.support ? `Access is ${d.support.enabled ? 'on' : 'off'}` : null;
+    case 'version': return d.products.join(', ');
     default: return null;
   }
 };
@@ -119,6 +124,7 @@ const TONE = {
 };
 
 const AdminOverview = ({ groups, onOpen }) => {
+  const { products } = useAuth();
   const [data, setData] = useState(null);
   const keys = new Set(groups.flatMap((g) => g.items.map((t) => t.key)));
   const keySig = [...keys].sort().join(',');
@@ -188,7 +194,7 @@ const AdminOverview = ({ groups, onOpen }) => {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>{g.blurb}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', xl: 'repeat(3, minmax(0, 1fr))' } }}>
             {g.items.map((t) => {
-              const status = data ? statusFor(t.key, data) : null;
+              const status = data ? statusFor(t.key, { ...data, products }) : null;
               const flagged = attention.some((a) => a.key === t.key && a.tone !== 'info');
               return (
                 <ButtonBase key={t.key} onClick={() => onOpen(t.key)} sx={{ borderRadius: 3, textAlign: 'left', display: 'block' }}>

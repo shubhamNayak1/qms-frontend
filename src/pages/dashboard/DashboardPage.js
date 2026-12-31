@@ -30,7 +30,7 @@ import { getAuditStatsApi } from '../../api/auditApi';
 const safe = (fn) => fn().then((r) => r.data?.data || null).catch(() => null);
 
 const DashboardPage = () => {
-  const { user, canAccessModule } = useAuth();
+  const { user, canAccessModule, hasProduct, hasAnyPermission, hasRole, isOversight } = useAuth();
   const navigate = useNavigate();
   const [qms, setQms] = useState(null);
   const [ecStats, setEcStats] = useState(null);
@@ -46,10 +46,10 @@ const DashboardPage = () => {
   const [loading, setLoading] = useState(true);
 
   const hasQMS    = canAccessModule('QMS');
-  const hasUsers  = canAccessModule('USER');
-  const hasDMS    = canAccessModule('DMS');
-  const hasLMS    = canAccessModule('LMS');
-  const hasReport = canAccessModule('REPORT');
+  const hasUsers  = canAccessModule('USER') && (hasRole('ADMIN') || hasAnyPermission(['USER_CREATE', 'USER_UPDATE', 'USER_DELETE', 'USER_MANAGE_ROLES']));
+  const hasDMS    = canAccessModule('DMS') && hasAnyPermission(['DMS_VIEW_ALL']);
+  const hasLMS    = canAccessModule('LMS') && isOversight;
+  const hasReport = canAccessModule('REPORT') && isOversight && hasProduct('QMS');   // the compliance figure is about quality records
   const hasAudit  = canAccessModule('AUDIT');
 
   useEffect(() => {
@@ -75,6 +75,15 @@ const DashboardPage = () => {
       setLoading(false);
     });
   }, [hasQMS, hasUsers, hasDMS, hasLMS, hasReport, hasAudit]);
+
+  // Without the quality product there are no insights; the same cards then stand beside the schedule.
+  const noQuality = !hasProduct('QMS');
+  const summary = (insights || noQuality) && (
+    <ModuleSummary dms={hasDMS ? dms : null} lms={hasLMS ? lms : null}
+                   auditStats={hasAudit ? auditStats : null} users={hasUsers ? users : null}
+                   reports={hasReport ? reports : null} hiddenTiles={hiddenTiles}
+                   columns={noQuality ? 2 : 3} navigate={navigate} routes={ROUTES} />
+  );
 
   const roleName = (Array.isArray(user?.roles) ? user.roles[0] : user?.role) || '';
 
@@ -156,6 +165,15 @@ const DashboardPage = () => {
           <QmsInsightsSection data={insights} calendar={calendar}
                               scheduleView={scheduleView} onScheduleView={setScheduleView} />
         </Box>
+      ) : noQuality ? (
+        <Grid container spacing={2.5}>
+          <Grid item xs={12} lg={8}>{summary}</Grid>
+          {calendar && (
+            <Grid item xs={12} lg={4} id="my-schedule" sx={{ scrollMarginTop: 80, mb: 3 }}>
+              <PersonalCalendar data={calendar} view={scheduleView} onViewChange={setScheduleView} wide />
+            </Grid>
+          )}
+        </Grid>
       ) : calendar && (
         <Box sx={{ mb: 3, maxWidth: 520 }} id="my-schedule">
           <PersonalCalendar data={calendar} view={scheduleView} onViewChange={setScheduleView} />
@@ -164,14 +182,9 @@ const DashboardPage = () => {
 
       {/* With the insights section, the rest of the system is one row of
           matching cards; without it (no QMS access) the older layout stays. */}
-      {insights && (
-        <ModuleSummary dms={hasDMS ? dms : null} lms={hasLMS ? lms : null}
-                       auditStats={hasAudit ? auditStats : null} users={hasUsers ? users : null}
-                       reports={hasReport ? reports : null} hiddenTiles={hiddenTiles}
-                       navigate={navigate} routes={ROUTES} />
-      )}
+      {!noQuality && summary}
 
-      {!insights && grouped.map(({ group, cards }) => (
+      {!summary && grouped.map(({ group, cards }) => (
         <Box key={group} sx={{ mb: 2.5 }}>
           <Typography
             variant="overline"
@@ -204,7 +217,7 @@ const DashboardPage = () => {
       )}
 
       {/* ── ROW 1: Primary module overview + Action Required ── */}
-      {!insights && (
+      {!summary && (
       <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
 
         {/* QMS Overview — full-featured module card */}
@@ -359,7 +372,7 @@ const DashboardPage = () => {
       )}
 
       {/* ── ROW 2: DMS (if QMS shown) · Training & Compliance · Audit Trail ── */}
-      {!insights && (() => {
+      {!summary && (() => {
         const row2 = [
           hasQMS && hasDMS && dms   && 'dms',
           hasLMS && lms             && 'lms',

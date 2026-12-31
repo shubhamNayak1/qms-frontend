@@ -36,6 +36,7 @@ import ProgramDetailDrawer from './ProgramDetailDrawer';
 import EnrollDialog        from './EnrollDialog';
 import ComplianceDialog    from './ComplianceDialog';
 import ExamDialog          from './ExamDialog';
+import StudyDialog         from './StudyDialog';
 
 // ── Tab routing ───────────────────────────────────────────────────────────────
 // Views, in the order shown. `need` says who sees the view: everyone,
@@ -86,6 +87,7 @@ const normProgram = (p) => ({
 
 const normEnrollment = (e) => ({
   id:               e.id,
+  userId:           e.userId,
   userName:         e.userName || '—',
   userDept:         e.userDepartment || '—',
   programCode:      e.programCode || '—',
@@ -97,6 +99,7 @@ const normEnrollment = (e) => ({
   overdue:          e.overdue ?? false,
   completedAt:      e.completedAt,
   lastScore:        e.lastScore,
+  maxAttempts:      e.maxAttempts,
   attemptsUsed:     e.attemptsUsed,
   examEnabled:      e.examEnabled || e.programExamEnabled || false,
 });
@@ -119,7 +122,7 @@ const LmsPage = () => {
   const location = useLocation();
   const navigate  = useNavigate();
 
-  const { user } = useAuth();
+  const { user, isOversight } = useAuth();
   const view = useMemo(() => pathToView(location.pathname), [location.pathname]);
   // Admin-table index for the list fetch; -1 for the personal / team views.
   const tab = view.table ?? -1;
@@ -152,6 +155,7 @@ const LmsPage = () => {
 
   const [complianceOpen,       setComplianceOpen]       = useState(false);
   const [complianceEnrollId,   setComplianceEnrollId]   = useState(null);
+  const [studying,             setStudying]             = useState(null);   // enrollment id
   const [examOpen,             setExamOpen]             = useState(false);
   const [examEnrollment,       setExamEnrollment]       = useState(null);
 
@@ -225,6 +229,7 @@ const LmsPage = () => {
     getMyEnrollmentsApi().then(({ data }) => { const d = data?.data; setMine(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMine([]));
     if (user?.id) getCertificatesByUserApi(user.id).then(({ data }) => { const d = data?.data; setMyCerts(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMyCerts([]));
     getTeamTrainingApi().then(({ data }) => setTeam(data?.data || { isHod: false })).catch(() => setTeam({ isHod: false }));
+    if (!isOversight) { setDash(null); setCanManage(false); return; }
     getLmsComplianceDashboardApi()
       .then(({ data }) => {
         setDash(data?.data || null); setCanManage(true);
@@ -232,7 +237,7 @@ const LmsPage = () => {
           .then(({ data: d }) => setPendingCount(d?.data?.totalElements ?? null)).catch(() => {});
       })
       .catch(() => { setDash(null); setCanManage(false); });
-  }, [user?.id]);
+  }, [user?.id, isOversight]);
   useEffect(() => { fetchPersonal(); }, [fetchPersonal]);
   const refreshAll = () => { fetchPersonal(); fetchTab(); };
 
@@ -293,11 +298,13 @@ const LmsPage = () => {
     { field: 'actions', headerName: '', minWidth: 90, align: 'right',
       renderCell: (r) => (
         <Box>
-          <Tooltip title="Enroll Users">
-            <IconButton size="small" color="primary" onClick={(e) => { e.stopPropagation(); openEnroll(r); }}>
-              <EnrollIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          {canManage && (
+            <Tooltip title="Enroll Users">
+              <IconButton size="small" color="primary" onClick={(e) => { e.stopPropagation(); openEnroll(r); }}>
+                <EnrollIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip title="View Details">
             <IconButton size="small" onClick={(e) => { e.stopPropagation(); openDetail(r.id); }}>
               <OpenIcon fontSize="small" />
@@ -331,7 +338,7 @@ const LmsPage = () => {
     {
       field: 'actions', headerName: '', minWidth: 100, align: 'right',
       renderCell: (r) => {
-        const examReady = r.examEnabled && r.status === 'IN_PROGRESS';
+        const examReady = r.userId === user?.id && r.examEnabled && r.status === 'IN_PROGRESS';   // an exam is taken by the trainee alone
         const complianceActive = ['IN_PROGRESS','PENDING_REVIEW','PENDING_HR_REVIEW','PENDING_QA_APPROVAL'].includes(r.status);
         return (
           <Box sx={{ display: 'flex', gap: 0.25 }}>
@@ -422,7 +429,7 @@ const LmsPage = () => {
                 } catch { setError('Export failed.'); }
               }}>Export CSV</Button>
             )}
-            {view.key === 'programs' && (
+            {view.key === 'programs' && canManage && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New program</Button>
             )}
           </>
@@ -444,7 +451,7 @@ const LmsPage = () => {
       {view.key === 'my' && (
         <MyTrainingView enrollments={(mine || []).map((e) => ({ ...e, progress: e.progressPercent }))}
                         certificates={myCerts}
-                        onOpenCompliance={openCompliance} onOpenExam={openExam} />
+                        onOpenCompliance={openCompliance} onOpenExam={openExam} onOpenMaterials={setStudying} />
       )}
       {view.key === 'team' && <TeamTrainingView data={team} />}
       {view.key === 'compliance' && (
@@ -511,7 +518,7 @@ const LmsPage = () => {
                 <EmptyState
                   title={tab === 0 ? 'No training programs' : tab === 3 ? 'No certificates yet' : tab === 2 ? 'Nothing awaiting review' : 'No assignments found'}
                   text={search || statusFilter ? 'Try clearing the search or status filter.'
-                    : tab === 0 ? 'Use “New program” to create the first one.' : undefined} />
+                    : tab === 0 ? (canManage ? 'Use “New program” to create the first one.' : undefined) : undefined} />
               }
             />
           </Box>
@@ -530,6 +537,7 @@ const LmsPage = () => {
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         programId={detailId}
+        canManage={canManage}
         onUpdated={refreshAll}
       />
 
@@ -550,12 +558,15 @@ const LmsPage = () => {
         onUpdated={refreshAll}
       />
 
+      <StudyDialog enrollmentId={studying} onClose={() => setStudying(null)} onUpdated={refreshAll} />
+
       {/* Online MCQ Exam Dialog */}
       <ExamDialog
         open={examOpen}
         onClose={() => setExamOpen(false)}
         enrollmentId={examEnrollment?.id}
         programTitle={examEnrollment?.programTitle}
+        maxAttempts={examEnrollment?.maxAttempts}
         onCompleted={refreshAll}
       />
     </Box>

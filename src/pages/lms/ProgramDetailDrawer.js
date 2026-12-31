@@ -23,7 +23,9 @@ import {
   TRAINING_SUBTYPE_LABELS, PROGRAM_TRANSITIONS,
 } from './lmsConstants';
 import SessionDialog from './SessionDialog';
+import AddMaterial from './AddMaterial';
 import AssessmentSetupPanel from './AssessmentSetupPanel';
+import { useAuth } from '../../store/AuthContext';
 
 const CONTENT_ICONS = { DOCUMENT: <DocIcon fontSize="small" />, VIDEO: <VideoIcon fontSize="small" />, default: <LinkIcon fontSize="small" /> };
 
@@ -67,7 +69,8 @@ const RejectDialog = ({ open, onClose, onConfirm }) => {
 };
 
 // ── Main Drawer ───────────────────────────────────────────────────────────────
-const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
+const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage }) => {
+  const { hasProduct } = useAuth();
   const [program,  setProgram]  = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loading,  setLoading]  = useState(false);
@@ -101,8 +104,8 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
   const [chosen, setChosen] = useState(null);
   const saveLink = async (call) => {
     setError(null);
-    try { await call(); setLinking(false); setChosen(null); load(); }
-    catch (err) { setError(err.response?.data?.message || 'This was not saved.'); }
+    try { await call(); setLinking(false); setChosen(null); load(); return true; }
+    catch (err) { setError(err.response?.data?.message || 'This was not saved.'); return false; }
   };
 
   const handleAction = async (action, extra) => {
@@ -239,9 +242,11 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
                 <Typography variant="subtitle2" fontWeight={700}>
                   Sessions <Chip label={sessions.length} size="small" sx={{ ml: 0.5 }} />
                 </Typography>
-                <Button size="small" startIcon={<AddIcon />} onClick={() => { setEditSession(null); setSessionDialogOpen(true); }}>
-                  Add Session
-                </Button>
+                {canManage && (
+                  <Button size="small" startIcon={<AddIcon />} onClick={() => { setEditSession(null); setSessionDialogOpen(true); }}>
+                    Add Session
+                  </Button>
+                )}
               </Box>
               {sessions.length === 0 ? (
                 <Typography variant="caption" color="text.disabled">No sessions yet.</Typography>
@@ -265,7 +270,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
                       <Chip label={s.status} size="small"
                         color={s.status === 'COMPLETED' ? 'success' : s.status === 'CANCELLED' ? 'error' : 'default'}
                         sx={{ fontSize: 10, mr: 0.5 }} />
-                      {s.status === 'SCHEDULED' && (
+                      {canManage && s.status === 'SCHEDULED' && (
                         <>
                           <Tooltip title="Mark Complete">
                             <IconButton size="small" color="success" onClick={() => handleSessionAction(s.id, completeSessionApi)}>
@@ -285,21 +290,22 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
               )}
 
               {/* ── Contents ── */}
-              {program.contents?.length > 0 && (
+              {(program.contents?.length > 0 || canManage) && (
                 <>
                   <Divider sx={{ my: 2 }} />
                   <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-                    Materials <Chip label={program.contents.length} size="small" sx={{ ml: 0.5 }} />
+                    Materials <Chip label={program.contents?.length || 0} size="small" sx={{ ml: 0.5 }} />
                   </Typography>
+                  {canManage && !['COMPLETED', 'ARCHIVED'].includes(program.status) && <AddMaterial key={program.id} programId={program.id} save={saveLink} />}
                   <List dense disablePadding>
-                    {program.contents.map((c) => (
+                    {(program.contents || []).map((c) => (
                       <ListItem key={c.id} disableGutters sx={{ mb: 0.25 }}>
                         <ListItemIcon sx={{ minWidth: 28 }}>
                           {CONTENT_ICONS[c.contentType] || CONTENT_ICONS.default}
                         </ListItemIcon>
                         <ListItemText
                           primary={<Typography variant="body2">{c.title}</Typography>}
-                          secondary={<Typography variant="caption" color="text.secondary">{c.contentType?.replace('_', ' ')}{c.required ? ' · Required' : ''}{c.durationMinutes ? ` · ${c.durationMinutes} min` : ''}</Typography>}
+                          secondary={<Typography variant="caption" color="text.secondary">{c.contentType?.replace('_', ' ')}{c.isRequired ? ' · Must be read' : ' · Optional'}{c.durationMinutes ? ` · ${c.durationMinutes} min` : ''}</Typography>}
                         />
                       </ListItem>
                     ))}
@@ -308,14 +314,14 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
               )}
 
               {/* ── Document Links ── */}
-              {program && (
+              {program && hasProduct('DMS') && (
                 <>
                   <Divider sx={{ my: 2 }} />
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                     <Typography variant="subtitle2" fontWeight={700}>
                       Linked Documents <Chip label={program.documentLinks?.length || 0} size="small" sx={{ ml: 0.5 }} />
                     </Typography>
-                    {!linking && <Button size="small" startIcon={<AddIcon />} onClick={() => setLinking(true)}>Link Document</Button>}
+                    {canManage && !linking && <Button size="small" startIcon={<AddIcon />} onClick={() => setLinking(true)}>Link Document</Button>}
                   </Box>
                   {linking && (
                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1 }}>
@@ -335,7 +341,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
                         {d.dmsDocTitle && <Typography variant="caption" color="text.secondary">· {d.dmsDocTitle}</Typography>}
                         <Box sx={{ flex: 1 }} />
                         <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="caption">Train again</Typography>}
-                                          control={<Switch size="small" checked={!!d.triggerReviewOnUpdate} onChange={(e) => { const on = e.target.checked; saveLink(() => retrainOnNewVersionApi(program.id, d.id, on)); }} />} />
+                                          control={<Switch size="small" disabled={!canManage} checked={!!d.triggerReviewOnUpdate} onChange={(e) => { const on = e.target.checked; saveLink(() => retrainOnNewVersionApi(program.id, d.id, on)); }} />} />
                       </Box>
                     ))}
                   </Stack>
@@ -343,7 +349,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
               )}
 
               {/* ── Assessment / Online Exam Setup ── */}
-              {program.examEnabled && (
+              {program.examEnabled && canManage && (
                 <AssessmentSetupPanel
                   programId={program.id}
                   programExamEnabled={program.examEnabled}
@@ -374,7 +380,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated }) => {
         </Box>
 
         {/* ── Workflow Actions Footer ── */}
-        {transitions.length > 0 && (
+        {canManage && transitions.length > 0 && (
           <Box sx={{ px: 2.5, py: 2, borderTop: '1px solid', borderColor: 'divider' }}>
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>Actions</Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>

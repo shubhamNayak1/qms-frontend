@@ -26,7 +26,7 @@ const ForgotPasswordPage = () => (
 
         <Alert severity="info" sx={{ mb: 2 }}>
           Self-service password reset is coming in a future release. For now, please
-          contact your QMS administrator — they can reset your password from the
+          contact your administrator — they can reset your password from the
           Admin → Users panel.
         </Alert>
 
