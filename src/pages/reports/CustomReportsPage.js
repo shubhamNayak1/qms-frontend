@@ -56,6 +56,26 @@ const AREAS = [
 
 const f = (field, op, value) => ({ field, op, value, value2: '' });
 const SOURCE_UI = {
+  QMS_CHANGE_LOG: {
+    quick: [{ type: 'chips', field: 'status', label: 'Status' }, { type: 'chips', field: 'department', label: 'Department' }, { type: 'chips', field: 'overdue', label: 'Overdue' }, { type: 'dates', field: 'created_at', label: 'Raised between' }],
+    templates: [{ key: 'log-change', title: 'Change control log', text: 'Category, what the change relates to, approval, target date and extension.' }],
+  },
+  QMS_CAPA_LOG: {
+    quick: [{ type: 'chips', field: 'status', label: 'Status' }, { type: 'chips', field: 'department', label: 'Department' }, { type: 'chips', field: 'overdue', label: 'Overdue' }, { type: 'dates', field: 'created_at', label: 'Raised between' }],
+    templates: [{ key: 'log-capa', title: 'CAPA log', text: 'Source, approval, target date and extension.' }],
+  },
+  QMS_DEVIATION_LOG: {
+    quick: [{ type: 'chips', field: 'status', label: 'Status' }, { type: 'chips', field: 'department', label: 'Department' }, { type: 'chips', field: 'overdue', label: 'Overdue' }, { type: 'dates', field: 'created_at', label: 'Raised between' }],
+    templates: [{ key: 'log-deviation', title: 'Deviation log', text: 'Classification, target date and extension.' }],
+  },
+  QMS_ACTIONS: {
+    quick: [{ type: 'chips', field: 'status', label: 'Status' }, { type: 'chips', field: 'department', label: 'Department' }, { type: 'chips', field: 'overdue', label: 'Overdue' }, { type: 'dates', field: 'created_at', label: 'Assigned between' }],
+    templates: [{ key: 'log-actions', title: 'Action plan log', text: 'Every action plan with its dates and what was done.' }, { key: 'log-actions-late', title: 'Overdue action plans', text: 'Open action plans past their target date.', quick: { overdue: ['Yes'] } }],
+  },
+  QMS_EXTENSIONS: {
+    quick: [{ type: 'chips', field: 'record_type', label: 'Record type' }, { type: 'chips', field: 'status', label: 'Status' }, { type: 'dates', field: 'asked_at', label: 'Asked between' }],
+    templates: [{ key: 'log-extensions', title: 'Extension log', text: 'Every extension of a record or an action plan, with days and justification.' }],
+  },
   QMS: {
     quick: [
       { type: 'chips', field: 'record_type', label: 'Record type' },

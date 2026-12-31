@@ -28,6 +28,9 @@ const STATUS_MAP = {
   PENDING_ATTACHMENTS:       'pending',
   PENDING_VERIFICATION:      'pending',
   PENDING_VERIFICATION_REVIEW:'pending',
+  PENDING_CLOSURE:           'pending',
+  PENDING_CLOSURE_HOD:       'pending',
+  PENDING_FINAL_CLOSURE:     'pending',
   IN_PROGRESS:               'progress',
   APPROVED:                  'approved',
   CLOSED:                    'approved',
@@ -53,6 +56,7 @@ export const STATUS_TEXT = {
   PENDING_SITE_HEAD: 'Pending Site Head', PENDING_HEAD_QA: 'Pending Head QA approval',
   PENDING_INVESTIGATION: 'Pending QA investigation', PENDING_ATTACHMENTS: 'Pending dept attachments',
   PENDING_VERIFICATION: 'Pending verification', PENDING_VERIFICATION_REVIEW: 'Pending verification review',
+  PENDING_CLOSURE: 'Pending closure by initiator', PENDING_CLOSURE_HOD: 'Pending HOD closure', PENDING_FINAL_CLOSURE: 'Pending final closure',
   EFFECTIVENESS_PENDING: 'Effectiveness check due', EFFECTIVENESS_REVIEW: 'Effectiveness review',
   EFFECTIVENESS_VERIFIED: 'Effectiveness verified', DEVIATION_SPAWNED: 'Deviation raised', IN_PROGRESS: 'In progress',
 };

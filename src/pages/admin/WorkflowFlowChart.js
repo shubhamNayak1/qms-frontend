@@ -14,6 +14,7 @@ export const STEP_NAMES = {
   PENDING_CUSTOMER_COMMENT: 'Customer comment', PENDING_SITE_HEAD: 'Site Head',
   PENDING_HEAD_QA: 'Head QA approval', PENDING_ATTACHMENTS: 'Department attachments',
   PENDING_VERIFICATION: 'Verification', PENDING_VERIFICATION_REVIEW: 'Verification review',
+  PENDING_CLOSURE: 'Closure by initiator', PENDING_CLOSURE_HOD: 'HOD closure', PENDING_FINAL_CLOSURE: 'Final closure',
   CLOSED: 'Closed', EFFECTIVENESS_PENDING: 'Effectiveness check', EFFECTIVENESS_REVIEW: 'Effectiveness review',
   EFFECTIVENESS_VERIFIED: 'Effectiveness verified', DEVIATION_SPAWNED: 'Deviation raised',
   REJECTED: 'Rejected', REOPENED: 'Reopened', CANCELLED: 'Cancelled',

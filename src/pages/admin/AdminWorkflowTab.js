@@ -64,6 +64,7 @@ const NOT_A_NEXT_STEP = [...NOT_ONWARD, 'DEVIATION_SPAWNED'];
 const LABEL_NAMES = {
   PENDING_REVIEW: 'peer review', PENDING_DEPT_COMMENT: 'dept comments', PENDING_CUSTOMER_COMMENT: 'customer comment',
   PENDING_ATTACHMENTS: 'dept attachments', PENDING_VERIFICATION: 'verification',
+  PENDING_CLOSURE: 'closure by the initiator', PENDING_FINAL_CLOSURE: 'final closure',
   PENDING_VERIFICATION_REVIEW: 'verification review', EFFECTIVENESS_PENDING: 'effectiveness check',
   EFFECTIVENESS_REVIEW: 'effectiveness review', EFFECTIVENESS_VERIFIED: 'effectiveness verified',
 };

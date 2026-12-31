@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box, Typography, Button, IconButton, Tooltip, Alert, Chip, Stack,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem,
-  FormControlLabel, Switch,
+  FormControlLabel, Switch, Checkbox,
 } from '@mui/material';
 import {
   Add as AddIcon, Edit as EditIcon, Refresh as RefreshIcon,
@@ -14,7 +14,7 @@ import {
   voidDeptCommentApi,
   // Round-N (2026-07-04) tester CC-Point-2 · Issue 6.
   listDeptActionItemsApi, createDeptActionItemApi,
-  updateDeptActionItemApi, voidDeptActionItemApi,
+  updateDeptActionItemApi, voidDeptActionItemApi, recordActionItemExtensionApi,
 } from '../../api/qmsCommonApi';
 import { useVoidReason, VoidedChip, VoidedNote } from '../../components/VoidReason';
 import { listDepartmentsApi } from '../../api/orgApi';
@@ -54,11 +54,17 @@ const daysUntil = (yyyyMmDd) => {
   return Math.round((dt - today) / (24 * 3600 * 1000));
 };
 
+const EMPTY_ITEM = { description: '', targetDate: '', status: 'PENDING', mandatory: true, actionTaken: '' };
+/** The date can be typed until it has passed or was extended; after that only an extension moves it. */
+const canMoveDate = (item) => !item?.id || (!item.extensionDate && !(daysUntil(item.targetDate) < 0));
+
 const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordTargetDate }) => {
   const [items, setItems]   = useState([]);
   const [error, setError]   = useState(null);
   const [editing, setEditing] = useState(null); // null = closed; {} = new; row = edit
-  const [form, setForm]     = useState({ description: '', targetDate: '', status: 'PENDING' });
+  const [form, setForm]     = useState(EMPTY_ITEM);
+  const [extending, setExtending] = useState(null); // the action being extended
+  const [ext, setExt] = useState({ date: '', reason: '' });
   const [saving, setSaving] = useState(false);
   const [askReason, reasonDialog] = useVoidReason();
   const liveItems = items.filter((it) => !it.voided);
@@ -76,7 +82,7 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
 
   const openNew = () => {
     setEditing({});
-    setForm({ description: '', targetDate: '', status: 'PENDING' });
+    setForm(EMPTY_ITEM);
     setError(null);
   };
   const openEdit = (row) => {
@@ -85,31 +91,22 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
       description: row.description || '',
       targetDate:  row.targetDate  || '',
       status:      row.status      || 'PENDING',
+      mandatory:   row.mandatory !== false,
+      actionTaken: row.actionTaken || '',
     });
     setError(null);
   };
 
   const save = async () => {
     if (!form.description.trim()) { setError('Description is required.'); return; }
-    // P1 · Batch-6 — TCD rule. The record's TCD must be the MAX of its
-    // action-plan item target dates (TRackQS convention). If this item's
-    // targetDate exceeds the current record TCD, warn the user: the
-    // record TCD needs a matching extension before the plan is coherent.
-    if (form.targetDate && recordTargetDate && form.targetDate > recordTargetDate) {
-      const ok = window.confirm(
-        `This action item targets ${form.targetDate}, which is after the record's own ` +
-        `target date (${recordTargetDate}). The record's target date must be on or after` +
-        ` the latest action-item target date. Raise a Target Date Extension on the record ` +
-        `before closing this plan. Save this item anyway?`
-      );
-      if (!ok) { return; }
-    }
     setSaving(true); setError(null);
     try {
       const payload = {
         description: form.description.trim(),
         targetDate:  form.targetDate || null,
         status:      form.status,
+        mandatory:   form.mandatory,
+        actionTaken: form.actionTaken.trim(),
       };
       if (editing && editing.id) {
         await updateDeptActionItemApi(commonSlug, recordId, deptCommentId, editing.id, payload);
@@ -123,6 +120,17 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
     } finally {
       setSaving(false);
     }
+  };
+
+  const saveExtension = async () => {
+    setSaving(true); setError(null);
+    try {
+      await recordActionItemExtensionApi(commonSlug, recordId, extending.id, { extensionDate: ext.date, extensionReason: ext.reason.trim() });
+      setExtending(null);
+      await fetch();
+    } catch (err) {
+      setError(err.response?.data?.message || 'The extension was not saved.');
+    } finally { setSaving(false); }
   };
 
   // Action items are never deleted: they are voided with a reason and stay listed.
@@ -161,7 +169,7 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
       ) : (
         <Stack spacing={0.6}>
           {items.map((it) => {
-            const daysLeft = it.voided ? null : daysUntil(it.targetDate);
+            const daysLeft = it.voided ? null : daysUntil(it.extensionDate || it.targetDate);
             const overdue = daysLeft != null && daysLeft < 0 && it.status !== 'COMPLETED';
             const dueSoon = daysLeft != null && daysLeft >= 0 && daysLeft <= 7 && it.status !== 'COMPLETED';
             return (
@@ -180,6 +188,7 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                     {it.description}
                   </Typography>
                   <VoidedChip row={it} />
+                  {it.mandatory === false && <Chip size="small" variant="outlined" label="Not mandatory" />}
                   <Chip size="small" color={STATUS_COLOR[it.status] || 'default'}
                         label={(it.status || 'PENDING').replace('_', ' ')} />
                   {canEdit && !it.voided && (
@@ -206,7 +215,10 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                           </IconButton>
                         </Tooltip>
                       )}
-                      <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(it)}>
+                      {it.status !== 'COMPLETED' && it.targetDate && (
+                        <Button size="small" color={overdue ? 'error' : 'inherit'} onClick={() => { setExtending(it); setExt({ date: '', reason: '' }); setError(null); }}>Extend</Button>
+                      )}
+                      <Tooltip title="Edit"><IconButton size="small" aria-label="Edit action item" onClick={() => openEdit(it)}>
                         <EditIcon fontSize="inherit" />
                       </IconButton></Tooltip>
                       <Tooltip title="Void (reason required)"><IconButton size="small" color="error" onClick={() => voidItem(it)}
@@ -216,12 +228,14 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                     </>
                   )}
                 </Box>
+                {it.actionTaken && <Typography variant="body2" sx={{ mt: 0.4, whiteSpace: 'pre-wrap' }}><strong>Action taken:</strong> {it.actionTaken}</Typography>}
+                {it.extensionReason && <Typography variant="caption" color="text.secondary" component="div">Reason for extension: {it.extensionReason}</Typography>}
                 {(it.targetDate || it.completedByName) && (
                   <Stack direction="row" spacing={0.6} sx={{ mt: 0.4 }} flexWrap="wrap">
                     {it.targetDate && (
                       <Chip size="small" variant="outlined"
                             color={overdue ? 'error' : dueSoon ? 'warning' : 'default'}
-                            label={`Target ${it.targetDate}${daysLeft != null
+                            label={`Target ${it.targetDate}${it.extensionDate ? `, extended to ${it.extensionDate}` : ''}${daysLeft != null
                               ? ` · ${daysLeft < 0 ? `${Math.abs(daysLeft)}d overdue`
                                     : daysLeft === 0 ? 'due today'
                                     : `${daysLeft}d left`}` : ''}`} />
@@ -251,15 +265,19 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                      inputProps={{ autoComplete: 'off' }} sx={{ mb: 2 }} />
           <TextField label="Target Date" type="date" fullWidth
                      InputLabelProps={{ shrink: true }}
-                     value={form.targetDate}
+                     value={form.targetDate} disabled={!canMoveDate(editing)}
                      onChange={(e) => setForm({ ...form, targetDate: e.target.value })}
-                     inputProps={{ autoComplete: 'off',
-                                    max: recordTargetDate || undefined,
-                                    min: new Date().toISOString().slice(0, 10) }}
-                     helperText={recordTargetDate
-                       ? `DD/MM/YYYY · must be ≤ record target ${recordTargetDate}`
-                       : 'DD/MM/YYYY'}
+                     inputProps={{ autoComplete: 'off', min: editing?.id ? undefined : new Date().toISOString().slice(0, 10) }}
+                     helperText={!canMoveDate(editing) ? 'Use Extend to move this date.'
+                       : editing?.id ? '' : 'Leave empty for 30 working days from the day the record was raised.'}
                      sx={{ mb: 2 }} />
+          {form.targetDate && recordTargetDate && form.targetDate > recordTargetDate && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              This is after the record's own target date ({recordTargetDate}). Ask for an extension of the record as well.
+            </Alert>
+          )}
+          <FormControlLabel sx={{ mb: 1 }} label="Mandatory: the record can't go to closure before this is completed"
+                            control={<Checkbox checked={form.mandatory} onChange={(e) => setForm({ ...form, mandatory: e.target.checked })} />} />
           {editing && editing.id && (
             <TextField label="Status" select fullWidth
                        value={form.status}
@@ -268,12 +286,32 @@ const ActionItemsList = ({ commonSlug, recordId, deptCommentId, canEdit, recordT
                 <MenuItem key={s} value={s}>{s.replace('_', ' ')}</MenuItem>)}
             </TextField>
           )}
+          {editing?.id && (
+            <TextField label="Action Taken" multiline minRows={2} fullWidth sx={{ mt: 2 }} required={form.status === 'COMPLETED'}
+                       value={form.actionTaken} onChange={(e) => setForm({ ...form, actionTaken: e.target.value })} />
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setEditing(null)} disabled={saving}>Cancel</Button>
           <Button type="submit" variant="contained" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={!!extending} onClose={() => setExtending(null)} maxWidth="xs" fullWidth
+              PaperProps={{ component: 'form', onSubmit: (e) => { e.preventDefault(); saveExtension(); } }}>
+        <DialogTitle>Extend {extending?.recordNumber}</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          <Typography variant="body2" sx={{ mb: 2 }}>Target date now: {extending?.extensionDate || extending?.targetDate}</Typography>
+          <TextField label="New target date" type="date" required fullWidth InputLabelProps={{ shrink: true }} sx={{ mb: 2 }}
+                     value={ext.date} onChange={(e) => setExt({ ...ext, date: e.target.value })} />
+          <TextField label="Reason for the extension" required fullWidth multiline minRows={2}
+                     value={ext.reason} onChange={(e) => setExt({ ...ext, reason: e.target.value })} />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setExtending(null)} disabled={saving}>Cancel</Button>
+          <Button type="submit" variant="contained" disabled={saving || !ext.date || !ext.reason.trim()}>Save extension</Button>
         </DialogActions>
       </Dialog>
       {reasonDialog}

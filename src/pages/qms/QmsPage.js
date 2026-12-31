@@ -286,14 +286,15 @@ const STATUS_FILTER_OPTS = [
   '', 'DRAFT', 'PENDING_HOD', 'PENDING_QA_REVIEW', 'PENDING_DEPT_COMMENT',
   'PENDING_RA_REVIEW', 'PENDING_SITE_HEAD', 'PENDING_CUSTOMER_COMMENT',
   'PENDING_HEAD_QA', 'PENDING_INVESTIGATION', 'PENDING_ATTACHMENTS',
-  'PENDING_VERIFICATION', 'REJECTED', 'CLOSED', 'CANCELLED',
+  'PENDING_CLOSURE', 'PENDING_CLOSURE_HOD', 'PENDING_VERIFICATION', 'PENDING_VERIFICATION_REVIEW', 'PENDING_FINAL_CLOSURE',
+  'REJECTED', 'CLOSED', 'CANCELLED',
 ];
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 const QmsPage = () => {
   const location = useLocation();
   const navigate  = useNavigate();
-  const { user, isSuperAdmin, canQms } = useAuth();
+  const { user, isSuperAdmin, canQms, hasPermission } = useAuth();
   // Super admin records aren't bound to a department, so they can always
   // Create; everyone else needs an assigned department before the Create
   // dialog will even accept a submit — show the button disabled with a
@@ -631,11 +632,11 @@ const QmsPage = () => {
         <Segmented
           ariaLabel="QMS module"
           value={tab}
-          onChange={(v) => { navigate(TABS[v].path, { replace: true }); setPage(0); setSearch(''); setStatusFilter(''); }}
-          options={TABS.map((t, i) => {
+          onChange={(v) => { if (v === 'registers') { navigate(ROUTES.QMS_REGISTERS); return; } navigate(TABS[v].path, { replace: true }); setPage(0); setSearch(''); setStatusFilter(''); }}
+          options={[...TABS.map((t, i) => {
             const m = moduleCounts[RECORD_TYPES[t.key]];
             return { value: i, label: t.label, count: m ? m.open : undefined, tone: m?.overdue ? 'alert' : undefined };
-          })}
+          }), ...(hasPermission('REGISTER_VIEW') ? [{ value: 'registers', label: 'Quality registers' }] : [])]}
         />
       </Box>
 

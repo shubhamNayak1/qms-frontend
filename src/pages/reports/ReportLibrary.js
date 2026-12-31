@@ -22,6 +22,10 @@ import { getCustomReportFieldsApi } from '../../api/customReportApi';
 // on a starting point (CustomReportsPage SOURCE_UI template keys), where it
 // can be adjusted and downloaded as Excel.
 const MORE_REPORTS = [
+  { title: 'Quality logs', subtitle: 'Every record with all its dates, action plans and extensions', items: [
+    ['QMS_CHANGE_LOG', 'log-change', 'Change control log'], ['QMS_CAPA_LOG', 'log-capa', 'CAPA log'], ['QMS_DEVIATION_LOG', 'log-deviation', 'Deviation log'],
+    ['QMS_ACTIONS', 'log-actions', 'Action plan log'], ['QMS_ACTIONS', 'log-actions-late', 'Overdue action plans'], ['QMS_EXTENSIONS', 'log-extensions', 'Extension log'],
+  ] },
   { title: 'People & access', subtitle: 'Accounts, password changes, roles and permissions', items: [
     ['USERS', 'users-all', 'All users'], ['USERS', 'users-disabled', 'Disabled users'],
     ['USERS', 'users-new', 'New users this month'], ['USERS', 'users-pw-changed', 'Password changes (30 days)'],
@@ -259,7 +263,7 @@ const ReportLibrary = ({ canExportAudit, canExportReports, onToast, onOpenReview
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, flexWrap: 'wrap' }}>
             <Typography variant="overline" sx={{ fontWeight: 700, letterSpacing: '.08em', color: 'text.secondary', flex: 1 }}>
-              {['People', hasProduct('DMS') && 'documents', training && 'training'].filter(Boolean).join(', ')} and audit
+              {[quality && 'Quality logs', 'People', hasProduct('DMS') && 'documents', training && 'training'].filter(Boolean).join(', ')} and audit
             </Typography>
             <Button size="small" endIcon={<GoIcon />} onClick={() => navigate(ROUTES.REPORTS_CUSTOM)}>Build your own</Button>
           </Box>

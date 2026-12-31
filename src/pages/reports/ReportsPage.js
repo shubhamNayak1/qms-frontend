@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, Button, Chip, CircularProgress, IconButton,
   MenuItem, Select, Tooltip, Typography, Alert,
-  FormControl, InputLabel, Snackbar, Card,
+  FormControl, InputLabel, Snackbar, Card, TextField,
 } from '@mui/material';
 import {
   Add            as AddIcon,
@@ -27,9 +27,9 @@ import {
   runReportApi,
   downloadReportApi,
   disableReportApi,
-  enableReportApi,
+  enableReportApi, scheduleReportApi,
 } from '../../api/reportsApi';
-import CreateReportWizard   from './CreateReportWizard';
+import CreateReportWizard, { SCHEDULES } from './CreateReportWizard';
 import ReportHistoryDialog  from './ReportHistoryDialog';
 import ReportInsightsDialog from './ReportInsightsDialog';
 import { formatDate } from '../../utils/helpers';
@@ -243,6 +243,19 @@ const ReportsPage = () => {
     }
   };
 
+  const handleSchedule = async (report, every) => {
+    setBusy(report.id, true);
+    try {
+      const updated = (await scheduleReportApi(report.id, every)).data?.data;
+      setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      showToast(every ? 'The report now runs by itself.' : 'The report runs only by hand.');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'The schedule was not saved.', 'error');
+    } finally {
+      setBusy(report.id, false);
+    }
+  };
+
   const handleEnable = async (report) => {
     setBusy(report.id, true);
     try {
@@ -318,6 +331,25 @@ const ReportsPage = () => {
         <Typography variant="caption" color="text.secondary">
           {fmtDate(r.lastRunAt)}
         </Typography>
+      ),
+    },
+    {
+      field: 'schedule',
+      headerName: 'Runs by itself',
+      minWidth: 170,
+      renderCell: (r) => (
+        <Box onClick={(e) => e.stopPropagation()}>
+          <TextField select size="small" variant="standard" value={r.schedule || ''} disabled={r.isDisabled || !!actionLoading[r.id]}
+                     inputProps={{ 'aria-label': `Schedule of ${r.name}` }}
+                     onChange={(e) => handleSchedule(r, e.target.value)} sx={{ minWidth: 150 }}>
+            {SCHEDULES.map((s) => <MenuItem key={s.value} value={s.value}>{s.label}</MenuItem>)}
+          </TextField>
+          {r.nextRunAt && !r.isDisabled && (
+            <Typography variant="caption" color="text.secondary" display="block">
+              Next: {new Date(r.nextRunAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+            </Typography>
+          )}
+        </Box>
       ),
     },
     {
@@ -460,8 +492,8 @@ const ReportsPage = () => {
               Build a report
             </Button>
             <Button variant="contained" startIcon={<AddIcon />} onClick={() => setWizardOpen(true)}
-                    title="Create a saved, scheduled report from a template">
-              New scheduled report
+                    title="Save a report that you run again by hand or on a schedule">
+              New saved report
             </Button>
           </Box>
         }
@@ -522,8 +554,8 @@ const ReportsPage = () => {
               onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
               emptyContent={
                 <EmptyState icon={<AddIcon />} title="No saved reports yet"
-                  text="Use “New scheduled report” to save a report that runs on a schedule and emails the result."
-                  action={<Button variant="outlined" onClick={() => setWizardOpen(true)}>New scheduled report</Button>} />
+                  text="Save a report once, then run it again by hand or let it run every day, week or month."
+                  action={<Button variant="outlined" onClick={() => setWizardOpen(true)}>New saved report</Button>} />
               }
             />
           </Box>

@@ -212,7 +212,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
         setExtSaving(true);
         await recordActionItemExtensionApi(
           commonSlug, recordId, pickedItem.id,
-          { extensionDate: extDate, extensionReason: extReason || null });
+          { extensionDate: extDate, extensionReason: extReason.trim() });
         setExtSaving(false);
       }
       await uploadDeptAttachmentApi(commonSlug, recordId, uploadRow.id, {
@@ -511,7 +511,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
                              inputProps={{ min: new Date().toISOString().slice(0, 10),
                                            autoComplete: 'off' }}
                              fullWidth sx={{ mb: 1 }} />
-                  <TextField label="Reason (optional)" value={extReason}
+                  <TextField label="Reason for the extension" required value={extReason}
                              onChange={(e) => setExtReason(e.target.value)}
                              fullWidth inputProps={{ autoComplete: 'off' }} />
                 </Alert>
@@ -559,7 +559,7 @@ const QmsDepartmentAttachmentsSection = ({ commonSlug, recordId, currentUser, ri
                   disabled={uploadSaving || extSaving
                            || (!pickedDoc && !freeRef.trim())
                            || (actionItems.length > 0 && !pickedItem)
-                           || (isItemOverdue(pickedItem) && !extDate)}>
+                           || (isItemOverdue(pickedItem) && (!extDate || !extReason.trim()))}>
             {uploadSaving ? 'Saving…' : 'Submit attachment'}
           </Button>
         </DialogActions>

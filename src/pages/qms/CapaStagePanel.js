@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import useClosingDays from './useClosingDays';
 import {
   Paper, Typography, Grid, TextField, MenuItem, Stack, Button,
   Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
@@ -22,6 +23,7 @@ import RichTextField from '../../components/RichTextField';
 import { PastStage, leftStage } from './StageRecord';
 import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
+import { CLOSURE_START, finalClosure } from './closingStages';
 import ExtraRequiredNote from './ExtraRequiredNote';
 import SafeHtml from '../../components/SafeHtml';
 import { EXTENSION_APPROVERS_NOTE } from './qmsConstants';
@@ -131,8 +133,9 @@ const STAGE_DESCRIPTORS = {
       'Each responsible dept uploads their supporting attachment. Head QA approves every row. The record moves to Verification once every row is approved.',
     fields: [],
     primary: 'approve',
-    primaryLabel: 'Forward to Verification/Add',
+    primaryLabel: 'Forward to closure',
   },
+  PENDING_CLOSURE: CLOSURE_START,
   PENDING_VERIFICATION: {
     title: 'Verification / Add',
     actor: 'Originating dept HOD',
@@ -151,12 +154,14 @@ const STAGE_DESCRIPTORS = {
       'Review the dept HOD\'s verification narrative + attachment. Accept to forward to Head QA closure, or reject to send back for re-verification.',
     fields: ['verificationReviewComment', 'qrmRequired', 'qrmReference', 'qrmOutcome'],
     primary: 'approve',
-    primaryLabel: 'Approve & forward to Closure',
+    primaryLabel: 'Approve & forward to final closure',
     secondary: { kind: 'transition', target: 'PENDING_VERIFICATION', label: 'Send back for re-verification' },
   },
+  PENDING_FINAL_CLOSURE: finalClosure('Close CAPA'),
 };
 
-const FREQ_OPTS = ['MONTHLY', 'QUARTERLY', 'SEMI_ANNUAL', 'ANNUAL'];
+const FREQ_OPTS = ['DAYS_30_60_90', 'MONTHLY', 'QUARTERLY', 'SEMI_ANNUAL', 'ANNUAL'];
+const FREQ_LABELS = { DAYS_30_60_90: '30, 60 and 90 days after closure', MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', SEMI_ANNUAL: 'Every half year', ANNUAL: 'Yearly' };
 
 // Stage 15A (Batch-6) — module-scoped cache so the 32-row catalogue is
 // fetched once per session rather than per-render. The hook below
@@ -339,6 +344,7 @@ const FieldEditor = ({ name, form, setForm }) => {
 };
 
 const CapaStagePanel = ({ record, onUpdated }) => {
+  const closingDays = useClosingDays('CAPA');
   const { user: currentUser } = useAuth();
   const status = record?.status;
   const live   = liveActions(record, STAGE_DESCRIPTORS[status]);
@@ -353,8 +359,8 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   const [savingDraft, setSavingDraft] = useState(false);
 
   // Closure dialog state — Head QA picks frequency + count when closing.
-  const [freq, setFreq]       = useState('QUARTERLY');
-  const [count, setCount]     = useState(4);
+  const [freq, setFreq]       = useState('DAYS_30_60_90');
+  const [count, setCount]     = useState(3);
 
   const [deptComments, setDeptComments] = useState([]);
   const draftFields = useDraftFields('capa', record, status === 'DRAFT');
@@ -405,7 +411,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
              'Effectiveness Assessment'}
           </Typography>
           {record.assessmentFrequency && (
-            <Chip size="small" label={record.assessmentFrequency} />
+            <Chip size="small" label={FREQ_LABELS[record.assessmentFrequency] || record.assessmentFrequency} />
           )}
           {record.assessmentCount > 0 && (
             <Chip size="small" label={`${record.assessmentCount} cycle(s)`} />
@@ -445,14 +451,14 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   const ageDays = record?.createdAt
     ? Math.floor((Date.now() - new Date(record.createdAt).getTime()) / (24 * 3600 * 1000))
     : null;
-  const isLate = ageDays != null && ageDays > 30;
+  const isLate = ageDays != null && closingDays != null && ageDays > closingDays;
   const extApproved = (record?.targetDateExtensionStatus || '').toUpperCase() === 'APPROVED';
   const showSlaWarning = isLate && !isPostClosure && !extApproved;
 
   // Special: PENDING_VERIFICATION_REVIEW → CLOSED is the Head QA's closure
   // moment where they ALSO pick the assessment frequency + count.
   const isClosingMoment = live.edited ? live.next === 'CLOSED'
-                                      : status === 'PENDING_VERIFICATION_REVIEW';
+                                      : status === 'PENDING_FINAL_CLOSURE';
 
   // Fields this stage must fill before it can forward (mirrors the
   // backend StageRequiredFields check).
@@ -534,7 +540,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         };
         if (isClosingMoment && (action === 'approve' || action === 'close')) {
           payload.assessmentFrequency = freq;
-          payload.assessmentCount = Number(count) || 0;
+          payload.assessmentCount = freq === 'DAYS_30_60_90' ? 3 : Number(count) || 0;
         }
         // Round-4 G5: at Head QA the workflow Remark IS the Approval Comment.
         if (status === 'PENDING_HEAD_QA' && (action === 'approve' || action === 'close')) {
@@ -606,8 +612,10 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     { key: 'PENDING_HEAD_QA',             title: 'Approval by Head QA' },
     { key: 'PENDING_ATTACHMENTS',         title: 'Department Attachments',
       optional: true, skipReason: !deptComments.some((c) => c.actionRequired) ? 'No dept flagged Action Required' : null },
+    { key: 'PENDING_CLOSURE', title: CLOSURE_START.title },
     { key: 'PENDING_VERIFICATION',        title: 'Verification (Add)' },
     { key: 'PENDING_VERIFICATION_REVIEW', title: 'Verification Review' },
+    { key: 'PENDING_FINAL_CLOSURE', title: 'Final Closure' },
     { key: 'CLOSED',                      title: 'Closed' },
   ], record);
   const capaCurrentIdx = CAPA_STAGES.findIndex((s) => s.key === status);
@@ -657,7 +665,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
 
       {showSlaWarning && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          This CAPA is <strong>{ageDays} days old</strong> — past the 30-day SLA.
+          This CAPA is <strong>{ageDays} days old</strong>; the limit is {closingDays} days.
           Closure is blocked until a target-date extension is approved. {EXTENSION_APPROVERS_NOTE}
         </Alert>
       )}
@@ -756,25 +764,23 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         <Grid container spacing={2} sx={{ mb: 2 }}>
           <Grid item xs={12}>
             <Alert severity="info">
-              Approving this verification closes the CAPA. Pick the
-              effectiveness-assessment schedule — the system will seed
-              that many cycles starting from the closure date.
+              This closes the CAPA. Choose when its effectiveness is checked, counted from today.
             </Alert>
           </Grid>
           <Grid item xs={6}>
             <TextField label="Assessment Frequency" select fullWidth value={freq}
                        onChange={(e) => setFreq(e.target.value)}>
               {FREQ_OPTS.map((c) => (
-                <MenuItem key={c} value={c}>{c.replace('_', ' ')}</MenuItem>
+                <MenuItem key={c} value={c}>{FREQ_LABELS[c]}</MenuItem>
               ))}
             </TextField>
           </Grid>
-          <Grid item xs={6}>
+          {freq !== 'DAYS_30_60_90' && <Grid item xs={6}>
             <TextField label="Assessment Count" type="number" fullWidth value={count}
                        onChange={(e) => setCount(e.target.value)}
                        inputProps={{ min: 0, max: 24, autoComplete: 'off' }}
                        helperText="0 = no effectiveness check; record stays at CLOSED" />
-          </Grid>
+          </Grid>}
         </Grid>
       )}
 

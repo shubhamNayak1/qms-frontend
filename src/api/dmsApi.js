@@ -123,6 +123,8 @@ export const closeCopyApi = (c, data) => apiClient.post(`/api/v1/dms/copies/${c.
 export const replaceCopyApi = (c, data) =>
   apiClient.post(`/api/v1/dms/copies/${c.id}/replace`, data, { responseType: 'blob', ...sign('Replace a copy', c.copyNumber) });
 // { quantity*, department, location, reason* }
+export const reprintCopyApi = (c, data) =>
+  apiClient.post(`/api/v1/dms/copies/${c.id}/reprint`, data, { responseType: 'blob', ...sign('Print a copy again', c.copyNumber) });
 export const askForCopyApi = (id, data, ref) => apiClient.post(`/api/v1/dms/documents/${id}/copy-requests`, data, sign('Ask for a controlled copy', ref));
 export const getCopyRequestsApi = (own) => apiClient.get('/api/v1/dms/copy-requests', { params: { own } });
 export const declineCopyRequestApi = (r, reason) =>

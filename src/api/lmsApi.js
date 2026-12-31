@@ -89,7 +89,7 @@ export const getCertificatesByUserApi      = (userId)            => apiClient.ge
 export const getCertificateByNumberApi     = (certificateNumber) => apiClient.get(`/api/v1/lms/certificates/number/${certificateNumber}`);
 export const getCertificateByEnrollmentApi = (enrollmentId)      => apiClient.get(`/api/v1/lms/certificates/enrollment/${enrollmentId}`);
 export const downloadCertificateApi        = (id)                => apiClient.get(`/api/v1/lms/certificates/${id}/pdf`, { responseType: 'blob' });
-export const revokeCertificateApi          = (id)                => apiClient.post(`/api/v1/lms/certificates/${id}/revoke`);
+export const revokeCertificateApi          = (id, reason)        => apiClient.post(`/api/v1/lms/certificates/${id}/revoke`, null, { params: { reason } });
 
 // ── Compliance Dashboard ──────────────────────────────────────────────────────
 export const getLmsComplianceDashboardApi = () => apiClient.get('/api/v1/lms/compliance/dashboard');
@@ -100,3 +100,28 @@ export const exportLmsComplianceCsvApi = (params) =>
 
 export const getUserComplianceScoreApi = (userId) =>
   apiClient.get(`/api/v1/lms/compliance/user/${userId}/score`);
+
+// ── Training planning: job roles, yearly needs, calendar, trainers, classrooms ──
+const PLAN = '/api/v1/lms/plan';
+export const getPlanRightsApi   = ()              => apiClient.get(`${PLAN}/rights`);
+export const getPlanPeopleApi   = ()              => apiClient.get(`${PLAN}/people`);
+export const getJobRolesApi     = ()              => apiClient.get(`${PLAN}/job-roles`);
+export const getJobRoleApi      = (id)            => apiClient.get(`${PLAN}/job-roles/${id}`);
+export const saveJobRoleApi     = (id, data)      => (id
+  ? apiClient.put(`${PLAN}/job-roles/${id}`, data, { esignMeaning: `Change job role: ${data.title}` })
+  : apiClient.post(`${PLAN}/job-roles`, data, { esignMeaning: `New job role: ${data.title}` }));
+export const assignJobRoleApi   = (id)            => apiClient.post(`${PLAN}/job-roles/${id}/assign`, null, { esignMeaning: 'Assign the missing training' });
+export const getNeedsApi        = (year)          => apiClient.get(`${PLAN}/needs`, { params: { year } });
+export const addNeedsApi        = (data)          => apiClient.post(`${PLAN}/needs`, data, { esignMeaning: 'Add yearly training need' });
+export const decideNeedApi      = (id, approve, note) => apiClient.post(`${PLAN}/needs/${id}/decision`, { approve, note }, { esignMeaning: approve ? 'Approve training need' : 'Decline training need' });
+export const getTrainersApi     = (programId)     => apiClient.get(`${PLAN}/trainers`, { params: { programId } });
+export const saveTrainerApi     = (id, data)      => (id
+  ? apiClient.put(`${PLAN}/trainers/${id}`, data, { esignMeaning: 'Change qualified trainer' })
+  : apiClient.post(`${PLAN}/trainers`, data, { esignMeaning: 'Add qualified trainer' }));
+export const recordCoachingApi  = (enrollmentId, note) => apiClient.post(`${PLAN}/enrollments/${enrollmentId}/coached`, { note }, { esignMeaning: 'One-to-one session held' });
+export const downloadTrainingRecordApi = (userId) => apiClient.get(`${PLAN}/records/${userId}/pdf`, { responseType: 'blob' });
+export const getClassroomsApi   = (activeOnly = true) => apiClient.get('/api/v1/lms/classrooms', { params: { activeOnly } });
+export const saveClassroomApi   = (id, data)      => (id
+  ? apiClient.put(`/api/v1/lms/classrooms/${id}`, data, { esignMeaning: `Change classroom: ${data.name}` })
+  : apiClient.post('/api/v1/lms/classrooms', data, { esignMeaning: `New classroom: ${data.name}` }));
+export const getTrainingMonthApi = (year, month)  => apiClient.get('/api/v1/lms/calendar/month', { params: { year, month } });

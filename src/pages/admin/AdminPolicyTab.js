@@ -315,8 +315,9 @@ const AdminPolicyTab = () => {
 
       <Alert severity="info" variant="outlined">
         <Typography variant="body2">
-          Target closure days are stored here but workflows don't read them yet: each record type still
-          uses its built-in due-date limit until the workflow services are switched over.
+          The maximum days set the target date of a new record. After that many days a record closes only
+          with an approved target-date extension. Change Control gets its date from the risk level instead.
+          Extensions follow fixed rules: at most three for a Deviation, two for every other type.
         </Typography>
       </Alert></>}
 

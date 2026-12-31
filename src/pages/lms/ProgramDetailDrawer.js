@@ -248,6 +248,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
               <InfoRow label="Duration"    value={program.estimatedDurationMinutes ? `${program.estimatedDurationMinutes} min` : null} />
               <InfoRow label="Cert Validity" value={program.certificateValidityYears ? `${program.certificateValidityYears} yr(s)` : null} />
               <InfoRow label="Deadline"    value={program.completionDeadlineDays ? `${program.completionDeadlineDays} days` : null} />
+              <InfoRow label="Repeated"    value={program.refresherIntervalMonths ? `Every ${program.refresherIntervalMonths} months` : null} />
               <InfoRow label="Exam"        value={program.examEnabled ? `Enabled · Pass ${program.passScore}% · Max ${program.maxAttempts} attempts` : 'No Exam'} />
               <InfoRow label="Tags"        value={program.tags} />
               {program.description && (
@@ -286,7 +287,7 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
                         secondary={
                           <Typography variant="caption" color="text.secondary">
                             {[s.startTime, s.endTime].filter(Boolean).join(' – ')}
-                            {s.venue ? ` · ${s.venue}` : ''}
+                            {[s.classroomName, s.venue].filter(Boolean).map((x) => ` · ${x}`).join('')}
                             {s.trainerName ? ` · ${s.trainerName}` : ''}
                             {s.presentCount ? ` · ${s.presentCount} present` : ''}
                           </Typography>
