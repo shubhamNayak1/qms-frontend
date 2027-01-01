@@ -55,6 +55,7 @@ import WriteDialog from './WriteDialog';
 import PdfDialog from './PdfDialog';
 import RelatedTab from './RelatedTab';
 import ReadingTab from './ReadingTab';
+import NotReady from './NotReady';
 import { AskChangeDialog } from './ChangeViews';
 import ReadConfirmDialog from './ReadConfirmDialog';
 import DocumentViewer from './DocumentViewer';
@@ -238,6 +239,7 @@ const WorkflowDialog = ({ open, onClose, actionKey, onConfirm, busy, error, doc 
             sx={{ mb: act.commentLabel ? 2 : 0 }}
           />
         )}
+        {actionKey === 'publish' && <NotReady doc={doc} scheduling={scheduling} />}
         {act.commentLabel && (
           <TextField
             label={reviewing && actionKey === 'approve' ? 'Review comments (optional)' : act.commentLabel}
@@ -582,6 +584,11 @@ const DocumentDetailDrawer = ({ open, onClose, docId, startTab, onUpdated, onOpe
             {can('history') && doc.newVersionProblem && doc.status === 'EFFECTIVE' && (
               <Alert severity="info" sx={{ mx: 2.5, mt: 1.5 }}>{doc.newVersionProblem}</Alert>
             )}
+            {doc.readersAsked > 0 && (
+              <Alert severity={doc.readersDone < doc.readersAsked ? 'warning' : 'success'} sx={{ mx: 2.5, mt: 1.5 }}>
+                {doc.readersDone} of {doc.readersAsked} {doc.readersAsked === 1 ? 'person has' : 'people have'} read this version. Everyone on the reading list can read it before it is effective.
+              </Alert>
+            )}
             {doc.readRequired && (doc.readAcknowledgedAt ? (
               <Alert severity="success" sx={{ mx: 2.5, mt: 1.5 }}>You confirmed reading this version on {formatDate(doc.readAcknowledgedAt)}.</Alert>
             ) : (
@@ -589,7 +596,7 @@ const DocumentDetailDrawer = ({ open, onClose, docId, startTab, onUpdated, onOpe
                      action={doc.readLogId && (
                        <Button color="inherit" size="small" onClick={() => askToConfirm(doc.readLogId)}>Confirm reading</Button>
                      )}>
-                {doc.readDueOn ? `Please read this version and confirm it by ${fmtDocDate(doc.readDueOn)}.`
+                {doc.readDueOn ? `Please read this version and confirm it by ${fmtDocDate(doc.readDueOn)}.${doc.status === 'APPROVED' ? ' It is not in use yet; the current version still applies.' : ''}`
                   : doc.readLogId ? 'You have not confirmed reading this version.' : 'Controlled document: read it, then confirm.'}
               </Alert>
             ))}
