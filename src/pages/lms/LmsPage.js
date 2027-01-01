@@ -21,7 +21,7 @@ import { ROUTES } from '../../utils/constants';
 import {
   getProgramsApi, getEnrollmentsApi, getLmsComplianceDashboardApi,
   getCertificatesApi, exportLmsComplianceCsvApi,
-  getPlanRightsApi, downloadTrainingRecordApi,
+  getPlanRightsApi, getChecksApi, askPracticalCheckApi, downloadTrainingRecordApi,
   getMyEnrollmentsApi, getCertificatesByUserApi, getExamsToMarkApi, downloadCertificateApi,
 } from '../../api/lmsApi';
 import { getTeamTrainingApi } from '../../api/dashboardTileApi';
@@ -44,6 +44,8 @@ import ExamMarking         from './ExamMarking';
 import CalendarView        from './CalendarView';
 import PlanningView        from './PlanningView';
 import CoachingDialog      from './CoachingDialog';
+import ChecksView          from './ChecksView';
+import EarlierView         from './EarlierView';
 import { downloadBlob } from '../../api/qmsReportsApi';
 
 // ── Tab routing ───────────────────────────────────────────────────────────────
@@ -53,12 +55,14 @@ import { downloadBlob } from '../../api/qmsReportsApi';
 const VIEWS = [
   { key: 'my',           label: 'My training',  path: ROUTES.LMS_MY,           need: 'all' },
   { key: 'team',         label: 'My team',      path: ROUTES.LMS_TEAM,         need: 'hod' },
+  { key: 'checks',       label: 'Checks',       path: ROUTES.LMS_CHECKS,       need: 'checker' },
   { key: 'compliance',   label: 'Compliance',   path: ROUTES.LMS_COMPLIANCE,   need: 'manager', table: 2 },
   { key: 'programs',     label: 'Programs',     path: ROUTES.LMS_PROGRAMS,     need: 'all',     table: 0 },
   { key: 'enrollments',  label: 'Assignments',  path: ROUTES.LMS_ENROLLMENTS,  need: 'manager', table: 1 },
   { key: 'marking',      label: 'Exams to mark', path: ROUTES.LMS_MARKING,     need: 'manager' },
   { key: 'certificates', label: 'Certificates', path: ROUTES.LMS_CERTIFICATES, need: 'manager', table: 3 },
   { key: 'calendar',     label: 'Calendar',     path: ROUTES.LMS_CALENDAR,     need: 'all' },
+  { key: 'earlier',      label: 'Earlier and outside', path: ROUTES.LMS_EARLIER, need: 'all' },
   { key: 'planning',     label: 'Planning',     path: ROUTES.LMS_PLANNING,     need: 'planner' },
 ];
 const pathToView = (pathname) =>
@@ -113,6 +117,7 @@ const normEnrollment = (e) => ({
   maxAttempts:      e.maxAttempts,
   attemptsUsed:     e.attemptsUsed,
   coachingOpen:     e.coachingOpen,
+  examPassed:       e.examPassed,
   examEnabled:      e.examEnabled || e.programExamEnabled || false,
   note:             e.status === 'CANCELLED' ? [e.cancelReason, e.cancelledByName].filter(Boolean).join(' · ')
                   : e.status === 'WAIVED' ? [e.waiverReason, e.waivedByName].filter(Boolean).join(' · ')
@@ -162,6 +167,7 @@ const LmsPage = () => {
   const [pendingCount, setPendingCount] = useState(null);
   const [toMark, setToMark] = useState(null);
   const [canPlan, setCanPlan] = useState(null);
+  const [checks, setChecks] = useState(null);       // trainings that wait for a check by me
   const [coaching, setCoaching] = useState(null);   // the assignment
 
   const [includeDisabled, setIncludeDisabled] = useState(false);
@@ -249,6 +255,7 @@ const LmsPage = () => {
     if (user?.id) getCertificatesByUserApi(user.id).then(({ data }) => { const d = data?.data; setMyCerts(Array.isArray(d) ? d : d?.content || []); }).catch(() => setMyCerts([]));
     getTeamTrainingApi().then(({ data }) => setTeam(data?.data || { isHod: false })).catch(() => setTeam({ isHod: false }));
     getPlanRightsApi().then(({ data }) => setCanPlan(!!data?.data?.plan)).catch(() => setCanPlan(false));
+    getChecksApi().then(({ data }) => setChecks(data?.data || [])).catch(() => setChecks([]));
     if (!isOversight) { setDash(null); setCanManage(false); return; }
     getLmsComplianceDashboardApi()
       .then(({ data }) => {
@@ -264,13 +271,14 @@ const LmsPage = () => {
 
   const visibleViews = VIEWS.filter((v) => v.need === 'all'
     || (v.need === 'hod' && team?.isHod)
+    || (v.need === 'checker' && (checks?.length > 0 || canPlan || team?.isHod))
     || (v.need === 'planner' && (canPlan || team?.isHod))
     || (v.need === 'manager' && canManage));
   // A view the user can't use (e.g. an old bookmark) falls back to My training.
   useEffect(() => {
-    if (canManage === null || team === null || canPlan === null) return;
+    if (canManage === null || team === null || canPlan === null || checks === null) return;
     if (!visibleViews.some((v) => v.key === view.key)) navigate(ROUTES.LMS_MY, { replace: true });
-  }, [canManage, canPlan, team, view.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canManage, canPlan, team, checks, view.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setError(null); }, [view.key]);
 
@@ -288,6 +296,8 @@ const LmsPage = () => {
   const trainingRecord = (id, name) => downloadTrainingRecordApi(id)
     .then((res) => downloadBlob(res, `Training record ${name}.pdf`))
     .catch(() => setError('The training record could not be made.'));
+  const askCheck = (e) => askPracticalCheckApi(e.id).then(fetchPersonal)
+    .catch((err) => { if (!err.esignCancelled) setError(err.response?.data?.message || 'That did not work. Please try again.'); });
   const openExam = (row) => { setExamEnrollment(row); setExamOpen(true); };
 
   // ── Program columns ──────────────────────────────────────────────────────────
@@ -368,7 +378,7 @@ const LmsPage = () => {
     {
       field: 'actions', headerName: '', minWidth: 100, align: 'right',
       renderCell: (r) => {
-        const examReady = r.userId === user?.id && r.examEnabled && r.status === 'IN_PROGRESS' && !r.coachingOpen;   // an exam is taken by the trainee alone
+        const examReady = r.userId === user?.id && r.examEnabled && r.status === 'IN_PROGRESS' && !r.coachingOpen && !r.examPassed;   // an exam is taken by the trainee alone
         const complianceActive = ['IN_PROGRESS','PENDING_REVIEW','PENDING_HR_REVIEW','PENDING_QA_APPROVAL'].includes(r.status);
         return (
           <Box sx={{ display: 'flex', gap: 0.25 }}>
@@ -461,7 +471,7 @@ const LmsPage = () => {
 
   // Which views this person gets depends on three calls (manager?, HOD
   // team, own training); show the page's shape until all have answered.
-  if (canManage === null || canPlan === null || team === null || mine === null) {
+  if (canManage === null || canPlan === null || team === null || mine === null || checks === null) {
     return (
       <Box>
         <PageHeader title="Training" breadcrumbs={[{ label: 'Dashboard', href: ROUTES.DASHBOARD }, { label: 'Training' }]} />
@@ -477,6 +487,8 @@ const LmsPage = () => {
         subtitle={view.key === 'team' ? 'How your department is keeping up with its training.'
           : view.key === 'compliance' ? 'Site-wide training compliance and where the gaps are.'
           : view.key === 'my' ? 'Training assigned to you, what is due next, and your certificates.'
+          : view.key === 'checks' ? 'Trainings where you confirm that a person can do the work, or that HR and QA sign off.'
+          : view.key === 'earlier' ? 'Training done elsewhere or before this system was used.'
           : view.key === 'calendar' ? 'Training sessions day by day.'
           : view.key === 'planning' ? 'Who needs which training, who may give it and where.'
           : 'Training programs, assignments and certificates.'}
@@ -508,6 +520,7 @@ const LmsPage = () => {
                      value: v.key, label: v.label,
                      count: v.key === 'my' && mine ? mine.filter((e) => !['COMPLETED', 'WAIVED', 'CANCELLED', 'EXPIRED', 'RETRAINING'].includes(e.status)).length
                           : v.key === 'compliance' && pendingCount != null ? pendingCount
+                          : v.key === 'checks' && checks?.length ? checks.length
                           : v.key === 'marking' && toMark ? toMark : undefined,
                      tone: v.key === 'my' && mine?.some((e) => dueMeta(e.dueDate, e.status)?.overdue) ? 'alert' : undefined,
                    }))} />
@@ -518,10 +531,12 @@ const LmsPage = () => {
       {view.key === 'my' && (
         <MyTrainingView enrollments={(mine || []).map((e) => ({ ...e, progress: e.progressPercent }))}
                         certificates={myCerts} onDownloadCertificate={downloadCertificate}
-                        onOpenCompliance={openCompliance} onOpenExam={openExam} onOpenMaterials={setStudying} />
+                        onOpenCompliance={openCompliance} onOpenExam={openExam} onOpenMaterials={setStudying} onAskCheck={askCheck} />
       )}
       {view.key === 'marking' && canManage && <ExamMarking onMarked={refreshAll} />}
       {view.key === 'team' && <TeamTrainingView data={team} onCoach={setCoaching} onRecord={(m) => trainingRecord(m.id, m.name)} />}
+      {view.key === 'checks' && <ChecksView rows={checks} onOpenReview={openCompliance} onChanged={refreshAll} />}
+      {view.key === 'earlier' && <EarlierView canPlan={!!canPlan} />}
       {view.key === 'calendar' && <CalendarView onOpenProgram={openDetail} />}
       {view.key === 'planning' && (canPlan || team?.isHod) && <PlanningView canPlan={canPlan} />}
       {view.key === 'compliance' && (

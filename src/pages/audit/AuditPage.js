@@ -24,6 +24,8 @@ import {
   CompareArrows  as CompareIcon,
   PlayArrow      as StartIcon,
   CheckCircle    as CompleteIcon,
+  Checklist      as ChecklistIcon,
+  PictureAsPdf   as PdfIcon,
   Cancel         as CancelIcon,
   Warning        as OverdueIcon,
   FactCheckOutlined as FindingsIcon,
@@ -39,12 +41,14 @@ import { Segmented, UI } from '../../components/ui';
 import {
   AuditProgramme, TrailSummary, TypeChip, AuditStatusChip, AUDIT_TYPE_META,
 } from './AuditViews';
+import { downloadBlob } from '../../api/qmsReportsApi';
 import FindingsDialog from './FindingsDialog';
+import AuditWorkDialog from './AuditWorkDialog';
 import TrailReviews, { SignReviewDialog } from './TrailReviews';
 import {
   searchAuditLogsApi, exportAuditCsvApi,
   getAuditStatsApi,
-  getQmsAuditsApi,
+  getQmsAuditsApi, getAuditReportApi,
   createQmsAuditApi,
   updateQmsAuditApi,
   startQmsAuditApi,
@@ -478,6 +482,7 @@ const AuditPage = () => {
   const [actionBusy,     setActionBusy]     = useState({});
   const [dialogOpen,     setDialogOpen]     = useState(false);
   const [editAudit,      setEditAudit]      = useState(null);
+  const [workOf,         setWorkOf]         = useState(null);   // audit whose checklist is open
   const [completeOpen,   setCompleteOpen]   = useState(false);
   const [completeTarget, setCompleteTarget] = useState(null);
   const [findingsOf, setFindingsOf] = useState(null);   // the audit whose findings are open
@@ -610,6 +615,9 @@ const AuditPage = () => {
       showToast(err.response?.data?.message || 'Start failed.', 'error');
     } finally { setBusy(audit.id, false); }
   };
+
+  const printReport = (a) => getAuditReportApi(a.id).then((res) => downloadBlob(res, `${a.recordNumber || 'audit'}.pdf`))
+    .catch(() => showToast('The report could not be made.', 'error'));
 
   const openComplete = (audit) => { setCompleteTarget(audit); setCompleteOpen(true); };
 
@@ -897,6 +905,16 @@ const AuditPage = () => {
                                     </IconButton>
                                   </Tooltip>
                                 )}
+                                {!row.disabled && (
+                                  <Tooltip title="Checklist and files">
+                                    <IconButton size="small" color="primary" aria-label={`Checklist and files of ${row.title}`} onClick={() => setWorkOf(row)}>
+                                      <ChecklistIcon fontSize="small" />
+                                    </IconButton>
+                                  </Tooltip>
+                                )}
+                                <Tooltip title="Audit report (PDF)">
+                                  <IconButton size="small" aria-label={`Report of ${row.title}`} onClick={() => printReport(row)}><PdfIcon fontSize="small" /></IconButton>
+                                </Tooltip>
                                 {/* Start */}
                                 {canStart && (
                                   <Tooltip title="Start Audit">
@@ -1217,6 +1235,8 @@ const AuditPage = () => {
         audit={completeTarget}
         busy={completeTarget ? !!actionBusy[completeTarget.id] : false}
       />
+
+      <AuditWorkDialog audit={workOf} canWork={canRun} onClose={() => setWorkOf(null)} onReport={printReport} />
 
       <FindingsDialog audit={findingsOf} canRecord={canRun} onClose={() => setFindingsOf(null)}
                       onChanged={() => { fetchAudits(auditPage, auditRpp); fetchAllAudits(); }} />

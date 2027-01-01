@@ -31,6 +31,8 @@ export const ROUTES = {
   LMS_CERTIFICATES: '/lms/certificates',
   LMS_CALENDAR:     '/lms/calendar',
   LMS_PLANNING:     '/lms/planning',
+  LMS_CHECKS:       '/lms/checks',
+  LMS_EARLIER:      '/lms/earlier',
   REPORTS: '/reports',
   AUDIT: '/audit',
   // 2026-10-09 — Admin module (Phase 1). Replaces the three ex-top-level

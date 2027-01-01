@@ -251,6 +251,12 @@ const ProgramDetailDrawer = ({ open, onClose, programId, onUpdated, canManage })
               <InfoRow label="Repeated"    value={program.refresherIntervalMonths ? `Every ${program.refresherIntervalMonths} months` : null} />
               <InfoRow label="Exam"        value={program.examEnabled ? `Enabled · Pass ${program.passScore}% · Max ${program.maxAttempts} attempts` : 'No Exam'} />
               <InfoRow label="Tags"        value={program.tags} />
+              {program.practicalTasks && (
+                <Box sx={{ mb: 2 }}>
+                  <Typography variant="caption" color="text.secondary">Tasks of the practical check</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{program.practicalTasks}</Typography>
+                </Box>
+              )}
               {program.description && (
                 <Box sx={{ mt: 1, mb: 1.5 }}>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.25 }}>Description</Typography>

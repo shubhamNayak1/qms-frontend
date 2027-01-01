@@ -33,7 +33,7 @@ const TERMINAL_BANNERS = {
 };
 
 // Statuses after closure (CAPA effectiveness checks) count as "closed".
-const POST_CLOSURE = new Set(['EFFECTIVENESS_PENDING', 'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED']);
+const POST_CLOSURE = new Set(['EFFECTIVENESS_PENDING', 'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED', 'EFFECTIVENESS_FAILED']);
 
 const WorkflowStageStepper = ({ moduleKey, status, record }) => {
   const stages = liveStages(getWorkflowStages(moduleKey), record);

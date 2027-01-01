@@ -2,18 +2,18 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box, Typography, Button, IconButton, Tooltip, Alert, Chip, Stack,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField,
-  FormControlLabel, Switch, Divider, LinearProgress, MenuItem,
+  Divider, LinearProgress, MenuItem, Autocomplete, Link,
 } from '@mui/material';
 import {
   Edit as EditIcon, Refresh as RefreshIcon,
   CheckCircle as ApproveIcon, Cancel as RejectIcon,
 } from '@mui/icons-material';
 import {
-  listCapaAssessmentsApi, submitCapaAssessmentApi, reviewCapaAssessmentApi,
+  getCapaFollowUpApi, raiseCapaFollowUpApi, listCapaAssessmentsApi, submitCapaAssessmentApi, reviewCapaAssessmentApi,
   getEcQuestionsApi, getEcAnswersApi, upsertEcAnswerApi,
 } from '../../api/qmsApi';
-import { formatDate, formatDateTime } from '../../utils/helpers';
-import { inWords } from '../../utils/helpers';
+import { formatDate, formatDateTime, inWords } from '../../utils/helpers';
+import { Link as RouterLink } from 'react-router-dom';
 
 /**
  * QmsCapaAssessmentsSection — post-closure CAPA effectiveness lifecycle.
@@ -31,7 +31,47 @@ import { inWords } from '../../utils/helpers';
  *   any row PENDING/REJECTED  → CAPA at EFFECTIVENESS_PENDING
  *   any row SUBMITTED         → CAPA at EFFECTIVENESS_REVIEW
  *   every row ACCEPTED        → CAPA at EFFECTIVENESS_VERIFIED (terminal)
+ *   accepted "not effective"  → stays at EFFECTIVENESS_REVIEW until QA raises a
+ *                               follow-up CAPA, then EFFECTIVENESS_FAILED (terminal)
  */
+/** Too early to fill in: the check is for a later day. */
+const early = (r) => r.status === 'PENDING' && !!r.dueDate && r.dueDate > new Date().toLocaleDateString('en-CA');
+
+/** QA says why the CAPA did not work and who fills in the next one. */
+const FollowUpDialog = ({ capaId, people, onClose, onRaised }) => {
+  const [reason, setReason] = useState('');
+  const [who, setWho] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      await raiseCapaFollowUpApi(capaId, { reason: reason.trim(), assignedToId: who.id });
+      onRaised();
+    } catch (err) {
+      setError(err.response?.data?.message || 'The CAPA could not be raised.');
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth PaperProps={{ component: 'form', autoComplete: 'off', onSubmit: save }}>
+      <DialogTitle>Raise follow-up CAPA</DialogTitle>
+      <DialogContent sx={{ pt: 2 }}>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        <TextField label="Why did the CAPA not work?" required multiline rows={4} fullWidth sx={{ mt: 1, mb: 2 }} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Autocomplete options={people} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id} value={who} onChange={(_, p) => setWho(p)}
+                      renderOption={(props, p) => <li {...props} key={p.id}>{p.name}</li>}
+                      renderInput={(params) => <TextField {...params} required label="Who fills in the new CAPA" />} />
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button type="submit" variant="contained" disabled={busy || !reason.trim() || !who}>{busy ? 'Saving…' : 'Raise CAPA'}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
 const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
   // Until the rights have loaded, show the buttons and let the server refuse.
   const canReview = rights ? rights.can.includes('QA_EFFECTIVENESS_REVIEW') : true;
@@ -40,11 +80,15 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState(null);
 
+  // After an accepted "not effective": the follow-up CAPA, or whether one is still needed
+  const [followUp, setFollowUp] = useState(null);
+  const [raising, setRaising]   = useState(false);
+
   // Submit dialog (responsible dept fills a cycle)
   const [submitRow, setSubmitRow]       = useState(null);
   const [actionText, setActionText]     = useState('');
   const [evidenceRef, setEvidenceRef]   = useState('');
-  const [isEffective, setIsEffective]   = useState(true);
+  const [isEffective, setIsEffective]   = useState('');
   const [submitSaving, setSubmitSaving] = useState(false);
   const [submitError, setSubmitError]   = useState(null);
 
@@ -69,7 +113,10 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
     setLoading(true); setError(null);
     try {
       const { data } = await listCapaAssessmentsApi(capaId);
-      setRows(data?.data || []);
+      const list = data?.data || [];
+      setRows(list);
+      const bad = list.some((r) => r.status === 'ACCEPTED' && r.isEffective === false);
+      setFollowUp(bad ? (await getCapaFollowUpApi(capaId)).data?.data : null);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load assessments.');
     } finally {
@@ -83,18 +130,18 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
     setSubmitRow(row);
     setActionText(row.actionObserved || '');
     setEvidenceRef(row.evidenceRef || '');
-    setIsEffective(row.isEffective ?? true);
+    setIsEffective(row.isEffective == null ? '' : row.isEffective ? 'YES' : 'NO');
     setSubmitError(null);
   };
 
   const handleSubmit = async () => {
-    if (!submitRow || !actionText.trim()) return;
+    if (!submitRow || !actionText.trim() || !isEffective) return;
     setSubmitSaving(true); setSubmitError(null);
     try {
       await submitCapaAssessmentApi(submitRow.id, {
         actionObserved: actionText.trim(),
         evidenceRef:    evidenceRef.trim() || null,
-        isEffective:    isEffective,
+        isEffective:    isEffective === 'YES',
       });
       setSubmitRow(null);
       await fetch();
@@ -185,7 +232,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
       <Box sx={{ display: 'flex', alignItems: 'center', mb: 1, gap: 0.5 }}>
         <Typography variant="caption" fontWeight={700} textTransform="uppercase"
                     letterSpacing={0.5} color="text.secondary" sx={{ flex: 1 }}>
-          Effectiveness Assessment Cycles
+          Effectiveness Checks
         </Typography>
         <Tooltip title="Refresh">
           <IconButton size="small" onClick={fetch}>
@@ -196,32 +243,28 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
 
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
 
-      {/* P1 · Batch-4 — "Not effective" flag. When any cycle has
-          isEffective = false (dept's own verdict) OR a REJECTED review
-          decision, the CAPA has evidence it didn't close the risk out;
-          TRackQS requires a follow-up CAPA. We surface the prompt here
-          instead of blocking anything — the follow-up is an admin
-          action (Create CAPA with parent linked), not a workflow gate. */}
-      {rows.some((r) => r.isEffective === false || r.reviewStatus === 'REJECTED') && (
-        <Alert severity="warning" sx={{ mb: 1 }}>
-          <Typography variant="body2" fontWeight={600}>
-            At least one cycle was found not effective.
-          </Typography>
-          <Typography variant="caption" color="text.secondary" display="block">
-            Open a follow-up CAPA with this record linked as the parent.
-            The in-record audit trail already captures the "not effective"
-            decision; the new CAPA documents the corrective path.
-          </Typography>
+      {followUp?.needed && (
+        <Alert severity="error" sx={{ mb: 1 }}
+               action={followUp.people?.length > 0 && <Button color="inherit" size="small" onClick={() => setRaising(true)}>Raise follow-up CAPA</Button>}>
+          This CAPA was found not effective. {followUp.people?.length > 0
+            ? 'It can finish when a follow-up CAPA is raised.' : 'QA has to raise a follow-up CAPA before it can finish.'}
         </Alert>
+      )}
+      {followUp?.capaId && (
+        <Alert severity="info" sx={{ mb: 1 }}>
+          This CAPA was not effective. Follow-up: <Link component={RouterLink} to={`/qms/capa?record=${followUp.capaId}`}>{followUp.number}</Link> ({inWords(followUp.status)})
+        </Alert>
+      )}
+      {raising && (
+        <FollowUpDialog capaId={capaId} people={followUp?.people || []} onClose={() => setRaising(false)}
+                        onRaised={async () => { setRaising(false); await fetch(); onUpdated?.(); }} />
       )}
 
       {loading && rows.length === 0 ? (
         <Typography variant="body2" color="text.secondary">Loading…</Typography>
       ) : rows.length === 0 ? (
         <Alert severity="info">
-          No effectiveness-assessment cycles are scheduled. Head QA chose
-          assessment_count = 0 at closure (or this CAPA was closed before
-          the effectiveness lifecycle was introduced).
+          No effectiveness checks are planned for this CAPA.
         </Alert>
       ) : (
         <Stack spacing={1}>
@@ -241,13 +284,15 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                         sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }} />
                 )}
                 <Typography variant="body2" fontWeight={600}>
-                  Cycle #{r.sequenceNo}
+                  Check {r.sequenceNo}
                   {r.dueDate && <Typography component="span" variant="caption"
                                             color="text.secondary" sx={{ ml: 0.5 }}>
                     · due {formatDate(r.dueDate)}
                   </Typography>}
                 </Typography>
                 <Chip size="small" label={inWords(r.status)} color={statusColor(r.status)} />
+                {r.isEffective != null && <Chip size="small" variant="outlined" color={r.isEffective ? 'success' : 'error'} label={r.isEffective ? 'Effective' : 'Not effective'} />}
+                {early(r) && canSubmit && <Typography variant="caption" color="text.secondary">can be filled in from {formatDate(r.dueDate)}</Typography>}
                 {r.completedByName && (
                   <Typography variant="caption" color="text.secondary">
                     by <strong>{r.completedByName}</strong>
@@ -256,10 +301,10 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                 )}
                 <Box sx={{ flex: 1 }} />
                 {/* Submit / re-submit (PENDING or REJECTED rows) */}
-                {canSubmit && (r.status === 'PENDING' || r.status === 'REJECTED') && (
+                {canSubmit && (r.status === 'PENDING' || r.status === 'REJECTED') && !early(r) && (
                   <Tooltip title={r.status === 'REJECTED'
-                      ? 'Re-submit this cycle (rejected by QA)'
-                      : 'Fill this assessment cycle'}>
+                      ? 'Fill in again (QA sent it back)'
+                      : 'Fill in this check'}>
                     <IconButton size="small" color="primary" onClick={() => openSubmit(r)}>
                       <EditIcon fontSize="small" />
                     </IconButton>
@@ -268,13 +313,13 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                 {/* QA review buttons (SUBMITTED rows) */}
                 {canReview && r.status === 'SUBMITTED' && (
                   <>
-                    <Tooltip title="Accept this cycle">
+                    <Tooltip title="Accept this check">
                       <IconButton size="small" color="success"
                                   onClick={() => openReview(r, 'ACCEPTED')}>
                         <ApproveIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title="Reject and request re-submission">
+                    <Tooltip title="Send back to the department">
                       <IconButton size="small" color="error"
                                   onClick={() => openReview(r, 'REJECTED')}>
                         <RejectIcon fontSize="small" />
@@ -314,7 +359,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
       <Dialog open={!!submitRow} onClose={() => setSubmitRow(null)} maxWidth="sm" fullWidth
               PaperProps={{ component: 'form', autoComplete: 'off',
                             onSubmit: (e) => { e.preventDefault(); handleSubmit(); } }}>
-        <DialogTitle>Cycle #{submitRow?.sequenceNo} — submit assessment</DialogTitle>
+        <DialogTitle>Check {submitRow?.sequenceNo}: what did you find?</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           {submitError && <Alert severity="error" sx={{ mb: 2 }}>{submitError}</Alert>}
           <TextField label="Action Observed" required multiline rows={4} fullWidth
@@ -325,16 +370,17 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                      value={evidenceRef} onChange={(e) => setEvidenceRef(e.target.value)}
                      placeholder="DMS document #, photo file, etc."
                      sx={{ mb: 1 }} inputProps={{ autoComplete: 'off' }} />
-          <FormControlLabel
-            control={<Switch checked={isEffective}
-                              onChange={(e) => setIsEffective(e.target.checked)} />}
-            label={isEffective ? 'CAPA is effective for this cycle' : 'CAPA is NOT effective'}
-          />
+          <TextField select required fullWidth label="Is the CAPA effective?" value={isEffective} sx={{ mt: 1 }}
+                     onChange={(e) => setIsEffective(e.target.value)}
+                     helperText={isEffective === 'NO' ? 'If QA agrees, a follow-up CAPA has to be raised.' : undefined}>
+            <MenuItem value="YES">Yes, it works</MenuItem>
+            <MenuItem value="NO">No, it is not effective</MenuItem>
+          </TextField>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setSubmitRow(null)} disabled={submitSaving}>Cancel</Button>
           <Button type="submit" variant="contained"
-                  disabled={submitSaving || !actionText.trim()}>
+                  disabled={submitSaving || !actionText.trim() || !isEffective}>
             {submitSaving ? 'Submitting…' : 'Submit'}
           </Button>
         </DialogActions>
@@ -345,14 +391,16 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
               PaperProps={{ component: 'form', autoComplete: 'off',
                             onSubmit: (e) => { e.preventDefault(); handleReview(); } }}>
         <DialogTitle>
-          Cycle #{reviewRow?.sequenceNo} — {reviewDecision === 'ACCEPTED' ? 'accept' : 'reject'}
+          Check {reviewRow?.sequenceNo}: {reviewDecision === 'ACCEPTED' ? 'accept' : 'send back'}
         </DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           {reviewError && <Alert severity="error" sx={{ mb: 2 }}>{reviewError}</Alert>}
-          <Alert severity={reviewDecision === 'ACCEPTED' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+          <Alert severity={reviewDecision === 'ACCEPTED' && reviewRow?.isEffective !== false ? 'success' : 'warning'} sx={{ mb: 2 }}>
             {reviewDecision === 'ACCEPTED'
-              ? 'Accepting this cycle locks the dept submission. When every cycle is ACCEPTED, the CAPA reaches EFFECTIVENESS_VERIFIED.'
-              : 'Rejecting sends the cycle back to the responsible department for re-submission.'}
+              ? (reviewRow?.isEffective === false
+                ? 'The department says the CAPA is not effective. If you accept this, a follow-up CAPA has to be raised before this CAPA can finish.'
+                : 'The answer of the department can then no longer be changed. The CAPA is verified when all checks are accepted.')
+              : 'The department gets the check back and fills it in again.'}
           </Alert>
 
           {/* Stage 15A (Batch-5) — 12-point EC questionnaire. Accept is
@@ -406,7 +454,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                   })}
                   {!ecComplete && !ecLoading && (
                     <Alert severity="warning" sx={{ mt: 1 }}>
-                      Answer every question (Yes / No / N/A) before accepting this cycle.
+                      Answer every question (Yes / No / N/A) before you accept this check.
                     </Alert>
                   )}
                 </Stack>
@@ -424,7 +472,7 @@ const QmsCapaAssessmentsSection = ({ capaId, onUpdated, rights }) => {
                   color={reviewDecision === 'ACCEPTED' ? 'success' : 'error'}
                   disabled={reviewSaving || !reviewComment.trim()
                             || (reviewDecision === 'ACCEPTED' && !ecComplete)}>
-            {reviewSaving ? 'Saving…' : (reviewDecision === 'ACCEPTED' ? 'Accept' : 'Reject')}
+            {reviewSaving ? 'Saving…' : (reviewDecision === 'ACCEPTED' ? 'Accept' : 'Send back')}
           </Button>
         </DialogActions>
       </Dialog>

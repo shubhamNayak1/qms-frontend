@@ -222,4 +222,4 @@ export const attachmentProblem = (file) => {
 
 /** Finished for good: files stay readable but none can be added. A CAPA in its effectiveness phase still takes evidence. */
 export const takesNoMoreFiles = (status) =>
-  ['CLOSED', 'CANCELLED', 'DEVIATION_SPAWNED', 'EFFECTIVENESS_VERIFIED'].includes(status);
+  ['CLOSED', 'CANCELLED', 'DEVIATION_SPAWNED', 'EFFECTIVENESS_VERIFIED', 'EFFECTIVENESS_FAILED'].includes(status);

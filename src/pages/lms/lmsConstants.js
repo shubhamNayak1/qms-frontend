@@ -55,7 +55,7 @@ export const ENROLLMENT_STATUS_LABELS = {
 // ── Training Type ─────────────────────────────────────────────────────────────
 export const TRAINING_TYPE_COLORS  = { SCHEDULED: 'primary', SELF: 'info', INDUCTION: 'secondary' };
 export const TRAINING_TYPE_LABELS  = { SCHEDULED: 'Scheduled', SELF: 'Self-Paced', INDUCTION: 'Induction' };
-export const TRAINING_SUBTYPE_LABELS = { TEMPORARY: 'Temporary', REGULAR: 'Regular', REFRESHER: 'Refresher', OJT: 'OJT' };
+export const TRAINING_SUBTYPE_LABELS = { TEMPORARY: 'Temporary', REGULAR: 'Regular', REFRESHER: 'Refresher', OJT: 'On the job' };
 
 // ── Certificate Status ────────────────────────────────────────────────────────
 export const CERT_STATUS_COLORS = { ACTIVE: 'success', EXPIRED: 'default', REVOKED: 'error' };
