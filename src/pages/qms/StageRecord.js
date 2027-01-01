@@ -107,7 +107,7 @@ export const STAGE_FIELDS = {
       ['complaintSubject', 'Subject'], ['complaintSource', 'Source'], ['complaintCategory', 'Category'],
       ['receivedDate', 'Received Date', 'date'], ['customerName', 'Customer / Vendor / Client Name'],
       ['customerCountry', 'Country'], ['productName', 'Product Name'], ['batchNumber', 'Batch Number'],
-      ['reportableToAuthority', 'Reportable to Authority', 'yn'], ['sampleReturned', 'Sample Returned', 'yn'],
+      ['reportableToAuthority', 'Reportable to Authority', 'yn'], ['authorityReportDue', 'Report to the authority by', 'date'], ['sampleReturned', 'Sample Returned', 'yn'],
       ['description', 'Detailed reason for the complaint', 'html']],
     PENDING_INVESTIGATION: [
       ['impactAssessment', 'Impact Assessment', 'html'], ['investigationFindings', 'Investigation Findings', 'html'],

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert, Autocomplete, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Switch, TextField, Typography,
 } from '@mui/material';
-import { getRegisterPeopleApi } from '../../../api/registersApi';
+import { getCapaOwnersApi, getRegisterPeopleApi } from '../../../api/registersApi';
+import { useAuth } from '../../../store/AuthContext';
 import { getCapasApi } from '../../../api/qmsApi';
 
 const call = (v, ...args) => (typeof v === 'function' ? v(...args) : v);
@@ -19,6 +20,27 @@ const PersonField = ({ value, onChange, ...rest }) => {
   }, []);
   return (
     <Autocomplete freeSolo size="small" options={names} value={value || ''} inputValue={value || ''} onInputChange={(_, v) => onChange(v)}
+                  renderInput={(params) => <TextField {...params} {...rest} />} />
+  );
+};
+
+/** People who may fill in and submit a CAPA; the signed-in person is proposed when they are one of them. */
+const CapaOwnerField = ({ value, onChange, ...rest }) => {
+  const { user } = useAuth();
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    let on = true;
+    getCapaOwnersApi().then(({ data }) => {
+      if (!on) return;
+      setList(data?.data || []);
+      if ((data?.data || []).some((p) => p.id === user?.id)) onChange(user.id);
+    }).catch(() => {});
+    return () => { on = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Autocomplete size="small" options={list} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+                  renderOption={(props, p) => <li {...props} key={p.id}>{p.name}</li>}
+                  value={list.find((p) => p.id === value) || null} onChange={(_, p) => onChange(p?.id ?? null)}
                   renderInput={(params) => <TextField {...params} {...rest} />} />
   );
 };
@@ -63,7 +85,7 @@ const RegisterForm = ({ title, subtitle, fields = [], row = {}, initial = {}, ed
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const shown = fields.filter((f) => !f.show || f.show(values));
+  const shown = fields.filter((f) => !f.show || f.show(values, row));
   const required = (f) => (typeof f.required === 'function' ? f.required(row, values) : !!f.required);
   const missing = shown.filter((f) => required(f) && blank(values[f.name]));
   const set = (name) => (v) => setValues((prev) => ({ ...prev, [name]: v }));
@@ -86,6 +108,7 @@ const RegisterForm = ({ title, subtitle, fields = [], row = {}, initial = {}, ed
     const onText = (e) => set(f.name)(e.target.value);
     if (f.type === 'switch') return <FormControlLabel control={<Switch checked={!!values[f.name]} onChange={(e) => set(f.name)(e.target.checked)} />} label={f.label} />;
     if (f.type === 'person') return <PersonField {...common} value={values[f.name]} onChange={set(f.name)} />;
+    if (f.type === 'capaOwner') return <CapaOwnerField {...common} value={values[f.name] || null} onChange={set(f.name)} />;
     if (f.type === 'capa') return <CapaField {...common} value={values[f.name] || null} onChange={set(f.name)} />;
     if (f.options) {
       const options = call(f.options, row);

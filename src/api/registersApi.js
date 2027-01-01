@@ -5,6 +5,7 @@ const QMS = '/api/v1/qms';
 
 export const getRegisterOverviewApi = () => apiClient.get(`${REG}/overview`);
 export const getRegisterPeopleApi = () => apiClient.get(`${REG}/people`);
+export const getCapaOwnersApi = () => apiClient.get(`${REG}/capa-people`);
 export const listRegisterApi  = (path) => apiClient.get(`${QMS}/${path}`);
 export const getRegisterRowsApi = (path, id, part) => apiClient.get(`${QMS}/${path}/${id}/${part}`);
 export const postRegisterApi  = (path, data, meaning) => apiClient.post(`${QMS}/${path}`, data ?? {}, { esignMeaning: meaning });

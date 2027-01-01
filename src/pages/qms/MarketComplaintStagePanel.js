@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import useClosingDays from './useClosingDays';
 import {
   Typography, Grid, TextField, MenuItem, Stack, Button,
-  Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
+  Alert, FormControlLabel, FormHelperText, Switch, Tooltip, Chip, Box,
 } from '@mui/material';
 import {
   Save as SaveIcon, ArrowForward as ForwardIcon, Cancel as RejectIcon,
@@ -89,6 +89,8 @@ const STAGE_DESCRIPTORS = {
       'investigationFindings',
       'capaRequired',
       'capaReference',
+      'reportableToAuthority',
+      'authorityReportDue',
     ],
     primary: 'approve',
     primaryLabel: 'Forward to Head QA',
@@ -118,7 +120,7 @@ const STAGE_DESCRIPTORS = {
 };
 
 // ── Field renderer ─────────────────────────────────────────────────
-const FieldEditor = ({ name, form, setForm }) => {
+const FieldEditor = ({ name, form, setForm, record }) => {
   const set = (val) => setForm((p) => ({ ...p, [name]: val }));
   const v = form[name] ?? '';
 
@@ -139,9 +141,10 @@ const FieldEditor = ({ name, form, setForm }) => {
       return (
         <Grid item xs={6}>
           <FormControlLabel
-            control={<Switch checked={!!form[name]} onChange={(e) => set(e.target.checked)} />}
+            control={<Switch checked={!!form[name]} disabled={!!record?.capaRequired} onChange={(e) => set(e.target.checked)} />}
             label="CAPA Required"
           />
+          {record?.capaRequired && <FormHelperText sx={{ mt: 0 }}>Switched off with a reason under "Still to do".</FormHelperText>}
         </Grid>
       );
     case 'capaReference':
@@ -152,6 +155,23 @@ const FieldEditor = ({ name, form, setForm }) => {
                      placeholder="e.g. CAPA-202504-0007"
                      helperText="Tie this complaint to its corrective-action record."
                      inputProps={{ autoComplete: 'off' }} />
+        </Grid>
+      ) : null;
+    case 'reportableToAuthority':
+      return (
+        <Grid item xs={6}>
+          <FormControlLabel
+            control={<Switch checked={!!form[name]} onChange={(e) => set(e.target.checked)} />}
+            label="Reportable to Authority"
+          />
+        </Grid>
+      );
+    case 'authorityReportDue':
+      return form.reportableToAuthority ? (
+        <Grid item xs={6}>
+          <TextField label="Report to the authority by" type="date" fullWidth value={v}
+                     onChange={(e) => set(e.target.value)} InputLabelProps={{ shrink: true }}
+                     helperText="Empty: 15 days after the received date." />
         </Grid>
       ) : null;
     case 'customerResponse':
@@ -205,7 +225,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
 
   useEffect(() => {
     if (!record || !desc) { setForm({}); setComment(''); return; }
-    const BOOL_FIELDS = new Set(['capaRequired', 'customerSatisfied']);
+    const BOOL_FIELDS = new Set(['capaRequired', 'customerSatisfied', 'reportableToAuthority']);
     const fresh = {};
     desc.fields.forEach((f) => {
       fresh[f] = record[f] ?? (BOOL_FIELDS.has(f) ? false : '');
@@ -463,7 +483,7 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
-            <FieldEditor key={f} name={f} form={form} setForm={setForm} />
+            <FieldEditor record={record} key={f} name={f} form={form} setForm={setForm} />
           ))}
         </Grid>
       )}

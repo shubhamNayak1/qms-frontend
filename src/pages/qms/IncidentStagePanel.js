@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import useClosingDays from './useClosingDays';
 import {
   Paper, Typography, Grid, TextField, MenuItem, Stack, Button,
-  Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
+  Alert, FormControlLabel, FormHelperText, Switch, Tooltip, Chip, Box,
 } from '@mui/material';
 import {
   Save as SaveIcon, ArrowForward as ForwardIcon, Cancel as RejectIcon,
@@ -214,9 +214,10 @@ const FieldEditor = ({ name, form, setForm, record }) => {
       return (
         <Grid item xs={6}>
           <FormControlLabel
-            control={<Switch checked={!!form[name]} onChange={(e) => set(e.target.checked)} />}
+            control={<Switch checked={!!form[name]} disabled={!!record?.capaRequired} onChange={(e) => set(e.target.checked)} />}
             label="CAPA Required"
           />
+          {record?.capaRequired && <FormHelperText sx={{ mt: 0 }}>Switched off with a reason under "Still to do".</FormHelperText>}
         </Grid>
       );
     case 'linkedCapaNumber':

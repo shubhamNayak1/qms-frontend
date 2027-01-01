@@ -69,6 +69,7 @@ const RegisterDrawer = ({ reg, row, onClose, onChanged, onEdit }) => {
   const [note, setNote] = useState(null);
   const id = row.id;
   const may = (right) => canQms(...(right || reg.right));
+  const mayDo = (a) => (a.rights ? a.rights.some((r) => may(r)) : may(a.right));
 
   const load = useCallback(() => {
     const fail = (e) => setNote({ severity: 'error', text: e.response?.data?.message || 'Some data could not be loaded.' });
@@ -98,13 +99,13 @@ const RegisterDrawer = ({ reg, row, onClose, onChanged, onEdit }) => {
   });
 
   const partRowActions = (p) => {
-    const a = p.rowAction;
-    if (a && may(a.right)) return (item) => (a.when(item) ? (
-      <Button size="small" onClick={() => setForm({
+    const own = (p.rowActions || []).filter(mayDo);
+    if (own.length) return (item) => own.filter((a) => a.when(item)).map((a) => (
+      <Button key={a.label} size="small" onClick={() => setForm({
         title: a.title(item), fields: a.fields, saveLabel: a.label, row: item,
-        save: async (v) => { await postRegisterApi(a.url(item), v, `${a.label}: ${row[reg.number]}`); done(); },
+        save: async (v) => { const { data } = await postRegisterApi(a.url(item), v, `${a.label}: ${row[reg.number]}`); done(a.after?.(data?.data)); },
       })}>{a.label}</Button>
-    ) : null);
+    ));
     if (p.edit && may(p.right) && (!p.canAdd || p.canAdd(row))) return (item) => (
       <Tooltip title="Edit"><IconButton size="small" aria-label="Edit row" onClick={() => editPart(p, item)}><EditIcon fontSize="small" /></IconButton></Tooltip>
     );
@@ -128,7 +129,7 @@ const RegisterDrawer = ({ reg, row, onClose, onChanged, onEdit }) => {
 
   const status = reg.status ? reg.status(row) : row.status;
   const own = (a) => a.notBy && row[a.notBy] === user?.id;
-  const actions = (reg.actions || []).filter((a) => a.when(row) && may(a.right));
+  const actions = (reg.actions || []).filter((a) => a.when(row) && mayDo(a));
   const facts = [...reg.fields.filter((f) => ![reg.number, reg.name, 'status', 'enabled'].includes(f.name)), ...(reg.facts || [])]
     .filter((f) => row[f.name] != null && row[f.name] !== '' && !f.hide?.(row));
   let collected = null;

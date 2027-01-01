@@ -37,6 +37,12 @@ const next = (v) => ({ type: 'date', due: true, ...v });
 const f = (name, label, o = {}) => ({ name, label, ...o });
 const long = (name, label, o = {}) => ({ name, label, type: 'long', xs: 12, ...o });
 
+/** Makes a draft CAPA with the facts of the entry, filled in by the chosen person. */
+const RAISE_CAPA = { label: 'Raise CAPA', path: 'raise-capa', rights: [['OOS', 'MANAGE'], ['OOS', 'DECIDE']], secondary: true,
+  fields: [long('reason', 'Reason', { help: 'The product, batch, test and result are copied as well.' }),
+    f('assignedToId', 'Who fills in the CAPA', { type: 'capaOwner', xs: 12, required: true })],
+  after: (d) => ({ severity: 'success', text: `${d?.linkedCapaNumber || 'The CAPA'} is made as a draft. The chosen person has it on their list to fill in and submit.` }) };
+
 const nextPhase = (row) => PHASES[PHASES.findIndex((p) => p.value === row.oosPhase) + 1];
 
 export const REGISTERS = [
@@ -65,8 +71,9 @@ export const REGISTERS = [
           long('narrative', 'What was done and found', { required: true }),
           f('outcome', 'Next', { xs: 12, options: (r) => [...(nextPhase(r) ? [{ value: '', label: `No result yet: go to ${nextPhase(r).label}` }] : []), ...OUTCOMES], required: (r) => !nextPhase(r), showEmpty: true }),
           long('outcomeJustification', 'Reason for the outcome', { required: true, show: (v) => !!v.outcome }),
-          f('linkedCapaId', 'CAPA', { type: 'capa', xs: 12, show: (v) => v.outcome === 'CONFIRMED_OOS', help: 'Optional: the CAPA that deals with it.' }),
+          f('linkedCapaId', 'CAPA', { type: 'capa', xs: 12, show: (v, r) => v.outcome === 'CONFIRMED_OOS' && !r?.linkedCapaNumber, help: 'Optional: a CAPA that deals with it already. A new one is made with Raise CAPA.' }),
         ] },
+      { ...RAISE_CAPA, when: (r) => r.status !== 'DRAFT' && r.oosOutcome !== 'INVALIDATED' && !r.linkedCapaNumber },
       { label: 'Close', path: 'close', right: ['OOS', 'DECIDE'], notBy: 'raisedById', when: (r) => r.status === 'PENDING_HEAD_QA', fields: [long('comment', 'Comment')] },
       { label: 'Send back', path: 'reject', right: ['OOS', 'DECIDE'], notBy: 'raisedById', secondary: true, when: (r) => r.status === 'PENDING_HEAD_QA', fields: [long('comment', 'Reason', { required: true })] },
     ],
@@ -93,9 +100,10 @@ export const REGISTERS = [
     chart: true,
     parts: [
       { key: 'signals', title: 'Signals', url: (r) => `oot/signals?ruleId=${r.id}`,
-        columns: [f('observedAt', 'Date', { type: 'time' }), f('batchNumber', 'Batch'), f('observedValue', 'Result'), f('signalKind', 'Signal'), f('severity', 'Severity', { chip: true }), f('narrative', 'Answer'), f('acknowledgedByName', 'By')],
-        rowAction: { label: 'Answer', right: ['OOT', 'RESULTS'], when: (s) => !s.acknowledgedAt, url: (s) => `oot/signals/${s.id}/ack`, title: () => 'Answer the signal',
-          fields: [long('narrative', 'Assessment and what is done', { required: true }), f('linkedCapaId', 'CAPA', { type: 'capa', xs: 12 })] } },
+        columns: [f('number', 'Number'), f('observedAt', 'Date', { type: 'time' }), f('batchNumber', 'Batch'), f('observedValue', 'Result'), f('signalKind', 'Signal'), f('severity', 'Severity', { chip: true }), f('narrative', 'Answer'), f('acknowledgedByName', 'By'), f('linkedCapaNumber', 'CAPA')],
+        rowActions: [{ label: 'Answer', right: ['OOT', 'RESULTS'], when: (s) => !s.acknowledgedAt, url: (s) => `oot/signals/${s.id}/ack`, title: () => 'Answer the signal',
+          fields: [long('narrative', 'Assessment and what is done', { required: true }), f('linkedCapaId', 'CAPA', { type: 'capa', xs: 12, show: (v, r) => !r?.linkedCapaNumber })] },
+          { ...RAISE_CAPA, right: ['OOT', 'RESULTS'], when: (s) => !s.linkedCapaNumber, url: (s) => `oot/signals/${s.id}/raise-capa`, title: (s) => `Raise CAPA for ${s.number}` }] },
       { key: 'results', title: 'Results', url: (r) => `oot/rules/${r.id}/results`, newestFirst: true,
         columns: [f('observedAt', 'Date', { type: 'time' }), f('batchNumber', 'Batch'), f('value', 'Result'), f('enteredBy', 'Entered by')] },
     ],

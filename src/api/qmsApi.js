@@ -138,6 +138,11 @@ export const canRaiseCapaFrom = (moduleKey) => moduleKey in CAPA_SOURCES;
 export const raiseCapaFromApi = (moduleKey, id, reason) =>
   apiClient.post(`/api/v1/qms/${CAPA_SOURCES[moduleKey]}/${id}/spawn-capa`, { reason });
 
+// A notice sent, a complaint reported, a temporary change ended, or no CAPA needed.
+// type: DEVIATION | INCIDENT | MARKET_COMPLAINT | CHANGE_CONTROL; data: { date, note, outcome }
+export const recordDutyApi = (type, id, key, data, meaning) =>
+  apiClient.post(`/api/v1/qms/${type}/${id}/duties/${key}`, data, { esignMeaning: meaning });
+
 // ── CAPA effectiveness-assessment endpoints (post-closure) ───────────────
 export const listCapaAssessmentsApi = (capaId) =>
   apiClient.get(`/api/v1/qms/capa/${capaId}/assessments`);
