@@ -52,14 +52,15 @@ const StatusText = ({ status }) => {
 };
 
 /** One training assignment as a row: what, status, progress, due, next step. */
-const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, onCoach, showPerson }) => {
+const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, onAskCheck, onCoach, showPerson }) => {
   const meta = dueMeta(e.dueDate, e.status);
   const progress = e.progress ?? e.progressPercent ?? 0;
   const waiting = ['ALLOCATED', 'ENROLLED'].includes(e.status);
   const toStudy = (waiting && (e.selfPaced || e.materials > 0)) || (e.status === 'IN_PROGRESS' && e.materials > 0 && progress < 100);
   // After a failed exam there may be attempts left; the exam window says so.
-  const examReady = e.examEnabled && !toStudy && !e.coachingOpen && (e.status === 'IN_PROGRESS' || (e.status === 'FAILED' && e.lastScore != null));
+  const examReady = e.examEnabled && !toStudy && !e.coachingOpen && !e.examPassed && (e.status === 'IN_PROGRESS' || (e.status === 'FAILED' && e.lastScore != null));
   const complianceActive = ['IN_PROGRESS', 'PENDING_REVIEW', 'PENDING_HR_REVIEW', 'PENDING_QA_APPROVAL'].includes(e.status);
+  const askReady = e.onTheJob && e.status === 'IN_PROGRESS' && !toStudy && !e.coachingOpen && (!e.examEnabled || e.examPassed);
   const hasActions = !!(onOpenCompliance || onOpenExam);
   const cols = (showPerson ? 'minmax(150px, 1fr) minmax(0, 1.8fr) 140px 140px 120px' : 'minmax(0, 2fr) 150px 150px 120px')
     + (hasActions ? ' 150px' : '');
@@ -82,8 +83,10 @@ const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, onCoach
         <Typography variant="caption" color="text.secondary" noWrap component="div">
           <Box component="span" sx={{ fontFamily: 'monospace' }}>{e.programCode}</Box>
           {e.trainingType && ` · ${TRAINING_TYPE_LABELS[e.trainingType] || e.trainingType}`}
+          {e.onTheJob && ' · On the job'}
           {e.mandatory && ' · Mandatory'}
         </Typography>
+        {e.onTheJob && e.status === 'PENDING_REVIEW' && <Typography variant="caption" component="div" sx={{ color: UI.warning, fontWeight: 700 }}>Waits for the practical check</Typography>}
         {e.coachingOpen && (
           <Typography variant="caption" component="div" sx={{ color: UI.warning, fontWeight: 700 }}>
             One-to-one session needed before the exam
@@ -102,7 +105,8 @@ const TrainingRow = ({ e, onOpenCompliance, onOpenExam, onOpenMaterials, onCoach
         {examReady && onOpenExam && (
           <Button size="small" variant="contained" startIcon={<QuizIcon />} onClick={() => onOpenExam(e)}>Take exam</Button>
         )}
-        {complianceActive && onOpenCompliance && (
+        {askReady && onAskCheck && <Button size="small" variant="contained" onClick={() => onAskCheck(e)}>Ask for the check</Button>}
+        {complianceActive && !e.onTheJob && onOpenCompliance && (
           <Button size="small" variant="outlined" startIcon={<ComplianceIcon />} onClick={() => onOpenCompliance(e.id)}>
             {e.status === 'IN_PROGRESS' ? 'Mark complete' : 'Review'}
           </Button>
@@ -128,7 +132,7 @@ const Section = ({ title, tone, count, children }) => (
 
 /* ── My training ─────────────────────────────────────────────────────── */
 
-export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam, onOpenMaterials, onDownloadCertificate }) => {
+export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, onOpenExam, onOpenMaterials, onAskCheck, onDownloadCertificate }) => {
   const [show, setShow] = useState('todo');
   const today = todayIso();
   const list = (enrollments || []).filter((e) => !['CANCELLED', 'EXPIRED', 'RETRAINING'].includes(e.status));
@@ -180,13 +184,13 @@ export const MyTrainingView = ({ enrollments, certificates, onOpenCompliance, on
         ) : (
           <>
             {overdue.length > 0 && <Section title="Overdue" tone={UI.critical} count={overdue.length}>
-              {overdue.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} />)}
+              {overdue.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} onAskCheck={onAskCheck} />)}
             </Section>}
             {soon.length > 0 && <Section title="Due in the next 14 days" tone={UI.warning} count={soon.length}>
-              {soon.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} />)}
+              {soon.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} onAskCheck={onAskCheck} />)}
             </Section>}
             {later.length > 0 && <Section title="Later" count={later.length}>
-              {later.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} />)}
+              {later.map((e) => <TrainingRow key={e.id} e={e} onOpenCompliance={onOpenCompliance} onOpenExam={onOpenExam} onOpenMaterials={onOpenMaterials} onAskCheck={onAskCheck} />)}
             </Section>}
           </>
         ))}

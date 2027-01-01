@@ -561,7 +561,7 @@ const QmsPage = () => {
     const extra = [
       { field: 'waitingOn', headerName: 'Waiting on', minWidth: 130, renderCell: (r) => {
           const m = meta[String(r.id)];
-          if (!m?.open) return <Typography variant="body2" color="text.disabled">—</Typography>;
+          if (!m?.waitingOn) return <Typography variant="body2" color="text.disabled">—</Typography>;
           return m.myAction
             ? <Chip size="small" icon={<MineIcon />} label="You" sx={{ fontWeight: 700, bgcolor: '#E8F0FE', color: '#1565C0', '& .MuiChip-icon': { color: '#1565C0' } }} />
             : <Typography variant="body2" sx={{ textTransform: 'capitalize' }} noWrap>{m.waitingOn}</Typography>;

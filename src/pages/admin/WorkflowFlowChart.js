@@ -16,7 +16,7 @@ export const STEP_NAMES = {
   PENDING_VERIFICATION: 'Verification', PENDING_VERIFICATION_REVIEW: 'Verification review',
   PENDING_CLOSURE: 'Closure by initiator', PENDING_CLOSURE_HOD: 'HOD closure', PENDING_FINAL_CLOSURE: 'Final closure',
   CLOSED: 'Closed', EFFECTIVENESS_PENDING: 'Effectiveness check', EFFECTIVENESS_REVIEW: 'Effectiveness review',
-  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', DEVIATION_SPAWNED: 'Deviation raised',
+  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', EFFECTIVENESS_FAILED: 'Not effective', DEVIATION_SPAWNED: 'Deviation raised',
   REJECTED: 'Rejected', REOPENED: 'Reopened', CANCELLED: 'Cancelled',
 };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -143,7 +143,7 @@ const WorkflowFlowChart = ({ stages, selected, onSelect, showBacks, who, changed
         </svg>
         {Object.entries(pos).map(([s, p]) => {
           const on = s === selected;
-          const end = s === 'CLOSED' || s === 'EFFECTIVENESS_VERIFIED';
+          const end = s === 'CLOSED' || s === 'EFFECTIVENESS_VERIFIED' || s === 'EFFECTIVENESS_FAILED';
           return (
             <Box key={s} component="button" type="button" aria-pressed={on} onClick={() => onSelect(s)}
               sx={{

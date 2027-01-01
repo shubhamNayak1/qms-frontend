@@ -149,11 +149,16 @@ export const listCapaAssessmentsApi = (capaId) =>
 
 // QmsCapaAssessmentRequest: { actionObserved, evidenceRef, isEffective }
 export const submitCapaAssessmentApi = (rowId, data) =>
-  apiClient.put(`/api/v1/qms/capa/assessments/${rowId}`, data);
+  apiClient.put(`/api/v1/qms/capa/assessments/${rowId}`, data, { esignMeaning: data.isEffective ? 'Effectiveness check: effective' : 'Effectiveness check: not effective' });
 
 // QmsCapaAssessmentReviewRequest: { decision: ACCEPTED|REJECTED, comment }
 export const reviewCapaAssessmentApi = (rowId, data) =>
   apiClient.post(`/api/v1/qms/capa/assessments/${rowId}/review`, data);
+
+// Not effective: does the CAPA need a follow-up CAPA, and which one is it? → { needed, capaId, number, status, people }
+export const getCapaFollowUpApi = (capaId) => apiClient.get(`/api/v1/qms/capa/${capaId}/follow-up`);
+export const raiseCapaFollowUpApi = (capaId, data) =>
+  apiClient.post(`/api/v1/qms/capa/${capaId}/follow-up`, data, { esignMeaning: 'Raise a follow-up CAPA, the CAPA was not effective' });
 
 // ── CAPA Effectiveness-Check 12-point questionnaire (Stage 15A Batch-5) ──
 // Backend scaffolding (controller, service, questions, answers) lived idle

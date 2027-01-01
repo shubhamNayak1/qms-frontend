@@ -39,6 +39,8 @@ const EVENTS = [
     help: 'The day after the target date and then weekly: a record that waits for you, or belongs to your department.' },
   { code: 'RECORD_DUTY',                label: 'Notice, report or temporary change due', group: 'Workflow',
     help: 'A customer or an authority has to be told of a change or a complaint, or a temporary change ends.' },
+  { code: 'QUALITY_DUE',                label: 'Quality dates',               group: 'Workflow',
+    help: 'Effectiveness checks, action plans, audit findings, calibration, maintenance, supplier qualification, risk reviews and outside certificates that are near or late, in one mail a day.' },
   { code: 'COMMENT_MENTION',            label: 'You were @-mentioned',        group: 'Workflow',
     help: 'Fires when someone @-mentions your username in a comment.' },
   // Documents
@@ -53,6 +55,8 @@ const EVENTS = [
     help: '7, 3 and 1 days before a training is due, and 30 and 7 days before a certificate runs out.' },
   { code: 'TRAINING_OVERDUE',           label: 'Training overdue',            group: 'Training',
     help: 'The day after the due date and then weekly. Heads of a department also hear about their people.' },
+  { code: 'TRAINING_CHECK',             label: 'Training to check',           group: 'Training',
+    help: 'A practical check, an HR review or a QA approval of a training waits for you, or a check showed that you need more practice.' },
   // Auth
   { code: 'PASSWORD_EXPIRING',          label: 'Password expiring',           group: 'Account',
     help: 'Warning window before your password expires.' },

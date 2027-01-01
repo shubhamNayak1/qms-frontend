@@ -58,7 +58,7 @@ export const STATUS_TEXT = {
   PENDING_VERIFICATION: 'Pending verification', PENDING_VERIFICATION_REVIEW: 'Pending verification review',
   PENDING_CLOSURE: 'Pending closure by initiator', PENDING_CLOSURE_HOD: 'Pending HOD closure', PENDING_FINAL_CLOSURE: 'Pending final closure',
   EFFECTIVENESS_PENDING: 'Effectiveness check due', EFFECTIVENESS_REVIEW: 'Effectiveness review',
-  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', DEVIATION_SPAWNED: 'Deviation raised', IN_PROGRESS: 'In progress',
+  EFFECTIVENESS_VERIFIED: 'Effectiveness verified', EFFECTIVENESS_FAILED: 'Not effective', DEVIATION_SPAWNED: 'Deviation raised', IN_PROGRESS: 'In progress',
 };
 export const statusText = (status) => {
   const k = String(status || '').toUpperCase();

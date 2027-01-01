@@ -25,6 +25,19 @@ export const changeAuditFindingApi = (id, data)     => apiClient.put(`/api/v1/qm
 export const closeAuditFindingApi = (id, text)      => apiClient.post(`/api/v1/qms-audits/findings/${id}/close`, { text });
 export const voidAuditFindingApi  = (id, text)      => apiClient.post(`/api/v1/qms-audits/findings/${id}/void`, { text });
 export const raiseCapaForFindingApi = (id)          => apiClient.post(`/api/v1/qms-audits/findings/${id}/capa`);
+// Checklist, files and report of one audit
+export const getAuditChecklistApi = (auditId)      => apiClient.get(`/api/v1/qms-audits/${auditId}/checklist`);
+export const addAuditQuestionsApi = (auditId, data) => apiClient.post(`/api/v1/qms-audits/${auditId}/checklist`, data, { esignMeaning: 'Add audit checklist questions' });
+export const answerAuditQuestionApi = (id, data)   => apiClient.put(`/api/v1/qms-audits/checklist/${id}`, data, { esignMeaning: 'Answer audit checklist question' });
+export const takeOffAuditQuestionApi = (id, text)  => apiClient.post(`/api/v1/qms-audits/checklist/${id}/take-off`, { text }, { esignMeaning: 'Take off audit checklist question' });
+export const getAuditFilesApi = (auditId)          => apiClient.get(`/api/v1/qms-audits/${auditId}/files`);
+export const addAuditFileApi = (auditId, file) => {
+  const fd = new FormData();
+  fd.append('file', file);
+  return apiClient.post(`/api/v1/qms-audits/${auditId}/files`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, esignMeaning: `Add file: ${file.name}` });
+};
+export const getAuditFileApi = (auditId, fileId)   => apiClient.get(`/api/v1/qms-audits/${auditId}/files/${fileId}`, { responseType: 'blob' });
+export const getAuditReportApi = (auditId)         => apiClient.get(`/api/v1/qms-audits/${auditId}/report.pdf`, { responseType: 'blob' });
 export const enableQmsAuditApi  = (id) => apiClient.patch(`/api/v1/qms-audits/${id}/enable`);
 
 // ── Audit Trail  /api/v1/audit/logs ───────────────────────────────────────

@@ -25,7 +25,7 @@ const SectionLabel = ({ children }) => (
 );
 
 const INITIAL = {
-  code: '', title: '', description: '', trainingType: 'SCHEDULED', trainingSubType: 'REGULAR',
+  code: '', title: '', description: '', trainingType: 'SCHEDULED', trainingSubType: 'REGULAR', practicalTasks: '',
   category: '', department: '', departments: '', tags: '',
   isMandatory: false,
   trainerName: '', vendorName: '', coordinatorName: '',
@@ -110,6 +110,12 @@ const CreateProgramDialog = ({ open, onClose, onCreated, program }) => {
               <MenuItem value="OJT">OJT (On-the-Job)</MenuItem>
             </TextField>
           </Grid>
+          {form.trainingSubType === 'OJT' && form.trainingType !== 'INDUCTION' && (
+            <Grid item xs={12} sx={{ order: 1 }}>
+              <F label="Tasks to show at the practical check, one on each line" name="practicalTasks" form={form} setForm={setForm} multiline minRows={3} inputProps={{ maxLength: 5000 }}
+                helperText="The trainer, the department head or the person the trainee reports to checks each task. The training is complete after that." />
+            </Grid>
+          )}
           <Grid item xs={12} sm={4}>
             <F label="Category" name="category" form={form} setForm={setForm} />
           </Grid>

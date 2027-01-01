@@ -120,6 +120,21 @@ export const saveTrainerApi     = (id, data)      => (id
   : apiClient.post(`${PLAN}/trainers`, data, { esignMeaning: 'Add qualified trainer' }));
 export const recordCoachingApi  = (enrollmentId, note) => apiClient.post(`${PLAN}/enrollments/${enrollmentId}/coached`, { note }, { esignMeaning: 'One-to-one session held' });
 export const downloadTrainingRecordApi = (userId) => apiClient.get(`${PLAN}/records/${userId}/pdf`, { responseType: 'blob' });
+// Practical checks of on-the-job training; the list also has inductions that wait for HR or QA
+export const getChecksApi       = ()              => apiClient.get(`${PLAN}/checks`);
+export const askPracticalCheckApi = (enrollmentId) => apiClient.post(`${PLAN}/enrollments/${enrollmentId}/ask-check`, null, { esignMeaning: 'Ready for the practical check' });
+export const recordPracticalCheckApi = (enrollmentId, data, row) => apiClient.post(`${PLAN}/enrollments/${enrollmentId}/checks`, data,
+  { esignMeaning: data.passed ? 'Practical check: can do the work' : 'Practical check: more practice needed', esignRecordRef: `${row.programCode}, ${row.userName}` });
+// Training from outside or from before this system
+export const getEarlierTrainingsApi = ()          => apiClient.get(`${PLAN}/earlier`);
+export const addEarlierTrainingApi = (data, file) => {
+  const fd = new FormData();
+  fd.append('data', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  if (file) fd.append('file', file);
+  return apiClient.post(`${PLAN}/earlier`, fd, { headers: { 'Content-Type': 'multipart/form-data' }, esignMeaning: 'Add earlier or outside training' });
+};
+export const decideEarlierTrainingApi = (id, accept, note) => apiClient.post(`${PLAN}/earlier/${id}/decision`, { accept, note }, { esignMeaning: accept ? 'Accept earlier or outside training' : 'Refuse earlier or outside training' });
+export const getEarlierFileApi  = (id, fileId)    => apiClient.get(`${PLAN}/earlier/${id}/files/${fileId}`, { responseType: 'blob' });
 export const getClassroomsApi   = (activeOnly = true) => apiClient.get('/api/v1/lms/classrooms', { params: { activeOnly } });
 export const saveClassroomApi   = (id, data)      => (id
   ? apiClient.put(`/api/v1/lms/classrooms/${id}`, data, { esignMeaning: `Change classroom: ${data.name}` })

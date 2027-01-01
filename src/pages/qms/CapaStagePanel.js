@@ -375,7 +375,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
   useEffect(() => { refreshDeptComments(); }, [refreshDeptComments]);
 
   const isPostClosure = ['CLOSED', 'EFFECTIVENESS_PENDING',
-                         'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED']
+                         'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED', 'EFFECTIVENESS_FAILED']
                          .includes(status);
 
   // Post-closure: render only the assessments accordion (no stage panel).
@@ -383,20 +383,21 @@ const CapaStagePanel = ({ record, onUpdated }) => {
     return (
       <Paper variant="outlined" sx={{
           p: 2, mb: 2, borderLeft: '4px solid',
-          borderLeftColor: status === 'EFFECTIVENESS_VERIFIED' ? 'success.main' : 'info.main',
+          borderLeftColor: status === 'EFFECTIVENESS_VERIFIED' ? 'success.main' : status === 'EFFECTIVENESS_FAILED' ? 'error.main' : 'info.main',
           borderRadius: 1.5, bgcolor: status === 'EFFECTIVENESS_VERIFIED' ? 'success.50' : 'background.paper',
         }}>
         <Stack direction="row" alignItems="baseline" spacing={1} flexWrap="wrap" sx={{ mb: 1 }}>
           <Typography variant="subtitle1" fontWeight={700}>
             {status === 'CLOSED' ? 'Closed — Effectiveness Phase' :
              status === 'EFFECTIVENESS_VERIFIED' ? 'Effectiveness Verified' :
+             status === 'EFFECTIVENESS_FAILED' ? 'Closed, Not Effective' :
              'Effectiveness Assessment'}
           </Typography>
           {record.assessmentFrequency && (
             <Chip size="small" label={FREQ_LABELS[record.assessmentFrequency] || record.assessmentFrequency} />
           )}
           {record.assessmentCount > 0 && (
-            <Chip size="small" label={`${record.assessmentCount} cycle(s)`} />
+            <Chip size="small" label={record.assessmentCount === 1 ? '1 check' : `${record.assessmentCount} checks`} />
           )}
           {record.assessmentSummaryStatus && (
             <Chip size="small"
@@ -407,8 +408,10 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {status === 'EFFECTIVENESS_VERIFIED'
-            ? 'Every scheduled effectiveness cycle was accepted. The CAPA is verified effective.'
-            : 'The CAPA is closed. The responsible department now runs through each scheduled effectiveness cycle below; QA reviews each one.'}
+            ? 'QA accepted every effectiveness check. The CAPA is verified effective.'
+            : status === 'EFFECTIVENESS_FAILED'
+            ? 'A check found that this CAPA did not work. A follow-up CAPA takes over, so no more checks are needed here.'
+            : 'The CAPA is closed. The responsible department fills in each check below from its due date on, and QA reviews it.'}
         </Typography>
         {record.tcdJustification && (
           <Box sx={{ mb: 1 }}>

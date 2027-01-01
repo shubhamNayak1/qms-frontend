@@ -66,7 +66,7 @@ const LABEL_NAMES = {
   PENDING_ATTACHMENTS: 'dept attachments', PENDING_VERIFICATION: 'verification',
   PENDING_CLOSURE: 'closure by the initiator', PENDING_FINAL_CLOSURE: 'final closure',
   PENDING_VERIFICATION_REVIEW: 'verification review', EFFECTIVENESS_PENDING: 'effectiveness check',
-  EFFECTIVENESS_REVIEW: 'effectiveness review', EFFECTIVENESS_VERIFIED: 'effectiveness verified',
+  EFFECTIVENESS_REVIEW: 'effectiveness review', EFFECTIVENESS_VERIFIED: 'effectiveness verified', EFFECTIVENESS_FAILED: 'not effective',
 };
 const labelName = (s) => LABEL_NAMES[s] || stepName(s);
 const forwardLabel = (from, to) => (to === 'CLOSED' ? 'Close record'

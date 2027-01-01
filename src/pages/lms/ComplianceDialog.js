@@ -262,7 +262,11 @@ const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
     if (success) return <Alert severity="success" sx={{ mt: 2 }}>{success}</Alert>;
 
     if (status?.startsWith('PENDING_') && enrollment.userId === user?.id) {
-      return <Alert severity="info" sx={{ mt: 2 }}>Your evidence was handed in and is being checked. You will see the result here.</Alert>;
+      return <Alert severity="info" sx={{ mt: 2 }}>Your part is done and is being checked. You will see the result here.</Alert>;
+    }
+
+    if (enrollment?.onTheJob && ['IN_PROGRESS', 'PENDING_REVIEW'].includes(status) && compliance?.status !== 'PENDING') {
+      return <Alert severity="info" sx={{ mt: 2 }}>{status === 'IN_PROGRESS' ? 'The trainee asks for the practical check when they are ready.' : 'This training waits for the practical check. It is under the tab Checks.'}</Alert>;
     }
 
     if (status === 'IN_PROGRESS') {
@@ -350,7 +354,7 @@ const ComplianceDialog = ({ open, onClose, enrollmentId, onUpdated }) => {
         <Box sx={{ mt: 2 }}>
           <SectionTitle>👤 HR Review (Induction)</SectionTitle>
           <Alert severity="info" sx={{ mb: 1.5 }}>
-            Coordinator has approved. HR review is required for Induction training.
+            {answersOf(compliance)[0]?.question === 'Exam' ? `${answersOf(compliance)[0].answer}. ` : ''}HR reviews an induction, then QA approves it.
           </Alert>
           {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
           <DecisionForm label="HR Review" onSubmit={handleHrReview} busy={busy} />

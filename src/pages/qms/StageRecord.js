@@ -271,7 +271,7 @@ export const PastStage = ({ moduleKey, stage, record, currentUser }) => {
 };
 
 const FINISHED = new Set(['CLOSED', 'CANCELLED', 'REJECTED', 'REOPENED', 'DEVIATION_SPAWNED',
-  'EFFECTIVENESS_PENDING', 'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED']);
+  'EFFECTIVENESS_PENDING', 'EFFECTIVENESS_REVIEW', 'EFFECTIVENESS_VERIFIED', 'EFFECTIVENESS_FAILED']);
 
 /** The whole content of a record that is not being worked on: every step it went through. */
 export const FinishedRecord = ({ moduleKey, record, currentUser }) => {
