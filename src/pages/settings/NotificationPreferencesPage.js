@@ -29,12 +29,14 @@ import { useAuth } from '../../store/AuthContext';
 const OUTCOME = { SENT: 'Sent', FAILED: 'Failed', SKIPPED_DISABLED: 'Switched off', SKIPPED_DIGEST: 'In the next digest', SKIPPED_NO_RECIPIENT: 'No address', SKIPPED_NO_SERVER: 'Not sent: no mail server' };
 const EVENTS = [
   // Workflow
+  { code: 'RECORD_ACTION_NEEDED',       label: 'Record waits for you',        group: 'Workflow',
+    help: 'A record reached a step that you can take, or asks your department for a comment or a file.' },
   { code: 'RECORD_STATUS_CHANGED',      label: 'Record status changed',       group: 'Workflow',
-    help: 'Fires when a record you own moves between workflow stages.' },
+    help: 'A record you raised, or that is assigned to you, moved to another step.' },
   { code: 'RECORD_DUE_SOON',            label: 'Record due soon',             group: 'Workflow',
-    help: 'Fires when a record you own is close to its target closure date.' },
+    help: '7, 3 and 1 days before the target date of a record that waits for you.' },
   { code: 'RECORD_OVERDUE_ESCALATION',  label: 'Record overdue (escalation)', group: 'Workflow',
-    help: 'Fires when a record you own (or your direct report owns) is past due.' },
+    help: 'The day after the target date and then weekly: a record that waits for you, or belongs to your department.' },
   { code: 'COMMENT_MENTION',            label: 'You were @-mentioned',        group: 'Workflow',
     help: 'Fires when someone @-mentions your username in a comment.' },
   // Documents
@@ -44,11 +46,11 @@ const EVENTS = [
     help: 'Your document was approved, returned, made effective or expired, or you became its owner.' },
   // Training
   { code: 'TRAINING_ASSIGNED',          label: 'Training assigned',           group: 'Training',
-    help: 'Fires when a training program is assigned to you.' },
+    help: 'A training was assigned to you, or you have to do one again.' },
   { code: 'TRAINING_DUE_SOON',          label: 'Training due soon',           group: 'Training',
-    help: 'Fires as the training due date approaches.' },
+    help: '7, 3 and 1 days before a training is due, and 30 and 7 days before a certificate runs out.' },
   { code: 'TRAINING_OVERDUE',           label: 'Training overdue',            group: 'Training',
-    help: 'Fires once a training you are assigned to has become overdue.' },
+    help: 'The day after the due date and then weekly. Heads of a department also hear about their people.' },
   // Auth
   { code: 'PASSWORD_EXPIRING',          label: 'Password expiring',           group: 'Account',
     help: 'Warning window before your password expires.' },

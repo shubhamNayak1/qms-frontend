@@ -49,6 +49,7 @@ import CapaStagePanel from './CapaStagePanel';
 import QmsLineItemsSection from './QmsLineItemsSection';
 import StageAttachments from './StageAttachments';
 import RecordDocuments from './RecordDocuments';
+import RecordSignatures from './RecordSignatures';
 import SafeHtml from '../../components/SafeHtml';
 import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import TargetDateExtensionPanel from './TargetDateExtensionPanel';
@@ -1254,6 +1255,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                       RecordChangeLog since Phase 4 Stage 1E; this panel
                       finally surfaces it inside the drawer so inspectors
                       can audit a single record without leaving it. */}
+                  <RecordSignatures slug={commonSlug} recordId={recordId} status={record.status} />
                   <RecordAuditTrailPanel moduleKey={moduleKey} recordId={recordId} />
                 </>
               )}

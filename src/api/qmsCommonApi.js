@@ -166,3 +166,7 @@ export const listRecordAttachmentsApi = (recordType, recordId) =>
 // signed-in user may reopen or reject it.
 export const getRecordWorkflowApi = (commonSlug, recordId) =>
   apiClient.get(`/api/v1/qms/${commonSlug}/${recordId}/workflow`);
+
+// ── Electronic signatures, newest first ──
+export const getRecordSignaturesApi = (recordType, recordId) =>
+  apiClient.get(`${root(recordType, recordId)}/esignatures`);

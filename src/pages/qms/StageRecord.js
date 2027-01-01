@@ -18,6 +18,9 @@ import { RootCauseNames } from './rootCauses';
  *
  * Field: [key, label, type] with type text (default) | html | date | datetime | yn | code
  */
+/** Full name of the raiser, where the history knows it. */
+const raiserName = (r) => (r.statusHistory || []).find((h) => h.changedByUsername === r.raisedByName)?.changedByName || r.raisedByName;
+
 const VERIFICATION = [
   ['verificationActionTaken', 'Action Taken / Documents Closed', 'html'],
   ['verificationEffectiveOn', 'Effective / Implemented On', 'date'],
@@ -203,7 +206,7 @@ const Remarks = ({ record, status }) => {
           <SafeHtml html={h.comment} />
           {moves.length > 1 && (
             <Typography variant="caption" color="text.secondary">
-              {h.changedByUsername} · {formatDateTimeAmPm(h.changedAt)} · to {STATUS_LABELS[h.toStatus] || h.toStatus}
+              {h.changedByName || h.changedByUsername} · {formatDateTimeAmPm(h.changedAt)} · to {STATUS_LABELS[h.toStatus] || h.toStatus}
             </Typography>
           )}
         </Box>
@@ -284,14 +287,14 @@ export const FinishedRecord = ({ moduleKey, record, currentUser }) => {
       <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.5 }}>What was recorded</Typography>
       {stages.map((s) => (
         <StageSection key={s.key} title={s.label} state="past"
-          actor={s.key === 'DRAFT' ? record.raisedByName : last(s.key)?.changedByUsername}
+          actor={s.key === 'DRAFT' ? raiserName(record) : (last(s.key)?.changedByName || last(s.key)?.changedByUsername)}
           when={s.key === 'DRAFT' ? record.createdAt : last(s.key)?.changedAt}>
           <PastStage moduleKey={moduleKey} stage={s} record={record} currentUser={currentUser} />
         </StageSection>
       ))}
       {end && (
         <StageSection title={STATUS_LABELS[end.toStatus] || end.toStatus} state="past"
-                      actor={end.changedByUsername} when={end.changedAt}>
+                      actor={end.changedByName || end.changedByUsername} when={end.changedAt}>
           {/* A complaint's Head QA remark is its closing remark, shown with that step already. */}
           {!stages.some((s) => s.key === end.fromStatus) && end.comment && <SafeHtml html={end.comment} />}
         </StageSection>
@@ -317,7 +320,7 @@ export const ReturnReason = ({ moduleKey, record }) => {
   return (
     <Alert severity={h.toStatus === 'REJECTED' || h.toStatus === 'CANCELLED' ? 'error' : 'warning'} sx={{ mb: 2 }}>
       <Typography variant="body2">
-        <strong>{word}</strong> by {h.changedByUsername} on {formatDateTimeAmPm(h.changedAt)}
+        <strong>{word}</strong> by {h.changedByName || h.changedByUsername} on {formatDateTimeAmPm(h.changedAt)}
         {back && ` from ${STATUS_LABELS[h.fromStatus] || h.fromStatus}`}. Reason:
       </Typography>
       <SafeHtml html={asHtml(h.comment)} />

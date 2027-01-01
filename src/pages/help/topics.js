@@ -99,7 +99,8 @@ export const TOPICS = [
         'Choose to upload a file or to write the document here.',
         'Fill in type, title, department and the people who review and approve. The number comes from the document type.',
         'Submit the draft. Reviewers and approvers act in order and sign.',
-        'After approval the document is made effective. Earlier versions become obsolete and stay readable for those who may see them.',
+        'After approval, people on the reading list can read it, and people trained on the earlier version get the training again. Set the effective date so that they have time; the page shows how many are ready.',
+        'On its effective date the new version replaces the earlier one, which stays readable for those who may see it.',
       ] },
       { title: 'Change or retire a document', steps: [
         'Raise a change request on the document and say what should change and why.',

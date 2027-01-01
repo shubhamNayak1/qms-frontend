@@ -145,7 +145,7 @@ const RelatedTab = ({ doc, onOpenDoc, onOpenChange }) => {
             <Box key={c.id} sx={row}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" noWrap>{c.title}</Typography>
-                <Typography variant="caption" color="text.secondary">{c.code}</Typography>
+                <Typography variant="caption" color="text.secondary">{c.code}{c.asked > 0 ? ` · ${c.done} of ${c.asked} trained on v${doc.version}` : ''}</Typography>
               </Box>
             </Box>
           ))}
