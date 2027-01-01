@@ -92,6 +92,7 @@ const FIELDS = {
     text('customerName', 'Customer / Vendor / Client Name', { required: true }), text('customerCountry', 'Country'),
     text('productName', 'Product Name'), text('batchNumber', 'Batch Number'),
     flag('reportableToAuthority', 'Reportable to Authority'), flag('sampleReturned', 'Sample Returned'),
+    day('authorityReportDue', 'Report to the authority by', { when: (f) => f.reportableToAuthority }),
     rich('description', 'Complaint Description')],
   // Shown under the title, type and product fields of the Change Control form.
   changeControl: (r, lists) => [

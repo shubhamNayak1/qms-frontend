@@ -37,6 +37,7 @@ import {
 } from './qmsConstants';
 import WorkflowActionDialog from './WorkflowActionDialog';
 import RaiseCapaDialog from './RaiseCapaDialog';
+import RecordDuties from './RecordDuties';
 import useResponsiveDialog from '../../hooks/useResponsiveDialog';
 import WorkflowStageStepper from './WorkflowStageStepper';
 import { canOn, liveActions } from './liveWorkflow';
@@ -312,8 +313,7 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
 
           {/* Stage 15A (Batch-2) — External notification intent captured at
               Draft time by the Initiator. Only rendered when the Initiator
-              requested one; the send status (sent / sentAt) is surfaced too
-              when the backend has stamped it post-approval. */}
+              requested one. That it was done is shown by RecordDuties. */}
           {(record.customerNotificationRequired || record.regulatoryNotificationRequired) && (
             <>
               <Typography variant="caption" fontWeight={700} color="primary.main"
@@ -327,9 +327,6 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
                     {record.customerNotificationEmail && (
                       <Grid item xs={6}><Field label="Customer email" value={record.customerNotificationEmail} /></Grid>
                     )}
-                    {record.customerNotificationSent && (
-                      <Grid item xs={6}><Field label="Customer notified" value={record.customerNotificationSentAt ? formatDate(record.customerNotificationSentAt) : 'Sent'} /></Grid>
-                    )}
                   </>
                 )}
                 {record.regulatoryNotificationRequired && (
@@ -337,9 +334,6 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
                     <Grid item xs={6}><Field label="Notify regulator" value="Yes" /></Grid>
                     {record.regulatoryNotificationAuthority && (
                       <Grid item xs={6}><Field label="Authority" value={record.regulatoryNotificationAuthority} /></Grid>
-                    )}
-                    {record.regulatoryNotificationSent && (
-                      <Grid item xs={6}><Field label="Regulator notified" value={record.regulatoryNotificationSentAt ? formatDate(record.regulatoryNotificationSentAt) : 'Sent'} /></Grid>
                     )}
                   </>
                 )}
@@ -456,6 +450,7 @@ const ModuleExtraFields = ({ moduleKey, record }) => {
             <Grid item xs={6}><Field label="Source" value={record.complaintSource} /></Grid>
             <Grid item xs={6}><Field label="Received Date" value={formatDate(record.receivedDate)} /></Grid>
             <Grid item xs={6}><Field label="Reportable to Authority" value={record.reportableToAuthority ? 'Yes' : 'No'} /></Grid>
+            {record.authorityReportDue && <Grid item xs={6}><Field label="Report to the authority by" value={formatDate(record.authorityReportDue)} /></Grid>}
           </Grid>
 
           {(record.investigationFindings || record.impactAssessment || record.capaRequired != null) && (
@@ -949,8 +944,7 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                 {downloadingPdf ? 'Preparing…' : 'Download PDF'}
               </Button>
             )}
-            {canRaiseCapaFrom(moduleKey) && record?.workflow?.can?.includes('RAISE_CAPA')
-              && !record.linkedCapaNumber && !record.capaReference && (
+            {canRaiseCapaFrom(moduleKey) && record?.workflow?.can?.includes('RAISE_CAPA') && (
               <Button size="small" variant="outlined" onClick={() => setRaisingCapa(true)} sx={{ whiteSpace: 'nowrap' }}>
                 Raise CAPA
               </Button>
@@ -976,6 +970,9 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
               <WorkflowStageStepper moduleKey={moduleKey} status={record.status} record={record} />
 
               <ReturnReason moduleKey={moduleKey} record={record} />
+
+              <RecordDuties record={record} type={record.recordType} onRaiseCapa={() => setRaisingCapa(true)}
+                            onChanged={async () => { await fetchRecord(); onUpdated?.(); }} />
 
               {/* Stage-aware action panel — Change Control only.
                   Renders the right inputs for the current status, then

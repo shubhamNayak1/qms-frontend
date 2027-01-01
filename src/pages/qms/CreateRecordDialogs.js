@@ -1588,6 +1588,7 @@ const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
     batchNumber: '',
     receivedDate: '',
     reportableToAuthority: false,
+    authorityReportDue: '',
     sampleReturned: false,
     description: '',
   };
@@ -1638,6 +1639,10 @@ const CreateComplaintDialogInner = ({ open, onClose, onCreated }) => {
           <F {...p} label="Batch Number" name="batchNumber" />
           <SW {...p} label="Reportable to Authority" name="reportableToAuthority" />
           <SW {...p} label="Sample Returned" name="sampleReturned" />
+          {form.reportableToAuthority && (
+            <F {...p} label="Report to the authority by" name="authorityReportDue" type="date"
+               helperText="Empty: 15 days after the received date." />
+          )}
 
           <SectionLabel>Reason / Description</SectionLabel>
           <Grid item xs={12}>

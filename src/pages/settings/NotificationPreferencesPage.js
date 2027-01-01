@@ -37,6 +37,8 @@ const EVENTS = [
     help: '7, 3 and 1 days before the target date of a record that waits for you.' },
   { code: 'RECORD_OVERDUE_ESCALATION',  label: 'Record overdue (escalation)', group: 'Workflow',
     help: 'The day after the target date and then weekly: a record that waits for you, or belongs to your department.' },
+  { code: 'RECORD_DUTY',                label: 'Notice, report or temporary change due', group: 'Workflow',
+    help: 'A customer or an authority has to be told of a change or a complaint, or a temporary change ends.' },
   { code: 'COMMENT_MENTION',            label: 'You were @-mentioned',        group: 'Workflow',
     help: 'Fires when someone @-mentions your username in a comment.' },
   // Documents

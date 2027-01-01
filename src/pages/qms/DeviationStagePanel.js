@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import useClosingDays from './useClosingDays';
 import {
   Typography, Grid, TextField, MenuItem, Stack, Button,
-  Alert, FormControlLabel, Switch, Tooltip, Chip, Box,
+  Alert, FormControlLabel, FormHelperText, Switch, Tooltip, Chip, Box,
 } from '@mui/material';
 import {
   Save as SaveIcon, ArrowForward as ForwardIcon, Cancel as RejectIcon,
@@ -188,7 +188,7 @@ const useInvestigationTechniques = () => {
 };
 
 // ── Field renderer ─────────────────────────────────────────────────
-const FieldEditor = ({ name, form, setForm, isCritical }) => {
+const FieldEditor = ({ name, form, setForm, isCritical, record }) => {
   const set = (val) => setForm((p) => ({ ...p, [name]: val }));
   const v = form[name] ?? '';
   const techniques = useInvestigationTechniques();
@@ -275,9 +275,10 @@ const FieldEditor = ({ name, form, setForm, isCritical }) => {
       return (
         <Grid item xs={6}>
           <FormControlLabel
-            control={<Switch checked={!!form[name]} onChange={(e) => set(e.target.checked)} />}
+            control={<Switch checked={!!form[name]} disabled={!!record?.capaRequired} onChange={(e) => set(e.target.checked)} />}
             label="CAPA Required"
           />
+          {record?.capaRequired && <FormHelperText sx={{ mt: 0 }}>Switched off with a reason under "Still to do".</FormHelperText>}
         </Grid>
       );
     case 'linkedCapaNumber':
@@ -702,7 +703,7 @@ const DeviationStagePanel = ({ record, onUpdated }) => {
       {status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
-            <FieldEditor key={f} name={f} form={form} setForm={setForm} isCritical={isCritical} />
+            <FieldEditor record={record} key={f} name={f} form={form} setForm={setForm} isCritical={isCritical} />
           ))}
         </Grid>
       )}

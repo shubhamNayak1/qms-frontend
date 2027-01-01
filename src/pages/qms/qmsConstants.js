@@ -197,7 +197,7 @@ export const ACTION_LABELS = {
 export const CAPA_SOURCES = [
   'System', 'Equipment', 'Other',
   'Audit', 'Customer', 'Internal', 'Regulatory', 'Incident',
-  'Deviation', 'Change Control', 'Market Complaint',
+  'Deviation', 'Change Control', 'Market Complaint', 'OOS', 'OOT',
 ];
 
 // Who decides a target-date extension (server: TargetDateExtensionService). Shown in the overdue banners.
