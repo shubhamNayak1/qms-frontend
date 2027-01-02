@@ -3,6 +3,7 @@ import { Box, Toolbar, Dialog, DialogTitle, DialogContent, DialogActions, Button
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar, { DRAWER_WIDTH } from './Sidebar';
 import Header from './Header';
+import { STRIP_HEIGHT, TestAsStrip } from '../components/TestAs';
 import Loader from '../components/Loader';
 import ErrorBoundary from '../components/ErrorBoundary';
 import GlobalSearchPalette from '../components/GlobalSearchPalette';
@@ -40,6 +41,7 @@ const MainLayout = () => {
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
       <SkipToMain />
+      {user?.testedBy && <TestAsStrip user={user} />}
       <Header onMobileMenuToggle={() => setMobileOpen((p) => !p)} />
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
       <Box
@@ -55,6 +57,7 @@ const MainLayout = () => {
         }}
       >
         <Toolbar />
+        {user?.testedBy && <Box sx={{ height: STRIP_HEIGHT }} />}
         <Box sx={{ p: { xs: 2, sm: 3 } }}>
           {/* Pages are lazy-loaded. Without a boundary here, the first visit
               to a page suspended the whole app (header and sidebar too), so

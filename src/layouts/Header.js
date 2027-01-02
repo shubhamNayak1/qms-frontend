@@ -20,6 +20,7 @@ import { DRAWER_WIDTH } from './Sidebar';
 import { useAuth } from '../store/AuthContext';
 import { ROUTES } from '../utils/constants';
 import ProfileDrawer from '../components/ProfileDrawer';
+import { TestAsButton } from '../components/TestAs';
 import NotificationPanel from '../components/NotificationPanel';
 // Phase 4 Stage 8N — proactive "action required" toast + modal.
 import ActionAssignedAlerter from '../components/ActionAssignedAlerter';
@@ -111,6 +112,7 @@ const Header = ({ onMobileMenuToggle }) => {
             <Tooltip title="Search">
               <IconButton onClick={openGlobalSearch} aria-label="Search" sx={{ display: { sm: 'none' } }}><SearchIcon /></IconButton>
             </Tooltip>
+            {user?.mayTestAs && !user.testedBy && <TestAsButton />}
             <Tooltip title="Help">
               <IconButton onClick={() => navigate(ROUTES.HELP)} aria-label="Help"><HelpIcon /></IconButton>
             </Tooltip>
@@ -170,10 +172,10 @@ const Header = ({ onMobileMenuToggle }) => {
               <ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>
               View Profile
             </MenuItem>
-            <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.CHANGE_PASSWORD); }}>
+            {!user?.testedBy && <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.CHANGE_PASSWORD); }}>
               <ListItemIcon><PasswordIcon fontSize="small" /></ListItemIcon>
               Change password
-            </MenuItem>
+            </MenuItem>}
             {/* A stand-in covers document reviews and approvals. */}
             {(hasProduct('DMS') || hasProduct('QMS')) && <MenuItem onClick={() => { setAnchorEl(null); navigate(ROUTES.SETTINGS_DELEGATIONS); }}>
               <ListItemIcon><DelegationIcon fontSize="small" /></ListItemIcon>
