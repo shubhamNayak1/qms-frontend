@@ -157,6 +157,7 @@ const RegisterDrawer = ({ reg, row, onClose, onChanged, onEdit }) => {
           {may() && reg.canEdit(row) && <Button startIcon={<EditIcon />} onClick={onEdit}>Edit</Button>}
         </Stack>
       )}
+      {reg.warn?.(row) && <Alert severity="warning" sx={{ mt: 2 }}>{reg.warn(row)}</Alert>}
       {note && <Alert severity={note.severity} onClose={() => setNote(null)} sx={{ mt: 2 }}>{note.text}</Alert>}
 
       <Divider sx={{ my: 2 }} />

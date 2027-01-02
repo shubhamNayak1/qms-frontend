@@ -124,6 +124,8 @@ export const REGISTERS = [
     score: ['severity', 'occurrence', 'detectability'],
     columns: [f('riskNumber', 'Number'), f('title', 'Title'), f('severity', 'S'), f('occurrence', 'O'), f('detectability', 'D'), f('rpn', 'RPN', { bold: true }), f('riskLevel', 'Level', { chip: true }), f('ownerName', 'Owner'), next(f('nextReviewDate', 'Next review')), f('status', 'Status', { chip: true })],
     facts: [f('rpn', 'RPN'), f('riskLevel', 'Level')],
+    warn: (r) => (r.rpn >= 50 && ['OPEN', 'MITIGATING'].includes(r.status)
+      ? `This risk is ${words(r.riskLevel).toLowerCase()}. Before it is accepted or closed it needs a measure that is done, with the scores after it, and somebody else than the person who scored it decides.` : null),
     parts: [
       { key: 'controls', title: 'Controls and measures', add: 'Add measure', right: ['RISK', 'MANAGE'], canAdd: (r) => r.status !== 'CLOSED', edit: true, score: ['postSeverity', 'postOccurrence', 'postDetectability'],
         fields: [

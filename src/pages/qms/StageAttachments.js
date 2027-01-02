@@ -136,7 +136,7 @@ const StageAttachments = ({ moduleKey, recordId, readOnly = false, heading, onCo
                   {r.fileName}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {Math.max(1, Math.round(r.sizeBytes / 1024))} KB · {r.uploadedBy || '—'} · {formatDateTime(r.uploadedAt)}
+                  {Math.max(1, Math.round(r.sizeBytes / 1024))} KB · {r.uploadedBy || '—'} · {formatDateTime(r.uploadedAt)}{r.originNumber && ` · from ${r.originNumber}`}
                 </Typography>
               </Box>
               <Tooltip title="Download">
