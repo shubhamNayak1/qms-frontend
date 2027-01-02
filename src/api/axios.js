@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getToken, getUser } from '../utils/helpers';
+import { TEST_AS_HEADER, getTestAs, setTestAs } from '../utils/testAs';
 import { forgetTypedText } from '../utils/typedForms';
 import { endSession } from './session';
 import { requestESignature } from '../components/ESignProvider';
@@ -30,6 +31,8 @@ apiClient.interceptors.request.use(
     const token = getToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      const person = getTestAs();
+      if (person && !config.headers[TEST_AS_HEADER]) config.headers[TEST_AS_HEADER] = person;
     }
     return config;
   },
@@ -98,6 +101,14 @@ apiClient.interceptors.response.use(
     }
     const status = error.response?.status;
     const cfg = error.config;
+
+    // The person tested in this tab can no longer be: go back to the account that signed in.
+    if (status === 403 && error.response?.data?.code === 'TEST_AS_REFUSED' && getTestAs() === cfg?.headers?.[TEST_AS_HEADER]) {
+      setTestAs(null);
+      window.alert(error.response.data.message); // eslint-disable-line no-alert
+      window.location.reload();
+      return new Promise(() => {});
+    }
 
     // Signature expired or not accepted: sign again once, then resend.
     if (status === 428 && error.response?.data?.code === 'ESIGN_REQUIRED' && cfg && !cfg._esignRetried) {

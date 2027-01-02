@@ -1,4 +1,5 @@
 import apiClient from './axios';
+import { TEST_AS_HEADER } from '../utils/testAs';
 
 export const loginApi = (credentials) =>
   apiClient.post('/api/v1/auth/login', credentials);
@@ -28,6 +29,12 @@ export const getMeApi = () =>
 export const changePasswordApi = (userId, data) =>
   apiClient.patch(`/api/v1/users/${userId}/change-password`, data);
 // ChangePasswordRequest: { currentPassword, newPassword, confirmPassword }
+
+// "Test as" (test installations only): who can be tested, and the notes of starting and ending.
+export const testAsPeopleApi = () => apiClient.get('/api/v1/auth/test-as');
+export const testAsStartApi = (username) =>
+  apiClient.post('/api/v1/auth/test-as/start', null, { headers: { [TEST_AS_HEADER]: username } });
+export const testAsStopApi = () => apiClient.post('/api/v1/auth/test-as/stop');
 
 // 21 CFR Part 11 e-signature gate (Round-2 E3) — verifies the current user's
 // password before a QMS workflow transition. Server logs the verification

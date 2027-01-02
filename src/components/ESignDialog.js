@@ -101,7 +101,8 @@ const ESignDialog = ({
       <DialogContent sx={{ pt: 2 }}>
         <Alert severity="info" sx={{ mb: 2 }}>
           <Typography variant="body2" sx={{ mb: 0.5 }}>
-            <strong>Re-enter your password to electronically sign this action.</strong>
+            <strong>{user?.testedBy ? `Testing as ${user.name}: sign with the password of ${user.testedBy}.`
+              : 'Re-enter your password to electronically sign this action.'}</strong>
           </Typography>
           <Typography variant="caption" color="text.secondary">
             21 CFR Part 11 — the signature is logged on the audit trail with
@@ -129,10 +130,10 @@ const ESignDialog = ({
         <TextField
           label="User ID" fullWidth value={username} disabled
           sx={{ mb: 2 }}
-          helperText="Locked to the logged-in user"
+          helperText={user?.testedBy ? 'The person you are testing as' : 'Locked to the logged-in user'}
         />
         <TextField
-          label="Password" type="password" required fullWidth autoFocus
+          label={user?.testedBy ? `Password of ${user.testedBy}` : 'Password'} type="password" required fullWidth autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           /* Round-N (2026-07-04) tester CC-Point-2 · Issue 8: Chrome was

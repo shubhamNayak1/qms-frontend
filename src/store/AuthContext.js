@@ -3,6 +3,7 @@ import { loginApi, logoutApi, getMeApi } from '../api/authApi';
 import { getInstallationApi } from '../api/healthApi';
 import { PRODUCTS, productOfArea, rememberedInstallation, rememberInstallation } from '../utils/products';
 import { getToken, setToken, removeToken, getUser, setUser } from '../utils/helpers';
+import { setTestAs } from '../utils/testAs';
 
 const AuthContext = createContext(null);
 
@@ -31,6 +32,8 @@ const buildUserFromMe = (me) => ({
   moduleAccess: me.moduleAccess || {},
   qaHead: me.qaHead ?? false,
   sessionIdleMinutes: me.sessionIdleMinutes || null,
+  mayTestAs: !!me.mayTestAs,
+  testedBy: me.testedBy || null,
 });
 
 export const AuthProvider = ({ children }) => {
@@ -79,6 +82,7 @@ export const AuthProvider = ({ children }) => {
       const jwt = payload.accessToken || payload.token || payload.jwt || payload.access_token;
       if (!jwt) throw new Error('Token not found in response');
 
+      setTestAs(null);
       setToken(jwt);
       setTokenState(jwt);
 
