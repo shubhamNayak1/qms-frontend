@@ -173,7 +173,6 @@ export const InitiatorSubmissionView = ({
         <Alert severity="info" icon={false} sx={{ mb: 1.5, py: 0.6 }}>
           <Typography variant="caption" sx={{ display: 'block' }}>
             <strong>The fields below were captured by the Initiator on the Create dialog.</strong>
-            {' '}Verify them, then write your <em>Remark / Justification</em> below before forwarding.
           </Typography>
         </Alert>
       )}

@@ -11,7 +11,7 @@ import { disableVendorAccessApi, enableVendorAccessApi, getVendorAccessApi } fro
 
 /** Lets the customer's administrator decide when BaserasTech may sign in, and see what BaserasTech did. */
 const AdminSupportTab = () => {
-  const { isSuperAdmin, canAccessModule } = useAuth();   // the support account itself can look, not switch
+  const { user, isSuperAdmin, canAccessModule } = useAuth();   // the support account itself can look, not switch
   const navigate = useNavigate();
   const [access, setAccess] = useState(null);
   const [error, setError] = useState(null);
@@ -24,7 +24,10 @@ const AdminSupportTab = () => {
   useEffect(() => { load(); }, [load]);
 
   const change = async (on) => {
-    if (!on && !window.confirm('Switch off BaserasTech support access? Anyone signed in with it is stopped at once. You can switch it on again at any time.')) return;
+    const warning = user?.testedBy
+      ? `You are testing with the account ${user.testedBy}. If you switch it off, your own test ends at once and you can't sign in again. Only the administrator can switch it on again, with their own sign-in. Switch it off?`
+      : 'Switch off BaserasTech support access? Anyone signed in with it is stopped at once. You can switch it on again at any time.';
+    if (!on && !window.confirm(warning)) return;
     setBusy(true); setError(null); setNotice(null);
     try {
       await (on ? enableVendorAccessApi() : disableVendorAccessApi());

@@ -306,9 +306,11 @@ const AdminTransferRecordsTab = () => {
             Transfer in-flight records
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-            Reassigns a user's non-terminal CAPA / Deviation / Change Control /
-            Incident / Market Complaint records to another user in a single
-            transaction. Audited line-by-line.
+            Moves a person's open CAPA, deviation, change control, incident and
+            complaint records to somebody else: the records assigned to them, and
+            those they raised that nobody else is assigned to. The new person does
+            the remaining steps of the raiser. Who raised a record stays visible,
+            and each move is in the audit trail of the record.
           </Typography>
 
           <Stepper activeStep={activeStep} sx={{ mb: 3 }}>
@@ -382,7 +384,7 @@ const AdminTransferRecordsTab = () => {
                 )}
                 {!previewing && previewTotal === 0 && (
                   <Alert severity="warning" sx={{ mt: 1 }}>
-                    No non-terminal records match this From user and scope. Nothing to move.
+                    This person has no open records here. Nothing to move.
                   </Alert>
                 )}
               </Box>

@@ -19,7 +19,7 @@ import QmsDepartmentCommentsSection from './QmsDepartmentCommentsSection';
 import { StageSection, StickyActionBar, findStageActor as flowFindStageActor, InitiatorSubmissionView, SendBackButton } from './LinearFlow';
 import { formatDate, stripHtmlForRequired } from '../../utils/helpers';
 import RichTextField from '../../components/RichTextField';
-import { PastStage, leftStage } from './StageRecord';
+import { PastStage, StageFields, leftStage } from './StageRecord';
 import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import { CLOSURE_START, finalClosure } from './closingStages';
@@ -725,8 +725,9 @@ const CapaStagePanel = ({ record, onUpdated }) => {
 
       {/* Round-M (2026-06-27) — skip at DRAFT since InitiatorSubmissionView
           already renders the editable Initiator fields above. */}
-      <ExtraRequiredNote record={record} form={form} />
-      {status !== 'DRAFT' && desc.fields.length > 0 && (
+      {live.readOnly && status !== 'DRAFT' && <Box sx={{ mb: 2 }}><StageFields moduleKey="capa" stageKey={status} record={record} /></Box>}
+      {!live.readOnly && <ExtraRequiredNote record={record} form={form} />}
+      {!live.readOnly && status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
             <FieldEditor key={f} name={f} form={form} setForm={setForm} />
@@ -734,7 +735,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
         </Grid>
       )}
 
-      {needsTcdReason ? (
+      {needsTcdReason && !live.readOnly ? (
         <Box sx={{ mb: 2 }}>
           <RichTextField
             label="TCD Justification" required
@@ -745,7 +746,7 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       ) : null}
 
       {/* Closure moment — Head QA picks the effectiveness assessment schedule. */}
-      {isClosingMoment && (
+      {isClosingMoment && !live.readOnly && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           <Grid item xs={12}>
             <Alert severity="info">
@@ -770,14 +771,14 @@ const CapaStagePanel = ({ record, onUpdated }) => {
       )}
 
       {/* Round-4 G5 (=Round-3 R26): at Head QA the field IS the Approval Comment. */}
-      <Box sx={{ mb: 1.5 }}>
+      {!live.readOnly && <Box sx={{ mb: 1.5 }}>
         <RichTextField
           label={status === 'PENDING_HEAD_QA' ? 'Approval Comment' : 'Remark / Justification'} required
           value={comment} onChange={setComment}
           placeholder={status === 'PENDING_HEAD_QA'
             ? 'Final approval narrative — captured as the record\'s Approval Comment and on the audit trail.'
             : 'Recorded on the audit trail as the actor\'s remark for this transition.'} />
-      </Box>
+      </Box>}
 
       <StickyActionBar
         helperText={blockForward
