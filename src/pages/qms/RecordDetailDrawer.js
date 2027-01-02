@@ -898,12 +898,13 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
         }}}
       >
         {/* Header */}
-        <Box sx={{ px: 3, py: 2, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-          <Box sx={{ flex: 1 }}>
+        <Box sx={{ px: 3, py: 2, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'flex-start', gap: 1,
+                   flexDirection: { xs: 'column-reverse', sm: 'row' } }}>
+          <Box sx={{ flex: 1, minWidth: 0, width: { xs: '100%', sm: 'auto' } }}>
             {record && (
               <>
                 <Typography variant="caption" color="text.secondary" fontWeight={600}>{refNum}</Typography>
-                <Typography variant="h6" fontWeight={700} lineHeight={1.3} sx={{ mt: 0.25 }}>
+                <Typography variant="h6" fontWeight={700} lineHeight={1.3} sx={{ mt: 0.25, overflowWrap: 'anywhere' }}>
                   {record.title}
                 </Typography>
                 {/* Round-3 R5: hide the status chip in DRAFT — the workflow
@@ -936,7 +937,9 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
             )}
             {!record && !loading && <Typography variant="h6" fontWeight={700}>Record Detail</Typography>}
           </Box>
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
+          {/* On a phone the buttons get their own row above the title; Close stays in the corner. */}
+          <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0, flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                     position: 'relative', width: { xs: '100%', sm: 'auto' }, pr: { xs: 5, sm: 0 } }}>
             <Tooltip title="Refresh"><IconButton size="small" onClick={fetchRecord} disabled={loading}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
             {record?.id && canOn(record, 'PRINT_REPORT') && (
               <Button size="small" variant="outlined" startIcon={<PictureAsPdfIcon />}
@@ -955,7 +958,9 @@ const RecordDetailDrawer = ({ open, onClose, recordId, moduleKey, onUpdated, met
                 Cancel record
               </Button>
             )}
-            <Tooltip title="Close"><IconButton size="small" onClick={onClose}><CloseIcon fontSize="small" /></IconButton></Tooltip>
+            <Tooltip title="Close">
+              <IconButton size="small" onClick={onClose} sx={{ position: { xs: 'absolute', sm: 'static' }, top: 0, right: 0 }}><CloseIcon fontSize="small" /></IconButton>
+            </Tooltip>
           </Box>
         </Box>
 

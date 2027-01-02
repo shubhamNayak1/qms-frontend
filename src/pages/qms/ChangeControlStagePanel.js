@@ -23,7 +23,7 @@ import {
   DraftFields, StageSection, StickyActionBar, findStageActor as flowFindStageActor, SendBackButton,
 } from './LinearFlow';
 import RichTextField from '../../components/RichTextField';
-import { PastStage, leftStage } from './StageRecord';
+import { PastStage, StageFields, leftStage } from './StageRecord';
 import { draftForm, draftPayload, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, coveredBySendBack, requiredOptionalNext } from './liveWorkflow';
 import { CLOSURE_START, finalClosure, CLOSURE_HOD } from './closingStages';
@@ -1188,9 +1188,9 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
     return (
       <>
         {/* Stage-specific helper banner */}
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {!live.readOnly && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {effectiveHelper}
-        </Typography>
+        </Typography>}
 
         {/* Round-M (2026-06-27) tester CC-Point-1 · Issues 5+6: at the
             Initiation stage the Initiator can edit the fields they
@@ -1199,14 +1199,20 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
             after resend. At Peer Review the captured fields are already
             rendered in the past Initiation section above, so we do NOT
             re-render them here. */}
-        {status === 'DRAFT' && (
+        {live.readOnly && (
+          <Box sx={{ mb: 2 }}>
+            {status === 'DRAFT' ? <PastStage moduleKey="changeControl" stage={{ key: 'DRAFT' }} record={record} currentUser={currentUser} />
+              : <StageFields moduleKey="changeControl" stageKey={status} record={record} />}
+          </Box>
+        )}
+        {status === 'DRAFT' && !live.readOnly && (
           <Box sx={{ mb: 2 }}>
             <DraftEditView record={record} form={form} setForm={setForm} fields={draftFields} />
           </Box>
         )}
 
         {/* Phase-1 hint: invite at least one department */}
-        {status === 'PENDING_QA_REVIEW' && qaPhase === 1 && (
+        {status === 'PENDING_QA_REVIEW' && qaPhase === 1 && !live.readOnly && (
           <Alert severity={deptTotal === 0 ? 'warning' : 'success'} sx={{ mb: 2 }}>
             {deptTotal === 0
               ? 'No departments invited yet — use the Department-Wise Comments block below to invite at least one before saving.'
@@ -1266,8 +1272,8 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         )}
 
         {/* Editable fields */}
-        <ExtraRequiredNote record={record} form={form} />
-        {effectiveFields.length > 0 && (
+        {!live.readOnly && <ExtraRequiredNote record={record} form={form} />}
+        {!live.readOnly && effectiveFields.length > 0 && (
           <Grid container spacing={2} sx={{ mb: 2 }}>
             {effectiveFields.map((f) => {
               if (f === 'preRemark') {
@@ -1360,12 +1366,12 @@ const ChangeControlStagePanel = ({ record, onUpdated }) => {
         )}
 
         {/* Remark / Justification (relabels per stage) */}
-        <Box sx={{ mb: 1.5 }}>
+        {!live.readOnly && <Box sx={{ mb: 1.5 }}>
           <RichTextField
             label={remarkLabel} required={!isQaPhase1WithDepts}
             value={comment} onChange={setComment}
             placeholder={remarkPlaceholder} />
-        </Box>
+        </Box>}
       </>
     );
   };

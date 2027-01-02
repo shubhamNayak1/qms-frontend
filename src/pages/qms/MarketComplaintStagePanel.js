@@ -20,7 +20,7 @@ import {
 import { stripHtmlForRequired } from '../../utils/helpers';
 import { useAuth } from '../../store/AuthContext';
 import RichTextField from '../../components/RichTextField';
-import { PastStage, leftStage } from './StageRecord';
+import { PastStage, StageFields, leftStage } from './StageRecord';
 import { draftForm, draftPayload, draftProblem, useDraftFields } from './draftFields';
 import { READ_ONLY_NOTE, liveActions, liveStages, missingExtra, sendBackTargets, coveredBySendBack } from './liveWorkflow';
 import ExtraRequiredNote from './ExtraRequiredNote';
@@ -479,8 +479,9 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
         </Box>
       )}
 
-      <ExtraRequiredNote record={record} form={form} />
-      {status !== 'DRAFT' && desc.fields.length > 0 && (
+      {live.readOnly && status !== 'DRAFT' && <Box sx={{ mb: 2 }}><StageFields moduleKey="marketComplaint" stageKey={status} record={record} /></Box>}
+      {!live.readOnly && <ExtraRequiredNote record={record} form={form} />}
+      {!live.readOnly && status !== 'DRAFT' && desc.fields.length > 0 && (
         <Grid container spacing={2} sx={{ mb: 2 }}>
           {desc.fields.map((f) => (
             <FieldEditor record={record} key={f} name={f} form={form} setForm={setForm} />
@@ -489,14 +490,14 @@ const MarketComplaintStagePanel = ({ record, onUpdated }) => {
       )}
 
       {/* Round-4 G5 (=Round-3 R26): at Head QA the field IS the Approval Comment. */}
-      <Box sx={{ mb: 1.5 }}>
+      {!live.readOnly && <Box sx={{ mb: 1.5 }}>
         <RichTextField
           label={status === 'PENDING_HEAD_QA' ? 'Approval Comment' : 'Remark / Justification'} required
           value={comment} onChange={setComment}
           placeholder={status === 'PENDING_HEAD_QA'
             ? 'Final approval narrative — captured as the record\'s Approval Comment and on the audit trail.'
             : 'Recorded on the audit trail as the actor\'s remark for this transition.'} />
-      </Box>
+      </Box>}
 
       <StickyActionBar
         helperText={blockForward

@@ -25,7 +25,7 @@ const AddDialog = ({ open, canPlan, onClose, onDone }) => {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const own = !canPlan || form.userId === user?.id;
   const save = async () => {
-    const problem = file && attachmentProblem(file);
+    const problem = file ? attachmentProblem(file) : 'Add the certificate or another proof.';
     if (problem) throw new Error(problem);
     await addEarlierTrainingApi({
       ...form, title: form.programId ? null : form.title, completedOn: form.completedOn || null, validUntil: form.validUntil || null, score: form.score === '' ? null : Number(form.score),

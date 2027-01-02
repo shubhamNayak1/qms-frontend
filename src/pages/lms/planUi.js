@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Autocomplete, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField } from '@mui/material';
 import { getProgramsApi } from '../../api/lmsApi';
 
@@ -22,11 +22,22 @@ export const usePrograms = () => useList(() => getProgramsApi({ size: 500 }).the
   return { data: { data: list.filter((p) => ['APPROVED', 'PLANNED', 'ACTIVE'].includes(p.status) && !p.disabled) } };
 }));
 
+/** Fields marked with * that are still empty, as shown on the screen. */
+const emptyNeeded = (root) => [...(root?.querySelectorAll('.MuiFormControl-root') || [])].map((el) => {
+  const label = el.querySelector('label')?.textContent.trim() || '';
+  const input = el.querySelector('input, textarea');
+  const filled = input?.value.trim() || el.querySelector('.MuiAutocomplete-tag');
+  return label.endsWith('*') && input && !filled ? { label: label.replace(/\s*\*$/, ''), input } : null;
+}).filter(Boolean);
+
 export const FormDialog = ({ title, open, onClose, onSave, saveLabel = 'Save', maxWidth = 'sm', children }) => {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) setError(null); }, [open]);
+  const fields = useRef(null);
   const save = async () => {
+    const missing = emptyNeeded(fields.current);   // before the signature is asked for
+    if (missing.length) { setError(`Please fill in: ${missing.map((m) => m.label).join(', ')}.`); missing[0].input.focus(); return; }
     setBusy(true); setError(null);
     try { await onSave(); }
     catch (e) { if (!e.esignCancelled) setError(messageOf(e, e.response ? 'It was not saved.' : e.message || 'It was not saved.')); }
@@ -36,7 +47,7 @@ export const FormDialog = ({ title, open, onClose, onSave, saveLabel = 'Save', m
     <Dialog open={open} onClose={onClose} fullWidth maxWidth={maxWidth}>
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
       <DialogContent dividers>
-        <Stack spacing={2} sx={{ pt: 0.5 }}>
+        <Stack ref={fields} spacing={2} sx={{ pt: 0.5 }}>
           {error && <Alert severity="error">{error}</Alert>}
           {children}
         </Stack>

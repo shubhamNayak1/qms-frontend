@@ -581,6 +581,8 @@ const QmsPage = () => {
   const modLabel = MODULE_META[currentKey]?.label || '';
   const moduleCounts = Object.fromEntries((allInsights?.byModule || []).map((m) => [m.module, m]));
   const pickQueue = (q) => { setQueue(q); setPage(0); };
+  // A new search looks in every record the person may see; a queue can then narrow it down.
+  const startSearch = (text) => { if (text && !search) setQueue('all'); setSearch(text); setPage(0); };
 
 
   return (
@@ -700,7 +702,7 @@ const QmsPage = () => {
           <Box sx={{ flex: 1 }} />
           <TextField
             placeholder={`Search ${modLabel} records…`} size="small" value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0); }} sx={{ width: { xs: '100%', sm: 240 } }}
+            onChange={(e) => startSearch(e.target.value)} sx={{ width: { xs: '100%', sm: 240 } }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
           />
           <FormControl size="small" sx={{ minWidth: 170 }}>
@@ -727,11 +729,11 @@ const QmsPage = () => {
             moduleKey={currentKey}
             currentFilters={{ search, statusFilter, includeDisabled }}
             onApply={(f) => {
-              setSearch(f?.search ?? ''); setStatusFilter(f?.statusFilter ?? '');
+              startSearch(f?.search ?? ''); setStatusFilter(f?.statusFilter ?? '');
               setIncludeDisabled(!!f?.includeDisabled); setPage(0);
             }}
             onDefaultLoaded={(f) => {
-              setSearch(f?.search ?? ''); setStatusFilter(f?.statusFilter ?? '');
+              startSearch(f?.search ?? ''); setStatusFilter(f?.statusFilter ?? '');
               setIncludeDisabled(!!f?.includeDisabled); setPage(0);
             }}
           />
@@ -751,7 +753,7 @@ const QmsPage = () => {
             emptyContent={
               queue === 'mine' ? (
                 <EmptyState icon={<ClosedIcon />} title="Nothing waiting on you"
-                            text={`No ${modLabel} record is at a stage you act on. Switch to All to browse every record.`}
+                            text={search ? `No ${modLabel} record that waits on you matches the search.` : `No ${modLabel} record is at a stage you act on. Switch to All to browse every record.`}
                             action={<Button size="small" onClick={() => pickQueue('all')}>Show all records</Button>} />
               ) : queue === 'raised' ? (
                 <EmptyState icon={<OpenRecIcon />} title="You have no open records here"
